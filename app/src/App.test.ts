@@ -414,10 +414,10 @@ describe("chain editing (phase 2)", () => {
   it("the exp slot is one normal tile named from its folders, showing only that effect's controls", async () => {
     await editing();
     const tile = tileAt(2)!;
-    expect(tile.getAttribute("aria-label")).toBe("Expression");
+    expect(tile.getAttribute("aria-label")).toBe("Volume");
     expect(screen.queryAllByTestId("chain-half")).toHaveLength(0);
     await fireEvent.click(tile);
-    expect(screen.getByTestId("block-title").textContent).toBe("Expression");
+    expect(screen.getByTestId("block-title").textContent).toBe("Volume");
     let labels = screen.getAllByTestId("param").map((p) => p.textContent ?? "");
     expect(labels.some((t) => t.startsWith("Boost"))).toBe(true);
     expect(labels.some((t) => t.startsWith("Emphasis"))).toBe(false);
@@ -429,6 +429,33 @@ describe("chain editing (phase 2)", () => {
     expect(labels.some((t) => t.startsWith("Emphasis"))).toBe(true);
     expect(labels.some((t) => t.startsWith("Boost"))).toBe(false);
   });
+  it("right-click on a block opens a menu: edit, turn on/off and remove; fixed blocks cannot be removed", async () => {
+    await editing();
+    await fireEvent.contextMenu(tileAt(0)!); // Noise Gate
+    expect(screen.getByTestId("chain-menu")).toBeTruthy();
+    expect((screen.getByTestId("menu-toggle")).textContent).toBe("Turn on");
+    await fireEvent.click(screen.getByTestId("menu-toggle"));
+    await waitFor(() => expect(tileAt(0)!.querySelector(".led")!.classList.contains("on")).toBe(true));
+    expect(screen.queryByTestId("chain-menu")).toBeNull();
+    await fireEvent.contextMenu(tileAt(0)!);
+    await fireEvent.click(screen.getByTestId("menu-edit"));
+    await waitFor(() => expect(screen.getByTestId("block-title").textContent).toBe("Noise Gate"));
+    await fireEvent.contextMenu(tileAt(6)!); // Amp is fixed
+    expect((screen.getByTestId("menu-remove") as HTMLButtonElement).disabled).toBe(true);
+    await fireEvent.keyDown(window, { key: "Escape" });
+    expect(screen.queryByTestId("chain-menu")).toBeNull();
+    await fireEvent.contextMenu(tileAt(0)!);
+    await fireEvent.click(screen.getByTestId("menu-remove"));
+    await waitFor(() => expect(slotEl(0).querySelector("[data-testid=empty-slot]")).toBeTruthy());
+  });
+  it("right-click on an empty slot offers Add effect", async () => {
+    await editing();
+    await fireEvent.click(screen.getAllByTestId("empty-slot")[0]); // close any picker state by reopening cleanly below
+    await fireEvent.keyDown(window, { key: "Escape" });
+    await fireEvent.contextMenu(screen.getAllByTestId("empty-slot")[0]);
+    expect(screen.getByTestId("menu-add")).toBeTruthy();
+    expect(screen.queryByTestId("menu-remove")).toBeNull();
+  });
   it("picking Wah puts exp in the slot, turns the wah folder on and the volume folder off", async () => {
     await editing();
     store.setValue("root\\app\\exp\\vfold\\on_off", "ON");
@@ -439,7 +466,7 @@ describe("chain editing (phase 2)", () => {
     await fireEvent.click(slotEl(2).querySelector("[data-testid=empty-slot]")!);
     const dlg = await screen.findByRole("dialog");
     const item = (n: string) => within(dlg).getAllByTestId("picker-item").find((i) => i.textContent?.trim().startsWith(n)) as HTMLButtonElement;
-    expect(item("Expression").textContent).toContain("Available 1 of 1");
+    expect(item("Volume").textContent).toContain("Available 1 of 1");
     expect(item("Wah").textContent).toContain("Available 1 of 1");
     await fireEvent.click(item("Wah"));
     await waitFor(() => expect(tileAt(2)?.getAttribute("aria-label")).toBe("Wah"));
@@ -447,11 +474,11 @@ describe("chain editing (phase 2)", () => {
     expect(store.tree!.get("root\\app\\exp\\wfolder\\on_off")!.value).toBe("ON");
     expect(screen.getByTestId("block-title").textContent).toBe("Wah");
   });
-  it("with exp placed, Expression and Wah are both greyed out as all in use", async () => {
+  it("with exp placed, Volume and Wah are both greyed out as all in use", async () => {
     await editing();
     await fireEvent.click(screen.getAllByTestId("empty-slot")[0]);
     const dlg = await screen.findByRole("dialog");
-    for (const n of ["Expression", "Wah"]) {
+    for (const n of ["Volume", "Wah"]) {
       const b = within(dlg).getAllByTestId("picker-item").find((i) => i.textContent?.trim().startsWith(n)) as HTMLButtonElement;
       expect(b.getAttribute("aria-disabled")).toBe("true");
       expect(b.textContent).toContain("All in use");
@@ -532,42 +559,37 @@ describe("chain view", () => {
     await fireEvent.click(within(dlg).getAllByTestId("picker-item").find((i) => i.textContent?.includes(text))!);
   };
   const wire = (k: number) => screen.getAllByTestId("wire-add").find((b) => b.getAttribute("data-wire") === String(k))!;
-  it("is one line from IN to OUT with 14 tiles, slot numbers and one-line values", async () => {
+  it("is one line from IN to OUT with 14 tiles and slot numbers", async () => {
     await editing();
     expect(screen.getByTestId("pill-in")).toBeTruthy();
     expect(screen.getByTestId("pill-out")).toBeTruthy();
     expect(screen.getAllByTestId("slot-drop")).toHaveLength(14);
-    const subs = screen.getAllByTestId("tile-sub").map((e) => e.textContent);
-    expect(subs).toContain("-60.0 dB"); // Noise Gate threshold
-    expect(subs).toContain("British Clean"); // Amp model, vendor prefix dropped
-    expect(subs).toContain("8 band"); // EQ
-    expect(subs).toContain("MT Zone"); // Overdrive model
     expect(tileAt(0)!.getAttribute("data-cat")).toBe("gate");
     expect(tileAt(6)!.getAttribute("data-cat")).toBe("amp");
     expect(tileAt(10)!.getAttribute("data-cat")).toBe("mod");
     expect(screen.getAllByTestId("wire-add")).toHaveLength(15);
   });
-  it("wraps into lines of 7 (wide), 5 (medium) or 4 (narrow) with the same loop wire between lines", async () => {
+  it("wraps into lines of 6 (wide), 4 (medium) or 3 (narrow) with the same loop wire between lines", async () => {
     const grid = () => screen.getByRole("group", { name: "Signal flow, left to right" });
     const loops = () => grid().querySelectorAll(".loop").length;
     const colOf = (i: number) => (slotEl(i) as HTMLElement).style.gridColumn;
     await editing();
-    expect([grid().getAttribute("data-lines"), loops()]).toEqual(["3", 8]); // medium: 5 + 5 + 4
+    expect([grid().getAttribute("data-lines"), loops()]).toEqual(["4", 12]); // medium: 4 + 4 + 4 + 2
     expect(colOf(0)).toBe("2");
-    expect(colOf(5)).toBe("2"); // slot 6 starts line 2
+    expect(colOf(4)).toBe("2"); // slot 5 starts line 2
     viewport.wide = true;
-    await waitFor(() => expect(grid().getAttribute("data-lines")).toBe("2"));
-    expect(loops()).toBe(4);
-    expect(colOf(7)).toBe("2"); // slot 8 starts line 2, numbered in order
+    await waitFor(() => expect(grid().getAttribute("data-lines")).toBe("3"));
+    expect(loops()).toBe(8);
+    expect(colOf(6)).toBe("2"); // slot 7 starts line 2, numbered in order
     expect(screen.getAllByTestId("chain-slot").map((t) => t.getAttribute("data-slot")).filter(Boolean)).toEqual([...Array(14).keys()].filter((i) => tileAt(i)).map(String));
     viewport.wide = false;
     viewport.narrow = true;
-    await waitFor(() => expect(grid().getAttribute("data-lines")).toBe("4"));
-    expect(loops()).toBe(12);
+    await waitFor(() => expect(grid().getAttribute("data-lines")).toBe("5"));
+    expect(loops()).toBe(16);
     viewport.narrow = false;
     expect(screen.getByTestId("pill-in")).toBeTruthy();
-    await waitFor(() => expect(grid().getAttribute("data-lines")).toBe("3"));
-    expect((screen.getByTestId("pill-out") as HTMLElement).style.gridColumn).toBe("6"); // OUT follows the last slot of the short last line
+    await waitFor(() => expect(grid().getAttribute("data-lines")).toBe("4"));
+    expect((screen.getByTestId("pill-out") as HTMLElement).style.gridColumn).toBe("4"); // OUT follows the last slot of the short last line
   });
   it("opens with nothing selected: no editor, bigger tiles; clicking a block opens its editor with the block ringed", async () => {
     await editing();
@@ -1332,14 +1354,9 @@ describe("tuner view", () => {
 });
 
 describe("hardware write gate in the store", () => {
-  it("chain, model, save and reorder are refused with an explanation on a USB connection, and nothing is sent", async () => {
+  it("model, save and reorder are refused with an explanation on a USB connection, and nothing is sent", async () => {
     await openDemo();
     store.source = "usb";
-    const router = store.tree!.get("root\\app\\router")!.value;
-    store.notice = "";
-    expect(await store.moveBlock(8, 4)).toBe(false);
-    expect(store.notice).toMatch(/simulator only on this connection/);
-    expect(store.tree!.get("root\\app\\router")!.value).toEqual(router);
     store.notice = "";
     await store.selectModel("root\\app\\amp\\model", "CR - Cali");
     expect(store.notice).toMatch(/simulator only/);
@@ -1426,6 +1443,17 @@ describe("Add effect window", () => {
 
 describe("Live mode", () => {
   const live = () => screen.findByTestId("live-view");
+  it("the tuner is reachable from Live and closing it returns to Live with editing still locked", async () => {
+    await openDemo();
+    await fireEvent.click(screen.getByLabelText("Live mode"));
+    await live();
+    await fireEvent.click(screen.getByTestId("live-tuner"));
+    await screen.findByTestId("tuner-view");
+    await fireEvent.click(screen.getByTestId("tuner-done"));
+    await live();
+    expect(store.view).toBe("live");
+    expect(store.editing).toBe(false);
+  });
   it("entering locks editing and shows the live screen; Done and Esc restore the padlock the user had", async () => {
     await openDemo();
     expect(store.editing).toBe(true);

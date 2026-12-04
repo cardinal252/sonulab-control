@@ -2,8 +2,9 @@
  * Which writes may go to a real pedal (USB/Bluetooth). Mirrors `stomp_core::policy` in Rust, which is
  * the authority; this copy lets the UI explain "simulator only on this connection" instead of failing.
  * Allowed on hardware: block parameters and on/off (`root\app\…`, including the global volume and
- * tempo), preset select, and the tuner's power and reference. Everything else is simulator-only until
- * the user opts in per capability.
+ * tempo), preset select, the tuner's power and reference, and chain edits (series only: parallel
+ * routing is refused until its token is confirmed). Everything else is simulator-only until the user
+ * opts in per capability.
  */
 export type WriteKind = "value" | "chain" | "model" | "presetSelect" | "presetSave" | "presetMove" | "action";
 
@@ -15,8 +16,7 @@ const under = (path: string, base: string) => {
   return p === base || p.startsWith(`${base}\\`);
 };
 
-const WHAT: Record<Exclude<WriteKind, "value" | "presetSelect">, string> = {
-  chain: "Changing the chain",
+const WHAT: Record<Exclude<WriteKind, "value" | "presetSelect" | "chain">, string> = {
   model: "Changing models",
   presetSave: "Saving presets",
   presetMove: "Reordering presets",
@@ -28,9 +28,10 @@ export function hardwareBlock(source: string | null, kind: WriteKind, path = "")
   if (source === "sim" || source === null) return null;
   const no = (what: string) => `${what} is simulator only on this connection (not confirmed on the pedal yet).`;
   if (kind === "presetSelect") return null;
+  if (kind === "chain") return null;
   if (kind !== "value") return no(WHAT[kind]);
   if (path === TUNER_ON || path === TUNER_REF) return null;
-  if (under(path, "root\\app\\router") || under(path, "root\\app\\preset")) return no(WHAT.chain);
+  if (under(path, "root\\app\\router") || under(path, "root\\app\\preset")) return no("Writing the router or preset directly");
   if (under(path, "root\\app")) return null;
   if (under(path, "root\\sys")) return no("Writing system values");
   if (under(path, "root\\settings")) return no("Changing settings");

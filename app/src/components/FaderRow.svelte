@@ -25,6 +25,6 @@
   h3 { margin: 0; font-size: 11px; font-weight: 600; color: var(--muted); }
   .pill-btn { color: var(--color-accent); min-height: 32px; }
   .card { background: var(--color-surface); border-radius: var(--radius-group); padding: 16px 18px 12px; display: flex; gap: 10px; overflow-x: auto; }
-  .scale { width: 30px; height: 220px; margin-top: 22px; display: flex; flex-direction: column; justify-content: space-between; font-size: 10px; color: var(--color-text-tertiary); flex: none; }
+  .scale { width: 30px; height: 280px; margin-top: 22px; display: flex; flex-direction: column; justify-content: space-between; font-size: 10px; color: var(--color-text-tertiary); flex: none; }
   .gap { width: 4px; flex: none; }
 </style>

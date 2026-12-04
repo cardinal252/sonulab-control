@@ -13,9 +13,9 @@
 
 {#if isSwitch}
   <Switch on={current === "ON"} label={label ?? node.desc} disabled={!live} onchange={(next) => pick(next ? "ON" : "OFF")} />
-{:else if options.length >= 2 && options.length <= 4}
+{:else if options.length >= 2 && options.length <= 3}
   <Segmented {options} value={current} label={label ?? node.desc} disabled={!live} onpick={pick} />
-{:else if options.length > 4}
+{:else if options.length > 3}
   <select aria-label={label ?? node.desc} value={String(current)} disabled={!live} onchange={(e) => pick(e.currentTarget.value)}>
     {#each options as o}<option value={o}>{o}</option>{/each}
   </select>
@@ -24,6 +24,6 @@
 {/if}
 
 <style>
-  select { flex: 1; min-height: 36px; padding: 0 8px; border-radius: var(--radius-control); border: 0; background: var(--fill); color: inherit; font: inherit; }
+  select { flex: 0 0 auto; width: 96px; margin-left: auto; min-height: 30px; padding: 0 6px; border-radius: var(--radius-control); border: 0; background: var(--fill); color: inherit; font: inherit; }
   .v { flex: 1; text-align: right; color: var(--muted); }
 </style>

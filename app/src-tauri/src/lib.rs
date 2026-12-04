@@ -394,9 +394,23 @@ fn select_preset_in(session: Option<&mut Session>, name: &str) -> Result<Vec<Val
     ))
 }
 
+/// True when a router value holds the (unconfirmed) parallel link token anywhere.
+fn contains_parallel_link(v: &Value) -> bool {
+    match v {
+        Value::String(t) => t == stomp_core::chain::PARALLEL_LINK,
+        Value::Array(a) => a.iter().any(contains_parallel_link),
+        Value::Object(o) => o.values().any(contains_parallel_link),
+        _ => false,
+    }
+}
+
 fn set_chain_in(session: Option<&mut Session>, value: &Value) -> Result<Vec<ValueChange>, String> {
     let s = editable(session)?;
     hardware_write_allowed(&s.source, WriteKind::Chain, "root\\app\\router")?;
+    // Chain edits are series only on the pedal: the parallel link token is not confirmed yet.
+    if s.source != "sim" && contains_parallel_link(value) {
+        return Err("parallel routing is not available on the pedal yet".into());
+    }
     Ok(changes(
         s.client
             .set_chain(&mut s.tree, value)
@@ -763,10 +777,12 @@ mod tests {
             s.source = src.into();
             let chain = s.tree.get("root\\app\\router").unwrap().value.clone();
             let before = s.tree.get("root\\app\\router").unwrap().value.clone();
-            // chain / router
-            assert!(set_chain_in(Some(&mut s), &chain)
+            // chain / router: series edits are allowed, parallel is not
+            let mut par = chain.clone();
+            par.as_array_mut().unwrap()[0] = json!(["gate", "p"]);
+            assert!(set_chain_in(Some(&mut s), &par)
                 .unwrap_err()
-                .contains("simulator"));
+                .contains("parallel"));
             // model select
             assert!(
                 select_model_in(Some(&mut s), "root\\app\\amp\\model", "CR - Cali")

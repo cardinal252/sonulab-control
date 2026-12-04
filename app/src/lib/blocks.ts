@@ -15,7 +15,7 @@ export const ICONS: Record<string, string> = {
   "Noise Gate": "M4 17v-2M8 17v-6M12 17V6M16 17v-6M20 17v-2M3 20.5h18",
   "Virtual Capo": "M6 4v16M10 4v16M14 4v16M18 4v16M4 10h16",
   "Dual Detune": "M3 9c3-4 6-4 9 0M12 15c3 4 6 4 9 0M3 15h6M15 9h6",
-  Expression: "M4 17l14-8 2 4L6 21z",
+  Volume: "M4 17l14-8 2 4L6 21z",
   Wah: "M4 19h16M7 19l3-12h4l3 12M12 7v12",
   Compressor: "M12 3v7M9 7l3 3 3-3M12 21v-7M9 17l3-3 3 3M4 12h16",
   Chorus: "M2 12c2-8 4-8 6 0s4 8 6 0 4-8 6 0",
@@ -48,7 +48,7 @@ const key = (path: string) => path.slice(path.lastIndexOf("\\") + 1);
 /** The effect's name as shown in the UI (the mod blocks are named after their mode). */
 export function blockName(tree: Tree, path: string): string {
   if (path === PITCH) return tree.get(`${PITCH_V2}\\on_off`)?.value === "ON" ? "Dual Detune" : "Virtual Capo";
-  if (path === EXP) return effectiveBlock(tree, path) === EXP_WAH ? "Wah" : "Expression";
+  if (path === EXP) return effectiveBlock(tree, path) === EXP_WAH ? "Wah" : "Volume";
   const k = key(path);
   if (k === "mod" || k === "mod_pre") {
     const mode = tree.get(`${path}\\mode`)?.value;
@@ -93,7 +93,7 @@ const pitch = (label: string, sets: [string, string | number][]) => e(label, "Po
 
 export const PICKER: PickerEntry[] = [
   e("Noise Gate", "Gate"), e("Compressor", "Compressor"), e("Dynamic Comp", "Dynamic Comp"),
-  exp("Expression", "vfold", "wfolder"), exp("Wah", "wfolder", "vfold"),
+  exp("Volume", "vfold", "wfolder"), exp("Wah", "wfolder", "vfold"),
   e("Overdrive", "Drive"), pitch("Virtual Capo", [["v2folder\\on_off", "OFF"]]),
   pitch("Dual Detune", [["v2folder\\on_off", "ON"], ["pitch", 0], ["v2folder\\pitch", 0], ["detune", -10], ["v2folder\\detune", 10], ["pan", -100], ["v2folder\\pan", 100]]),
   e("Classic Pitch", "Classic Pitch"),
@@ -107,7 +107,7 @@ export const PICKER: PickerEntry[] = [
 /** The Add effect window's groups, in order. `cat` is the colour token (`--cat-<cat>`). */
 export const PICKER_GROUPS: { id: string; cat: string; labels: string[] }[] = [
   { id: "Dynamics", cat: "comp", labels: ["Noise Gate", "Compressor", "Dynamic Comp"] },
-  { id: "Pedals", cat: "expr", labels: ["Expression", "Wah"] },
+  { id: "Pedals", cat: "expr", labels: ["Volume", "Wah"] },
   { id: "Pitch", cat: "pitch", labels: ["Virtual Capo", "Dual Detune", "Classic Pitch"] },
   { id: "Modulation", cat: "mod", labels: ["Chorus", "Flanger", "Phaser", "Tremolo", "Vintage Chorus", "Vintage Flanger", "Detune Chorus", "Rotary"] },
   { id: "Drive", cat: "drive", labels: ["Overdrive"] },
@@ -161,7 +161,7 @@ export function blockSub(tree: Tree, path: string): string {
     case "Noise Gate": return fmt("threshold");
     case "Virtual Capo": { const n = Number(val("pitch")?.value); return Number.isFinite(n) ? `${n > 0 ? "+" : ""}${Math.round(n)}` : ""; }
     case "Dual Detune": { const n = Number(val("detune")?.value); return Number.isFinite(n) ? `${n > 0 ? "+" : ""}${Math.round(n)} ct` : ""; }
-    case "Expression": case "Wah": return "Pedal";
+    case "Volume": case "Wah": return "Pedal";
     case "Compressor": case "Dynamic Comp": { const n = Number(val("ratio")?.value); return Number.isFinite(n) ? `${n.toFixed(1)}:1` : ""; }
     case "Overdrive": return stripVendor(val("model")?.value);
     case "Amp": return stripVendor(val("model")?.value);

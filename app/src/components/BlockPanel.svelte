@@ -18,8 +18,8 @@
 <section class="panel" aria-label="Block parameters">
   {#if root && sel}
     <div class="title">
-      <h2 data-testid="block-title">{title}</h2>
       {#if on !== null}<PowerSwitch path={shown ?? sel} on={on === true} name={title} />{/if}
+      <h2 data-testid="block-title">{title}</h2>
     </div>
     <div class="cols">
       {#if view}
@@ -50,6 +50,12 @@
   .inset.grid { display: grid; grid-template-columns: repeat(4, 1fr); }
   @media (max-width: 899px) { .inset.grid { grid-template-columns: repeat(2, 1fr); } }
   @media (min-width: 1200px) { .cols { column-count: 2; column-gap: 20px; } }
+  /* with EQ faders: faders take the room, everything else is a narrow column on the right */
+  @media (min-width: 900px) {
+    .cols:has(:global([data-testid="fader-row"])) { column-count: auto; display: grid; grid-template-columns: minmax(0, 1fr) 280px; column-gap: 20px; align-content: start; grid-auto-flow: row dense; }
+    .cols:has(:global([data-testid="fader-row"])) > :global(*) { grid-column: 2; }
+    .cols:has(:global([data-testid="fader-row"])) > :global([data-testid="fader-row"]) { grid-column: 1; grid-row: 1 / span 20; }
+  }
   @media (max-width: 899px) {
     .panel { padding: 12px 16px; }
     h2 { font-size: 24px; }

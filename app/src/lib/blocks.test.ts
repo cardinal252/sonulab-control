@@ -26,17 +26,16 @@ describe("block display names and icons", () => {
     expect(blockName(t, "root\\app\\mod")).toBe("Chorus"); // named after its mode
   });
   it("covers every icon the design boards define", () => {
-    const design = ["Noise Gate", "Virtual Capo", "Dual Detune", "Expression", "Wah", "Compressor", "Chorus", "Flanger", "Phaser", "Tremolo", "Overdrive", "Amp", "Cab IR", "EQ", "Delay", "Reverb"];
+    const design = ["Noise Gate", "Virtual Capo", "Dual Detune", "Volume", "Wah", "Compressor", "Chorus", "Flanger", "Phaser", "Tremolo", "Overdrive", "Amp", "Cab IR", "EQ", "Delay", "Reverb"];
     for (const n of design) expect(ICONS[n]).toBeTruthy();
   });
-  it("the picker covers every block type, each effect with an icon, and lists Expression and Wah separately", () => {
+  it("the picker covers every block type, each effect with an icon, and lists Volume and Wah separately", () => {
     const t = tree();
     const blocks = [...t.nodes.values()].filter((n) => n.itemType === "block").map((n) => n.desc);
     const covered = new Set(PICKER.map((e) => e.desc));
     expect([...new Set(blocks)].filter((d) => !covered.has(d))).toEqual([]);
     for (const e of PICKER) expect(blockIcon(e.label), e.label).toBeTruthy();
-    for (const l of ["Expression", "Wah", "Vintage Chorus", "Vintage Flanger", "Detune Chorus", "Rotary", "Chorus", "Flanger", "Phaser", "Tremolo"]) expect(PICKER.some((e) => e.label === l)).toBe(true);
-    expect(PICKER.some((e) => e.label === "Volume")).toBe(false);
+    for (const l of ["Volume", "Wah", "Vintage Chorus", "Vintage Flanger", "Detune Chorus", "Rotary", "Chorus", "Flanger", "Phaser", "Tremolo"]) expect(PICKER.some((e) => e.label === l)).toBe(true);
   });
   it("every block instance has a named icon", () => {
     const t = tree();
@@ -73,8 +72,8 @@ describe("picker availability (n/m by block type)", () => {
     const less = placed.filter((p) => !p.endsWith("\\mod"));
     for (const l of ["Chorus", "Phaser", "Tremolo"]) expect(av(l, less)).toMatchObject({ n: 1, m: 2, enabled: true });
   });
-  it("Expression and Wah are two entries sharing the one exp instance: 1/1 until placed, then 0/1", () => {
-    for (const l of ["Expression", "Wah"]) {
+  it("Volume and Wah are two entries sharing the one exp instance: 1/1 until placed, then 0/1", () => {
+    for (const l of ["Volume", "Wah"]) {
       expect(availability(t, [], PICKER.find((e) => e.label === l)!)).toMatchObject({ n: 1, m: 1, enabled: true, badge: "Available 1/1" });
       expect(av(l)).toMatchObject({ n: 0, m: 1, enabled: false, badge: "Available 0/1" });
     }
@@ -82,8 +81,8 @@ describe("picker availability (n/m by block type)", () => {
   it("derives the exp block's type from its folders", () => {
     const set = (v: string, w: string) => { const x = tree(); x.apply([{ path: "root\\app\\exp\\vfold\\on_off", value: v }, { path: "root\\app\\exp\\wfolder\\on_off", value: w }]); return x; };
     const exp = "root\\app\\exp";
-    expect(blockName(set("OFF", "OFF"), exp)).toBe("Expression");
-    expect(blockName(set("ON", "OFF"), exp)).toBe("Expression");
+    expect(blockName(set("OFF", "OFF"), exp)).toBe("Volume");
+    expect(blockName(set("ON", "OFF"), exp)).toBe("Volume");
     expect(blockName(set("OFF", "ON"), exp)).toBe("Wah");
     expect(blockName(set("ON", "ON"), exp)).toBe("Wah");
     expect(effectiveBlock(set("ON", "ON"), exp)).toBe(exp + "\\wfolder");

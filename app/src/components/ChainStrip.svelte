@@ -5,19 +5,18 @@
   import { chainSlots, isBlockOn } from "../lib/model";
   import { viewport } from "../lib/viewport.svelte";
   import { LOCKED_NOTICE, hasSpecialRouting, neighbourSlot, parseChain } from "../lib/chain";
-  import { GENERIC_ICON, blockCategory, blockIcon, blockName, blockSub, effectiveBlock } from "../lib/blocks";
+  import { GENERIC_ICON, blockCategory, blockIcon, blockName, effectiveBlock } from "../lib/blocks";
   import AddEffect from "./AddEffect.svelte";
   const slots = $derived.by(() => { void store.rev; return store.tree ? chainSlots(store.tree) : []; });
   const chain = $derived.by(() => { void store.rev; return store.tree ? parseChain(store.tree) : null; });
   const on = (path: string) => { void store.rev; return store.tree ? isBlockOn(store.tree, effectiveBlock(store.tree, path)) : null; };
   const name = (path: string) => { void store.rev; return store.tree ? blockName(store.tree, path) : ""; };
   const locked = (i: number) => chain?.fixed[i] ?? false;
-  const sub = (path: string) => { void store.rev; return store.tree ? blockSub(store.tree, path) : ""; };
   /** With nothing selected the chain has the whole screen and bigger tiles. */
   const full = $derived(store.selected === null);
   /** Version 1 draws a series chain only: one item per slot. (The series/parallel link model exists in chain.ts but is not used by the UI.) */
   const items = $derived(chain ? chain.slots.map((_, i) => ({ slots: [i] })) : []);
-  const perLine = $derived(viewport.wide ? 7 : viewport.narrow ? 4 : 5);
+  const perLine = $derived(viewport.wide ? 6 : viewport.narrow ? 3 : 4);
   const lines = $derived.by(() => {
     const out: { slots: number[] }[][] = [];
     for (let i = 0; i < items.length; i += perLine) out.push(items.slice(i, i + perLine));
@@ -81,9 +80,10 @@
 
   let dragFrom = $state<number | null>(null);
   let overWire = $state<number | null>(null);
+  let overBin = $state(false);
   let over = $state<number | null>(null);
   let picker = $state<number | null>(null);
-  const endDrag = () => { dragFrom = null; over = null; overWire = null; };
+  const endDrag = () => { dragFrom = null; over = null; overWire = null; overBin = false; };
 
   function dragStart(e: DragEvent, i: number) {
     if (!store.requireEditing("rearrange effects")) return e.preventDefault();
@@ -162,6 +162,34 @@
       void store.removeBlock(i);
     }
   }
+  // Right-click (or long-press on touch) opens a menu of the actions that otherwise need a shortcut or a drag.
+  let menu = $state<{ x: number; y: number; slot: number } | null>(null);
+  let pressTimer: ReturnType<typeof setTimeout> | undefined;
+  function openMenu(x: number, y: number, slot: number) {
+    cancelClose();
+    menu = { x: Math.min(x, window.innerWidth - 200), y: Math.min(y, window.innerHeight - 190), slot };
+  }
+  function ctxMenu(e: MouseEvent, slot: number) { e.preventDefault(); openMenu(e.clientX, e.clientY, slot); }
+  function pressStart(e: PointerEvent, slot: number) {
+    if (e.pointerType !== "touch") return;
+    clearTimeout(pressTimer);
+    pressTimer = setTimeout(() => openMenu(e.clientX, e.clientY, slot), 550);
+  }
+  const pressEnd = () => clearTimeout(pressTimer);
+  const closeMenu = () => (menu = null);
+  function menuDo(act: "toggle" | "edit" | "remove" | "add" | "unlock") {
+    const m = menu;
+    menu = null;
+    if (!m) return;
+    const path = slots[m.slot]?.path;
+    if (act === "unlock") store.setEditing(true);
+    else if (act === "add") openPicker(m.slot);
+    else if (!path) return;
+    else if (act === "edit") store.select(path);
+    else if (act === "toggle") store.toggleBlock(path);
+    else if (act === "remove") void store.removeBlock(m.slot);
+  }
+  function menuKey(e: KeyboardEvent) { if (e.key === "Escape") closeMenu(); }
   function openPicker(i: number) {
     if (store.requireEditing("add effects")) picker = i;
   }
@@ -171,6 +199,12 @@
   <div class="cap">
     <span>Signal chain</span>
     {#if chain && hasSpecialRouting(chain)}<span class="special" data-testid="special-routing" title="This chain uses routing the app does not understand. It is kept as is and cannot be edited here.">special routing</span>{/if}
+    {#if dragFrom !== null}
+      <div class="trash" role="region" aria-label="Drop here to remove the block" data-testid="trash" class:hot={overBin} ondragover={(e) => { e.preventDefault(); overBin = true; }} ondragleave={() => (overBin = false)} ondrop={dropTrash}>
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3" /></svg>
+        Drop here to remove from chain
+      </div>
+    {/if}
   </div>
   {#snippet slotCell(i: number, col: number, row: number)}
     {@const path = slots[i]?.path}
@@ -182,23 +216,24 @@
           style="--cat: var(--cat-{blockCategory(path)})"
           aria-pressed={store.selected === path} aria-label={n} aria-keyshortcuts="ArrowLeft ArrowRight Delete B Shift+Enter" title="Double-click to turn on or off (keyboard: B or Shift+Enter)"
           draggable={store.editing && !locked(i)} ondragstart={(e) => dragStart(e, i)} ondragend={endDrag}
-          onkeydown={(e) => key(e, i)} ondblclick={() => tileDblClick(i)} onpointerup={(e) => tilePointerUp(e, i)} onclick={() => pick(path)}>
+          oncontextmenu={(e) => ctxMenu(e, i)} onpointerdown={(e) => pressStart(e, i)} onpointercancel={pressEnd} onpointerleave={pressEnd}
+          onkeydown={(e) => key(e, i)} ondblclick={() => tileDblClick(i)} onpointerup={(e) => { pressEnd(); tilePointerUp(e, i); }} onclick={() => pick(path)}>
           <span class="tile" style="width: {T}px; height: {T}px; border-radius: {Math.round(T * 0.26)}px">
             <svg width={Math.round(T * 0.42)} height={Math.round(T * 0.42)} viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d={blockIcon(n) ?? GENERIC_ICON} /></svg>
             <i class="led" class:on={state === true}></i>
-            {#if locked(i)}<svg class="lock" width="11" height="11" viewBox="0 0 24 24" fill="currentColor" role="img" aria-label="Locked in place"><rect x="4" y="10" width="16" height="11" rx="2.5" /><path d="M8 10V8a4 4 0 0 1 8 0v2" fill="none" stroke="currentColor" stroke-width="2.4" /></svg>{/if}
+            {#if locked(i)}<svg class="lock" width="24" height="24" viewBox="0 0 24 24" fill="currentColor" role="img" aria-label="Locked in place"><rect x="4" y="10" width="16" height="11" rx="2.5" /><path d="M8 10V8a4 4 0 0 1 8 0v2" fill="none" stroke="currentColor" stroke-width="2.4" /></svg>{/if}
           </span>
-          <span class="txt"><span class="nm">{n}</span><span class="sub" data-testid="tile-sub">{sub(path)}</span></span>
+          <span class="txt"><span class="nm">{n}</span></span>
         </button>
       {:else}
-        <button type="button" class="empty" style="width: {T}px; height: {T}px; border-radius: {Math.round(T * 0.26)}px" data-testid="empty-slot" data-slot={i} aria-label="Add a block to empty slot {i + 1}" disabled={locked(i)} onclick={() => openPicker(i)}>+</button>
+        <button type="button" class="empty" style="width: {T}px; height: {T}px; border-radius: {Math.round(T * 0.26)}px" data-testid="empty-slot" data-slot={i} oncontextmenu={(e) => ctxMenu(e, i)} aria-label="Add a block to empty slot {i + 1}" disabled={locked(i)} onclick={() => openPicker(i)}></button>
       {/if}
     </div>
   {/snippet}
   <div class="scrollx">
     {#if chain}
       <div class="grid" role="group" aria-label="Signal flow, left to right" data-lines={lines.length}
-        style="grid-template-columns: 44px repeat({perLine}, minmax(0, 1fr)) 44px; grid-template-rows: {rowPlan.rows.map((h) => h + 'px').join(' ')}; min-width: {perLine * 100 + 88}px; --cy: {cy}px; --pad: {pad}px; --row: {rowH}px; --mid: {MID}px; --gr: {GR}px">
+        style="grid-template-columns: 44px repeat({perLine}, minmax(0, 1fr)) 44px; grid-template-rows: {rowPlan.rows.map((h) => h + 'px').join(' ')}; min-width: {perLine * 120 + 88}px; --cy: {cy}px; --pad: {pad}px; --row: {rowH}px; --mid: {MID}px; --gr: {GR}px">
         <!-- the wire loops round between lines -->
         {#each lines as _, k (k)}
           <div class="w s" style="grid-column: {k === 0 ? 1 : 2} / {k === lines.length - 1 ? outCol : RC}; grid-row: {rowPlan.start[k]}"></div>
@@ -218,27 +253,40 @@
           {@render slotCell(p.it.slots[0], p.col, p.row)}
         {/each}
         {#each wires as w, wi (wi)}
-          <button type="button" class="plus" class:drop={overWire === w.k} data-testid="wire-add" data-wire={w.k} style="grid-column: {w.col}; grid-row: {w.row}" aria-label={wireLabel(w.k)}
-            ondragover={(e) => wireOver(e, w.k)} ondragleave={() => (overWire = null)} ondrop={(e) => wireDrop(e, w.k)} onclick={() => openWire(w.k)}>+</button>
+          <button type="button" class="plus" class:dragging={dragFrom !== null} class:drop={overWire === w.k} tabindex="-1" aria-hidden={dragFrom === null} data-testid="wire-add" data-wire={w.k} style="grid-column: {w.col}; grid-row: {w.row}" aria-label={wireLabel(w.k)}
+            ondragover={(e) => wireOver(e, w.k)} ondragleave={() => (overWire = null)} ondrop={(e) => wireDrop(e, w.k)} onclick={() => openWire(w.k)}></button>
         {/each}
       </div>
     {/if}
   </div>
-  {#if dragFrom !== null}
-    <div class="trash" role="region" aria-label="Drop here to remove the block" data-testid="trash" ondragover={(e) => e.preventDefault()} ondrop={dropTrash}>
-      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3" /></svg>
-      Drop here to remove from chain
-    </div>
-  {/if}
-  <p class="hint">Double-click a block (or press B) to turn it on or off. Click a + on a wire to insert a block there, or drag a block onto one. Locked blocks (Amp, Delay, Reverb) stay in their slots.</p>
+  <p class="hint">Double-click a block (or press B) to turn it on or off. Right-click a block for more, or drag it to the bin at the top to remove it. Locked blocks (Amp, Delay, Reverb) stay in their slots.</p>
 </section>
+<svelte:window onkeydown={menuKey} onscroll={closeMenu} onresize={closeMenu} />
+{#if menu}
+  {@const mpath = slots[menu.slot]?.path}
+  {@const mlocked = locked(menu.slot)}
+  <div class="scrim" role="presentation" onclick={closeMenu} oncontextmenu={(e) => { e.preventDefault(); closeMenu(); }}></div>
+  <div class="menu" role="menu" aria-label={mpath ? `${name(mpath)} actions` : "Empty slot actions"} data-testid="chain-menu" style="left: {menu.x}px; top: {menu.y}px">
+    {#if !store.editing}
+      <button type="button" role="menuitem" data-testid="menu-unlock" onclick={() => menuDo("unlock")}>Unlock editing</button>
+    {/if}
+    {#if mpath}
+      <button type="button" role="menuitem" data-testid="menu-edit" onclick={() => menuDo("edit")}>Edit</button>
+      <button type="button" role="menuitem" data-testid="menu-toggle" disabled={!store.editing} onclick={() => menuDo("toggle")}>{on(mpath) === true ? "Turn off" : "Turn on"}</button>
+      <button type="button" role="menuitem" data-testid="menu-remove" class="danger" disabled={!store.editing || mlocked} onclick={() => menuDo("remove")}>Remove</button>
+      {#if mlocked}<p class="note">Locked in place</p>{/if}
+    {:else}
+      <button type="button" role="menuitem" data-testid="menu-add" disabled={!store.editing} onclick={() => menuDo("add")}>Add effect…</button>
+    {/if}
+  </div>
+{/if}
 {#if picker !== null}<AddEffect slot={picker} onclose={() => (picker = null)} />{/if}
 {#if wirePicker !== null}<AddEffect slot={Math.min(wirePicker, 13)} wire={wirePicker} onclose={() => (wirePicker = null)} />{/if}
 
 <style>
   /* shrinks (and scrolls) when the editor below grows upwards */
   .chain { flex: 0 1 auto; min-height: 0; overflow-y: auto; padding: 22px 28px 0; }
-  .cap { display: flex; align-items: center; gap: 16px; font-size: 11px; font-weight: 600; color: var(--muted); margin: 0 0 8px 4px; }
+  .cap { min-height: 32px; display: flex; align-items: center; gap: 16px; font-size: 11px; font-weight: 600; color: var(--muted); margin: 0 0 8px 4px; }
   .special { margin-left: 8px; padding: 1px 8px; border-radius: 99px; background: var(--fill); color: var(--color-warning); font-weight: 500; }
   .scrollx { overflow-x: auto; padding-bottom: 6px; }
   .grid { display: grid; position: relative; }
@@ -261,16 +309,28 @@
   .blk.drag { transform: translateY(-6px) scale(1.06); filter: drop-shadow(0 10px 14px rgba(0, 0, 0, 0.6)); }
   .led { position: absolute; right: 7px; top: 7px; width: 6px; height: 6px; border-radius: 50%; background: var(--color-text-tertiary); }
   .led.on { background: var(--color-success); }
-  .lock { position: absolute; left: 7px; top: 7px; color: var(--muted); }
-  .txt { display: flex; flex-direction: column; align-items: center; gap: 1px; max-width: 100%; min-height: 34px; }
+  .lock { position: absolute; left: -9px; top: -9px; box-sizing: border-box; padding: 5px; border-radius: 50%; background: var(--color-separator); border: 1.5px solid var(--color-text-tertiary); color: var(--color-text); z-index: 2; }
+  .txt { display: flex; flex-direction: column; align-items: center; gap: 1px; max-width: 100%; min-height: 18px; }
   .nm { font-size: 12px; line-height: 1.15; font-weight: 600; text-align: center; }
   .blk.off .nm { color: var(--muted); }
-  .sub { font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; color: var(--muted); }
-  .empty { border: 1.5px dashed var(--color-track); background: transparent; color: var(--muted); font-size: 26px; padding: 0; }
-  .plus { justify-self: end; align-self: start; margin-top: calc(var(--cy) - 11px); margin-right: -11px; width: 22px; height: 22px; padding: 0; border-radius: 50%; border: 1px solid var(--color-track); background: var(--color-separator); color: var(--muted); font-size: 15px; line-height: 1; z-index: 2; }
+  .empty { border: 1.5px dashed var(--color-track); background: transparent; padding: 0; }
+  .empty:hover:not(:disabled) { background: var(--fill); }
+  .plus { justify-self: end; align-self: start; margin-top: calc(var(--cy) - 16px); margin-right: -16px; width: 32px; height: 32px; padding: 0; border-radius: 50%; border: 1px solid var(--color-track); background: var(--color-separator); color: var(--muted); font-size: 22px; line-height: 1; z-index: 2; }
   .blk { position: relative; }
-  .plus.drop { background: var(--color-accent); color: var(--color-white); transform: scale(1.3); }
+  /* never drawn: while a block is dragged the wires are still invisible drop targets to insert between blocks */
+  .plus { opacity: 0; }
+  .plus:not(.dragging) { pointer-events: none; }
+  .plus.drop { opacity: 0; }
+  .scrim { position: fixed; inset: 0; z-index: 40; }
+  .menu { position: fixed; z-index: 41; min-width: 176px; padding: 6px; border-radius: 12px; background: var(--color-separator); border: 1px solid var(--color-track); box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45); display: flex; flex-direction: column; }
+  .menu button { text-align: left; min-height: 40px; padding: 0 12px; border: 0; border-radius: 8px; background: transparent; color: inherit; font: inherit; font-size: 14px; }
+  .menu button:hover:not(:disabled) { background: var(--fill); }
+  .menu button:disabled { color: var(--color-text-tertiary); }
+  .menu .danger:not(:disabled) { color: var(--color-danger); }
+  .menu .note { margin: 2px 12px 6px; font-size: 11px; color: var(--muted); }
   .hint { font-size: 11px; color: var(--color-text-tertiary); margin: 4px 4px 0; }
-  .trash { margin-top: 6px; height: var(--size-touch); border-radius: var(--radius-tile); border: 1.5px dashed var(--color-danger); background: color-mix(in srgb, var(--color-danger) 12%, transparent); color: var(--color-danger); display: flex; align-items: center; justify-content: center; gap: 8px; font-size: 13px; font-weight: 500; }
+  .trash { transition: background 0.1s, transform 0.1s; }
+  .trash.hot { background: var(--color-danger); color: var(--color-white); border-style: solid; transform: scale(1.06); }
+  .trash { margin-left: auto; padding: 0 14px; height: 32px; border-radius: var(--radius-tile); border: 1.5px dashed var(--color-danger); background: color-mix(in srgb, var(--color-danger) 12%, transparent); color: var(--color-danger); display: flex; align-items: center; justify-content: center; gap: 8px; font-size: 13px; font-weight: 500; }
   @media (max-width: 899px) { .chain { padding: 16px 16px 0; } }
 </style>

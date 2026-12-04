@@ -174,9 +174,12 @@ class AppStore {
   /** Smooths the tuner readout; the view draws from it every animation frame. */
   readonly tuner = new TunerSmoother();
   #stopTuner: (() => void) | undefined;
+  /** The tuner is reachable from Live mode too; closing it returns there. */
+  #tunerFrom: "main" | "live" = "main";
 
   /** Opens with the tuner off, like the original app; its power button is explicit. */
   openTuner() {
+    this.#tunerFrom = this.view === "live" ? "live" : "main";
     this.view = "tuner";
     this.tuner.reset();
     void api.startTuner((s) => this.tunerSample(s), (m) => { this.notice = `Tuner stopped: ${m}`; }).then((stop) => {
@@ -231,7 +234,8 @@ class AppStore {
   /** Closing writes OFF if the tuner is on, so the pedal is never left in tuner mode. */
   closeTuner() {
     this.#stopTunerPoll();
-    this.view = "main";
+    this.view = this.#tunerFrom;
+    this.#tunerFrom = "main";
     if (this.tree?.get(TUNER_ON)?.value === "ON") this.setValue(TUNER_ON, "OFF");
   }
 

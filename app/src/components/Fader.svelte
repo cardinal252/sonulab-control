@@ -2,7 +2,7 @@
   import { store } from "../lib/store.svelte";
   import { isEditable, sliderPos, valueFromPos, type Node } from "../lib/model";
   let { node, tone = "accent" }: { node: Node; tone?: "accent" | "neutral" } = $props();
-  const H = 220;
+  const H = 280;
   const min = $derived(Number(node.meta.min ?? 0));
   const max = $derived(Number(node.meta.max ?? 1));
   const live = $derived(store.editing && isEditable(node));

@@ -3,6 +3,7 @@
   import { viewport } from "../lib/viewport.svelte";
   import { formatFloat } from "../lib/model";
   import Slider from "./Slider.svelte";
+  import EditToggle from "./EditToggle.svelte";
   const volume = $derived(store.tree?.get("root\\app\\output\\vol"));
   const level = $derived(store.tree?.get("root\\app\\output\\pst\\level"));
   const gtempo = $derived(store.tree?.get("root\\app\\output\\tempo_bpm"));
@@ -25,11 +26,15 @@
   {:else if !compact && ptempo}
     <div class="tempo"><span class="lbl">Preset tempo</span><span class="val t" data-testid="tempo">{bpm(ptempo)}</span></div>
   {/if}
+  <span class="grow"></span>
+  <div class="lock"><button type="button" class="pill-btn tuner" data-testid="tuner" onclick={() => store.openTuner()}>Tuner</button><EditToggle /></div>
 </footer>
 
 <style>
   footer { flex: none; min-height: var(--size-footer); display: flex; align-items: center; gap: 28px; padding: 0 28px; background: var(--color-toolbar); border-top: 1px solid var(--hairline); }
-  .lvl { display: flex; align-items: center; gap: 12px; flex: 1; min-width: 0; }
+  .lvl { display: flex; align-items: center; gap: 12px; flex: 0 1 340px; min-width: 0; }
+  .grow { flex: 1; }
+  .lock { margin-left: auto; display: flex; align-items: center; gap: 8px; }
   .lbl { color: var(--muted); white-space: nowrap; }
   .ctl { flex: 1; min-width: 0; }
   .val { width: 56px; text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
@@ -39,6 +44,8 @@
   @media (max-width: 899px) {
     footer { flex-direction: column; align-items: stretch; gap: 0; padding: 6px 16px; }
     .lvl { flex: none; }
+    .grow { display: none; }
+    .lock { align-self: flex-end; }
     .tempo { min-height: 36px; }
   }
 </style>

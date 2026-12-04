@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.2.1
+
+### Added
+- **Chain edits on the pedal**: moving, removing and adding blocks now work over USB and Bluetooth (series only; the app
+  refuses parallel routing on hardware until its token is confirmed). The chain is read back after each write.
+- Right-click (or long-press) a block for a menu: Edit, Turn on/off, Remove; an empty slot offers Add effect.
+- The bin sits at the top of the chain while dragging and highlights when a block is over it.
+
+### Changed
+- Chain grid: wider gaps (6, 4 or 3 blocks per line), empty slots are plain placeholders, the wire "+" is no longer drawn
+  (wires stay invisible drop targets while dragging), block tiles show only the name, and the padlock on fixed blocks is a
+  larger badge.
+- The Expression block is now named **Volume** (or **Wah** when the wah is on).
+- Editor: the on/off switch is left of the title; long option lists are compact dropdowns; with EQ faders the faders are
+  taller and the other controls sit in a narrow right-hand column.
+- Lock and Tuner moved to the bottom right; Tuner is reachable from Live and returns there; Live buttons match the rest.
+- Preset level bar shortened; new settings cog icon.
+
 ## 0.2.0
 
 ### Added

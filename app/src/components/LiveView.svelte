@@ -36,7 +36,7 @@
 <div class="live" data-testid="live-view">
   <header>
     <span class="status"><i></i>{store.name} · live</span>
-    <button type="button" class="done" data-testid="live-done" onclick={() => store.exitLive()}>Done</button>
+    <span class="actions"><button type="button" class="pill-btn" data-testid="live-tuner" onclick={() => store.openTuner()}>Tuner</button><button type="button" class="pill-btn primary" data-testid="live-done" onclick={() => store.exitLive()}>Done</button></span>
   </header>
 
   <main>
@@ -92,7 +92,7 @@
   header { flex: none; height: var(--size-toolbar); display: flex; align-items: center; justify-content: space-between; padding: 0 20px; background: var(--color-toolbar); border-bottom: 1px solid var(--hairline); }
   .status { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
   .status i { width: 7px; height: 7px; border-radius: 50%; background: var(--color-success); }
-  .done { min-height: 64px; min-width: 96px; padding: 0 22px; border-radius: var(--radius-control); background: var(--fill); font-size: 16px; font-weight: 600; }
+  .actions { display: flex; gap: 8px; }
   main { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; padding: 28px 40px 20px; gap: 28px; }
   .preset { text-align: center; }
   .sub { font-size: 14px; font-weight: 600; color: var(--muted); }
@@ -121,5 +121,5 @@
   .pill i { width: 6px; height: 6px; border-radius: 50%; background: var(--color-success); }
   .pill.off { color: var(--color-text-tertiary); }
   .pill.off i { background: var(--color-text-tertiary); }
-  .done:focus-visible, .step:focus-visible, .fs:focus-visible { outline: 3px solid color-mix(in srgb, var(--color-accent) 50%, transparent); outline-offset: 2px; }
+  .step:focus-visible, .fs:focus-visible { outline: 3px solid color-mix(in srgb, var(--color-accent) 50%, transparent); outline-offset: 2px; }
 </style>

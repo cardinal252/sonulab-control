@@ -2,8 +2,8 @@
 //!
 //! Only writes already verified on hardware, or explicitly enabled by the user, are allowed:
 //! parameter and `on_off` writes on blocks (`root\app\…`), the global volume and tempo (also under
-//! `root\app\output`), preset select, and the tuner's power and reference. Everything else (chain
-//! and router writes, model select, preset save and reorder, Settings actions, any write under
+//! `root\app\output`), preset select, the tuner's power and reference, and chain edits (series
+//! only: the app refuses parallel link tokens on hardware). Everything else (model select, preset save and reorder, Settings actions, any write under
 //! `root\sys` or `root\settings` other than the tuner) works in the simulator only until the user
 //! opts in per capability. One function decides, and the app, the UI mirror and the CLI all use it.
 
@@ -51,7 +51,7 @@ pub fn hardware_write_allowed(source: &str, kind: WriteKind, path: &str) -> Resu
     };
     match kind {
         WriteKind::PresetSelect => Ok(()),
-        WriteKind::Chain => refuse("changing the chain"),
+        WriteKind::Chain => Ok(()),
         WriteKind::Model => refuse("changing models"),
         WriteKind::PresetSave => refuse("saving presets"),
         WriteKind::PresetMove => refuse("reordering presets"),
@@ -109,8 +109,8 @@ mod tests {
                 );
             }
             assert!(hardware_write_allowed(src, WriteKind::PresetSelect, "").is_ok());
+            assert!(hardware_write_allowed(src, WriteKind::Chain, "").is_ok());
             for k in [
-                WriteKind::Chain,
                 WriteKind::Model,
                 WriteKind::PresetSave,
                 WriteKind::PresetMove,
