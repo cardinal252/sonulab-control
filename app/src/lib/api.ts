@@ -16,7 +16,6 @@ async function invoke<T>(cmd: string, args?: Record<string, unknown>): Promise<T
 /** Browser demo: an in-memory stand-in for the device so editing can be tried and tested. */
 let demo: Tree | null = null;
 let demoBase = new Map<string, unknown>();
-let demoSaves = 0;
 
 export async function connect(source: Source): Promise<Snapshot> {
   if (inTauri()) return invoke<Snapshot>("connect", { source });
@@ -31,6 +30,11 @@ export async function connect(source: Source): Promise<Snapshot> {
 
 export async function refresh(): Promise<ValueChange[]> {
   return inTauri() ? invoke<ValueChange[]>("refresh") : [];
+}
+
+/** Read-only: re-read a few `root\\app` parameters and return only those that changed (Live mode's dials). */
+export async function refreshPaths(paths: string[]): Promise<ValueChange[]> {
+  return inTauri() ? invoke<ValueChange[]>("refresh_paths", { paths }) : [];
 }
 
 /**
@@ -108,9 +112,7 @@ export async function setChain(value: unknown): Promise<ValueChange[]> {
 export async function savePreset(): Promise<void> {
   if (inTauri()) return invoke<void>("save_preset");
   need();
-  demoSaves++;
 }
-export const demoSaveCount = () => demoSaves;
 
 /** Reorder presets (`dmove`). Simulator only: the real device's reply is unconfirmed. */
 export async function movePreset(from: number, to: number): Promise<ValueChange[]> {

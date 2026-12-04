@@ -10,5 +10,10 @@ const nodes = readFileSync(src, "utf8")
     const json = line.slice(i + 1).replace('"value":,', '"value":null,');
     return { path: line.slice(0, i), meta: JSON.parse(json) };
   });
+// Demo-only additions (the real capture has no populated controller link): preset controller 2 is
+// assigned to the drive level, so Live mode can show a resolved assignment. The Rust simulator
+// fixture is left exactly as captured.
+const demo = { "root\\app\\output\\pst\\ctl2\\lnk1": "root\\app\\drive\\lvl" };
+for (const n of nodes) if (n.path in demo) n.meta.value = demo[n.path];
 writeFileSync(new URL("../public/tree.json", import.meta.url), JSON.stringify({ name: "StompStation PRO", version: "2.2.4", nodes }));
 console.log(`tree.json: ${nodes.length} nodes`);

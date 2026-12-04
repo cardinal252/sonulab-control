@@ -5,8 +5,8 @@ Back to the [README](../README.md). Roadmap: [PLAN.md](../PLAN.md). Wire protoco
 ## Layout
 - `crates/core` — protocol framing, node tree, client, USB serial transport, and a
   built-in simulated unit used by all automated tests (no hardware needed).
-- `crates/cli` — `stompctl` (`--ble` for Bluetooth), read-only by default; writes need `--allow-write` and pass the same validation as the app.
-- `app/` — Tauri 2 + Svelte 5 UI (read-only until you switch on “Enable editing” in the header): preset list, signal chain, parameter panels,
+- `crates/cli` — `stompctl` (`--ble` for Bluetooth), read-only by default; writes need `--allow-write`, pass the same validation as the app, and are limited to the writes the app allows on hardware (no chain, `root\sys` or `root\settings` writes).
+- `app/` — Tauri 2 + Svelte 5 UI (editing starts unlocked; the padlock in the header locks it): preset list, signal chain, parameter panels,
   live value polling. Runs against the pedal over USB or a built-in demo.
 
 ## Try it
@@ -33,17 +33,19 @@ and licence key removed. Raw captures go in `traces/` (git-ignored).
 
 ## Writing parameters (safety rules)
 
-Writes are opt-in: the app starts read-only; the header's **Enable editing** switch (never remembered, off again after disconnect) turns floats into sliders, enums into segmented controls/selects and the block on/off into a switch. Edits show immediately, are sent at most ~20/s per control (the final value is always sent) and are replaced by the device's reply; a failed write reverts and shows a dismissible error. In the browser demo, writes go to an in-memory simulator.
+Writes are gated twice. The header padlock (editing starts **unlocked**, by choice; it locks again after disconnect, and Live mode locks it while open) turns floats into sliders, enums into segmented controls/selects and the block on/off into a switch. Edits show immediately, are sent at most ~20/s per control (the final value is always sent) and are replaced by the device's reply; a failed write reverts and shows a dismissible error. In the browser demo, writes go to an in-memory simulator.
+
+**Hardware write gate.** Over USB/Bluetooth only block parameters and on/off (`root\app\…`, including global volume and tempo), preset select, and the tuner power and reference are sent. Everything else is simulator-only until confirmed on the pedal: chain/router writes, model select, preset save and reorder, Settings actions, and anything under `root\sys` or `root\settings` other than the tuner. One function decides (`stomp_core::policy::hardware_write_allowed`), mirrored in the UI (`app/src/lib/policy.ts`). The snapshot sent to the web view never contains `key`, `pwd`, `_license` or `wifi` values, and the device id is masked.
 
 Every write (app, `stompctl write`, simulator) goes through `Tree::validate_write` in `stomp-core`, which rejects: unknown or read-only (`_name`) nodes; anything under `root\sys` or `root\presets`; list/plist/action/router/ctrl/array nodes; floats that are non-finite or outside `min..max`; enum values not in `options`. Preset slot data (`dread`/`dwrite`) and firmware (`upd`/`supd`) are never sent. Rejected writes never reach the device.
 
 ## Presets and chain editing
 
-With **Enable editing** on (the backend keeps its own lock too and refuses every write while it is off): click a preset (or use the title-bar arrows) to switch (`write root\app\preset` by name; `root\app` is then re-read), drag a chain tile to reorder (HTML drag, or focus it and press ←/→; Delete removes), drop it on the trash zone to remove it, click an empty slot's **+** to add an effect. Locked blocks (amp, delay, reverb positions) refuse all of this. Every chain change is one `write root\app\router` of the whole list, validated by `stomp_core::Chain` first; the UI updates optimistically, one preset/chain write is in flight at a time, and a failure rolls back with an error message.
+With **Enable editing** on (the backend keeps its own lock too and refuses every write while it is off): click a preset (or use the title-bar arrows) to switch (`write root\app\preset` by name; `root\app` is then re-read), drag a chain tile to reorder (HTML drag, or focus it and press ←/→; Delete removes), drop it on the trash zone to remove it, click an empty slot's **+** to add an effect. Locked blocks (amp, delay, reverb positions) refuse all of this. After each chain write the router is read back: the firmware enforces fixed slots by echoing a write and then reverting it, so the echo is not proof. Every chain change is one `write root\app\router` of the whole list, validated by `stomp_core::Chain` first; the UI updates optimistically, one preset/chain write is in flight at a time, and a failure rolls back with an error message.
 
-**Simulator only:** Save (`write root\app\preset` with `"save":"save"`, reply unconfirmed) and preset reorder (`dmove`, reply is an unconfirmed guess) are refused by the backend when a real USB device is connected. Preset rename is not built.
+**Simulator only (UNCONFIRMED on hardware):** Save (`write root\app\preset` with `"save":"save"`, reply unconfirmed) and preset reorder (`dmove`, reply is an unconfirmed guess) are refused by the backend when a real USB device is connected. Preset rename is not built.
 
-**Model pickers (simulator only):** any `plist` whose `ref` is a list (Amp, Dual-amp, Drive, IR 1/2) is a "Model" row that opens a searchable list (empty slots hidden). The write (`write <path>:{"value":"<name>"}`) is assumed from the preset behaviour and unconfirmed, so the backend refuses it on USB.
+**Model pickers (simulator only, UNCONFIRMED):** any `plist` whose `ref` is a list (Amp, Dual-amp, Drive, IR 1/2) is a "Model" row that opens a searchable list (empty slots hidden). The write (`write <path>:{"value":"<name>"}`) is assumed from the preset behaviour and unconfirmed, so the backend refuses it on USB.
 
 ## iPad
 The app builds for iPadOS from the same code (USB serial is desktop-only; on iPad use the built-in demo until a BLE/network transport exists). The Xcode project is in `app/src-tauri/gen/apple`.

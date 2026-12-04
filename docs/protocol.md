@@ -1,6 +1,6 @@
 # StompStation PRO protocol notes (work in progress)
 
-Status: **inferred from static inspection only; no wire traffic captured yet.** Everything below is a hypothesis until confirmed by a capture.
+Status: the protocol is **verified on hardware** (USB and Bluetooth); see "CONFIRMED" sections near the end and the "Tuner" and "Router" notes below. The first sections are the original static-inspection notes and are **superseded** where later sections disagree.
 
 ## Device (observed via `ioreg`, 2026-12-04)
 - USB product "StompStation PRO", vendor "SONULAB", serial `STOMPPRO-…`
@@ -132,3 +132,16 @@ Only `write <path>:{"value":X}` is used, and only for float, enum and simple ite
 - macOS: the process needs Bluetooth permission (a shell without it aborts with SIGABRT); the Tauri app declares `NSBluetoothAlwaysUsageDescription` in `app/src-tauri/Info.plist`.
 - Implementation: `crates/core/src/ble.rs` (`stompctl --ble`, app source `ble`). Probe: `tools/ble_probe.py`.
 - Still untested: Windows/Linux/iPad BLE, and Wi-Fi.
+
+
+## Tuner (verified on the pedal)
+- `root\settings\tuner\on_off` (`ON`/`OFF`) switches the tuner; `…\tuner\ref` is the reference pitch (an enum of strings such as `"440"`).
+- One batched `read root\settings\tuner` returns `…\tuner\_freq` (Hz), `…\tuner\lvl` (input level, dB, read-only) and the two values above; the app polls this about 30 times a second. `_freq` and `lvl` are never written.
+- The app writes `on_off` OFF when the tuner view closes, the session ends or the window closes, so the pedal is never left in tuner mode.
+
+## Router read-back (verified)
+- `root\app\router` is one list of 27 entries: 14 slot entries and 13 link tokens between them. Only the token `"s"` has been seen on a real pedal; the manual describes a per-link Series/Parallel setting, but the parallel token is **not captured**. The app keeps every token exactly as read and never writes another token to a real pedal.
+- Slots marked `fixed` (Amp, Delay, Reverb) cannot be moved. The pedal **echoes** a write that moves one and then **reverts** it, so the echo is not proof; the app reads `root\app\router` back after every chain write and shows what the pedal holds.
+
+## UNCONFIRMED writes (simulator only)
+Model select (`write <plist path>:{"value":"<name>"}`), preset save, preset reorder (`dmove`), and the Settings actions are modelled on guesses and are never sent to a real pedal.

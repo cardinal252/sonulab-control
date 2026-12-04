@@ -60,10 +60,6 @@ impl SerialTransport {
         let p = find_ports()?.into_iter().next().ok_or(Error::NoDevice)?;
         Self::open(&p)
     }
-
-    pub fn set_timeout(&mut self, t: Duration) {
-        self.timeout = t;
-    }
 }
 
 impl Transport for SerialTransport {
@@ -82,7 +78,9 @@ impl Transport for SerialTransport {
                 Ok(0) => {}
                 Ok(n) => {
                     last_data = Instant::now();
-                    if let Some(frame) = self.reader.push(&buf[..n]).into_iter().next() {
+                    // One request has one reply frame; anything after it is stale and is dropped
+                    // (the next request starts from a clean reader).
+                    if let Some(frame) = self.reader.push(&buf[..n])?.into_iter().next() {
                         return Ok(frame);
                     }
                 }

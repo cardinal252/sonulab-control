@@ -6,7 +6,6 @@
   import Param from "./Param.svelte";
   import Group from "./Group.svelte";
   import PowerSwitch from "./PowerSwitch.svelte";
-  import Segmented from "./Segmented.svelte";
   const sel = $derived(store.selected);
   /** Where this block's controls live: the Expression block shows only its active effect's folder. */
   const shown = $derived.by(() => { void store.rev; return store.tree && sel ? effectiveBlock(store.tree, sel) : null; });
@@ -20,11 +19,6 @@
   {#if root && sel}
     <div class="title">
       <h2 data-testid="block-title">{title}</h2>
-      <span class="spacer"></span>
-      <div class="style-toggle">
-        <Segmented options={["Sliders", "Dials"]} value={store.controlStyle === "dials" ? "Dials" : "Sliders"} label="Control style"
-          onpick={(o) => store.setControlStyle(o === "Dials" ? "dials" : "sliders")} />
-      </div>
       {#if on !== null}<PowerSwitch path={shown ?? sel} on={on === true} name={title} />{/if}
     </div>
     <div class="cols">
@@ -46,10 +40,9 @@
 
 <style>
   .panel { flex: 1; overflow: auto; padding: 16px 28px; min-height: 0; display: flex; flex-direction: column; gap: 16px; }
-  .title { display: flex; align-items: center; gap: 14px; flex: none; }
+  /* the power switch sits next to the name; the right side is kept clear for the expand and close buttons */
+  .title { display: flex; align-items: center; gap: 14px; flex: none; padding-right: 100px; }
   h2 { margin: 0; font-size: 28px; font-weight: 700; letter-spacing: -0.02em; }
-  .spacer { flex: 1; }
-  .style-toggle { display: flex; width: 150px; }
   .cols { display: block; }
   .sec { break-inside: avoid; margin-bottom: 20px; }
   h3 { margin: 0 0 6px 14px; font-size: 11px; font-weight: 600; color: var(--muted); }

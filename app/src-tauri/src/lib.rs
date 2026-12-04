@@ -3,15 +3,16 @@
 
 use serde::Serialize;
 use serde_json::Value;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 #[cfg(not(target_os = "android"))]
 use stomp_core::ble::BleTransport;
+use stomp_core::policy::{TUNER_ON, TUNER_REF};
 #[cfg(not(any(target_os = "ios", target_os = "android")))]
 use stomp_core::serial::SerialTransport;
 use stomp_core::tuner::note_from_freq;
-use stomp_core::{Client, SimDevice, Transport, Tree};
+use stomp_core::{hardware_write_allowed, Client, SimDevice, Transport, Tree, WriteKind};
 use tauri::{AppHandle, Emitter, Manager, State, WindowEvent};
 
 const SIM_TREE: &str = include_str!("../../../tests/fixtures/pro_tree.txt");
@@ -103,18 +104,12 @@ fn connect_blocking(app: &AppHandle, source: &str) -> Result<Snapshot, String> {
     let mut client = Client::new(transport);
     let info = client.info().map_err(err)?;
     let tree = client.browse("root").map_err(err)?;
-    let nodes = tree
-        .iter()
-        .map(|n| NodeDto {
-            path: n.path.clone(),
-            meta: n.meta.clone(),
-        })
-        .collect();
+    let nodes = snapshot_nodes(&tree);
     *app.state::<AppState>().0.lock().map_err(err)? = Some(Session {
         client,
         tree,
         source: source.to_string(),
-        editing: false,
+        editing: true,
         broken: false,
     });
     Ok(Snapshot {
@@ -125,10 +120,74 @@ fn connect_blocking(app: &AppHandle, source: &str) -> Result<Snapshot, String> {
     })
 }
 
+/// Last four characters only, never a byte slice (ids are ASCII, but this must not panic on
+/// anything else).
+fn mask_tail(s: &str) -> String {
+    let n = s.chars().count();
+    if n == 0 {
+        return String::new();
+    }
+    format!(
+        "•••• {}",
+        s.chars().skip(n.saturating_sub(4)).collect::<String>()
+    )
+}
+
+/// Values that must never reach the webview or the IPC channel: the licence, key, password and
+/// anything under `wifi`. The device id is sent masked (last four characters).
+fn is_secret(path: &str) -> bool {
+    let p = path.to_ascii_lowercase();
+    p == "root\\sys\\key"
+        || p == "root\\sys\\pwd"
+        || p == "root\\sys\\_license"
+        || p == "root\\sys\\wifi"
+        || p.starts_with("root\\sys\\wifi\\")
+}
+
+/// The node list for the UI, with secrets stripped and the id masked. Names, version, arch and
+/// author are kept.
+fn snapshot_nodes(tree: &Tree) -> Vec<NodeDto> {
+    tree.iter()
+        .map(|n| {
+            let mut meta = n.meta.clone();
+            let lower = n.path.to_ascii_lowercase();
+            let new = if is_secret(&n.path) {
+                Some(Value::String(String::new()))
+            } else if lower == "root\\sys\\_id" {
+                Some(Value::String(mask_tail(n.value.as_str().unwrap_or(""))))
+            } else {
+                None
+            };
+            if let (Some(v), Some(m)) = (new, meta.as_object_mut()) {
+                // `def` repeats the value on these nodes, so it is replaced too.
+                for k in ["value", "def"] {
+                    if m.contains_key(k) {
+                        m.insert(k.into(), v.clone());
+                    }
+                }
+            }
+            NodeDto {
+                path: n.path.clone(),
+                meta,
+            }
+        })
+        .collect()
+}
+
 /// Connect to the pedal over USB (`usb`), Bluetooth LE (`ble`) or to the built-in simulator (`sim`).
 #[tauri::command]
 async fn connect(source: String, app: AppHandle) -> Result<Snapshot, String> {
-    blocking(move || connect_blocking(&app, &source)).await
+    blocking(move || {
+        // One connect at a time: two racing would fight over the single USB/BLE connection.
+        let flag = &app.state::<TunerPoll>().1;
+        if flag.swap(true, Ordering::SeqCst) {
+            return Err("already connecting".to_string());
+        }
+        let r = connect_blocking(&app, &source);
+        app.state::<TunerPoll>().1.store(false, Ordering::SeqCst);
+        r
+    })
+    .await
 }
 
 fn refresh_in(session: Option<&mut Session>) -> Result<Vec<ValueChange>, String> {
@@ -146,6 +205,34 @@ fn refresh_in(session: Option<&mut Session>) -> Result<Vec<ValueChange>, String>
 #[tauri::command]
 async fn refresh(app: AppHandle) -> Result<Vec<ValueChange>, String> {
     with_session(app, refresh_in).await
+}
+
+/// Re-read a handful of parameters (Live mode's four dials). Read-only, and limited to `root\\app`.
+fn refresh_paths_in(
+    session: Option<&mut Session>,
+    paths: &[String],
+) -> Result<Vec<ValueChange>, String> {
+    let s = session.ok_or("not connected")?;
+    if paths.len() > 8
+        || paths
+            .iter()
+            .any(|p| !p.to_ascii_lowercase().starts_with("root\\app\\"))
+    {
+        return Err("only a few root\\app parameters can be re-read this way".into());
+    }
+    let mut out = Vec::new();
+    for p in paths {
+        match s.client.refresh_changes(&mut s.tree, p) {
+            Ok(c) => out.extend(changes(c)),
+            Err(e) => return Err(note_link(s, e)),
+        }
+    }
+    Ok(out)
+}
+
+#[tauri::command]
+async fn refresh_paths(paths: Vec<String>, app: AppHandle) -> Result<Vec<ValueChange>, String> {
+    with_session(app, move |s| refresh_paths_in(s, &paths)).await
 }
 
 /// One tick of the tuner: a single batched `read root\settings\tuner` (frequency, level, reference,
@@ -197,7 +284,7 @@ fn tuner_sample_in(session: Option<&mut Session>) -> Result<TunerSample, String>
 
 /// Generation counter: starting or stopping the tuner poll bumps it and the old thread exits.
 #[derive(Default)]
-struct TunerPoll(AtomicU64);
+struct TunerPoll(AtomicU64, AtomicBool);
 
 /// Poll rate while the tuner view is open (~30 Hz, one request per tick).
 const TUNER_TICK: Duration = Duration::from_millis(33);
@@ -217,7 +304,10 @@ async fn start_tuner(app: AppHandle, poll: State<'_, TunerPoll>) -> Result<(), S
                 let state = app.state::<AppState>();
                 let mut guard = match state.0.lock() {
                     Ok(g) => g,
-                    Err(_) => return,
+                    Err(_) => {
+                        let _ = app.emit("tuner-error", "the device session is unavailable");
+                        return;
+                    }
                 };
                 tuner_sample_in(guard.as_mut())
             };
@@ -264,6 +354,14 @@ fn tuner_off_in(session: Option<&mut Session>) {
     }
 }
 
+/// A timeout or I/O error means the link is probably dead: remember it so cleanup does not block on it.
+fn note_link(s: &mut Session, e: stomp_core::Error) -> String {
+    if matches!(e, stomp_core::Error::Timeout | stomp_core::Error::Io(_)) {
+        s.broken = true;
+    }
+    err(e)
+}
+
 fn require_editing(s: &Session) -> Result<(), String> {
     if s.editing {
         Ok(())
@@ -288,25 +386,29 @@ fn editable(session: Option<&mut Session>) -> Result<&mut Session, String> {
 /// does not need the editing lock.
 fn select_preset_in(session: Option<&mut Session>, name: &str) -> Result<Vec<ValueChange>, String> {
     let s = session.ok_or("not connected")?;
+    hardware_write_allowed(&s.source, WriteKind::PresetSelect, "")?;
     Ok(changes(
-        s.client.select_preset(&mut s.tree, name).map_err(err)?,
+        s.client
+            .select_preset(&mut s.tree, name)
+            .map_err(|e| note_link(s, e))?,
     ))
 }
 
 fn set_chain_in(session: Option<&mut Session>, value: &Value) -> Result<Vec<ValueChange>, String> {
     let s = editable(session)?;
+    hardware_write_allowed(&s.source, WriteKind::Chain, "root\\app\\router")?;
     Ok(changes(
-        s.client.set_chain(&mut s.tree, value).map_err(err)?,
+        s.client
+            .set_chain(&mut s.tree, value)
+            .map_err(|e| note_link(s, e))?,
     ))
 }
 
 /// Saving writes the preset slot: simulator-only until the protocol is confirmed.
 fn save_preset_in(session: Option<&mut Session>) -> Result<(), String> {
     let s = editable(session)?;
-    if s.source != "sim" {
-        return Err("saving presets is only available in the simulator for now".into());
-    }
-    s.client.save_preset(&s.tree).map_err(err)
+    hardware_write_allowed(&s.source, WriteKind::PresetSave, "")?;
+    s.client.save_preset(&s.tree).map_err(|e| note_link(s, e))
 }
 
 /// Preset reorder (`dmove`): its reply is an unconfirmed guess, so simulator-only.
@@ -316,10 +418,10 @@ fn move_preset_in(
     to: usize,
 ) -> Result<Vec<ValueChange>, String> {
     let s = editable(session)?;
-    if s.source != "sim" {
-        return Err("reordering presets is only available in the simulator for now".into());
-    }
-    s.client.move_preset(&mut s.tree, from, to).map_err(err)?;
+    hardware_write_allowed(&s.source, WriteKind::PresetMove, "")?;
+    s.client
+        .move_preset(&mut s.tree, from, to)
+        .map_err(|e| note_link(s, e))?;
     let v = s
         .tree
         .get("root\\presets")
@@ -339,13 +441,11 @@ fn select_model_in(
     name: &str,
 ) -> Result<Vec<ValueChange>, String> {
     let s = editable(session)?;
-    if s.source != "sim" {
-        return Err("changing models is only available in the simulator for now".into());
-    }
+    hardware_write_allowed(&s.source, WriteKind::Model, path)?;
     Ok(changes(
         s.client
             .select_model(&mut s.tree, path, name)
-            .map_err(err)?,
+            .map_err(|e| note_link(s, e))?,
     ))
 }
 
@@ -393,8 +493,6 @@ async fn move_preset(from: usize, to: usize, app: AppHandle) -> Result<Vec<Value
 /// Rejected writes never reach the device.
 /// The only tuner writes: power and reference pitch. They work on hardware and while the editing
 /// lock is on (the tuner is a performance tool, like switching presets).
-const TUNER_ON: &str = "root\\settings\\tuner\\on_off";
-const TUNER_REF: &str = "root\\settings\\tuner\\tuner\\ref";
 const TUNER_LEVEL: &str = "root\\settings\\tuner\\tuner\\lvl";
 
 fn write_in(
@@ -403,13 +501,14 @@ fn write_in(
     value: &Value,
 ) -> Result<ValueChange, String> {
     let s = session.ok_or("not connected")?;
+    hardware_write_allowed(&s.source, WriteKind::Value, path)?;
     if path != TUNER_ON && path != TUNER_REF {
         require_editing(s)?;
     }
     let reported = s
         .client
         .write_checked(&mut s.tree, path, value)
-        .map_err(err)?;
+        .map_err(|e| note_link(s, e))?;
     Ok(ValueChange {
         path: path.to_string(),
         value: reported,
@@ -455,6 +554,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             connect,
             refresh,
+            refresh_paths,
             start_tuner,
             stop_tuner,
             write_value,
@@ -652,8 +752,93 @@ mod tests {
         assert!(move_preset_in(Some(&mut s), 0, 1)
             .unwrap_err()
             .contains("simulator"));
-        // preset select and chain writes stay available behind the editing lock
+        // preset select stays available
         assert!(select_preset_in(Some(&mut s), "Arena Rock Stereo - CR").is_ok());
+    }
+
+    #[test]
+    fn every_unproven_write_kind_is_refused_on_usb_and_ble_and_nothing_reaches_the_device() {
+        for src in ["usb", "ble"] {
+            let mut s = session();
+            s.source = src.into();
+            let chain = s.tree.get("root\\app\\router").unwrap().value.clone();
+            let before = s.tree.get("root\\app\\router").unwrap().value.clone();
+            // chain / router
+            assert!(set_chain_in(Some(&mut s), &chain)
+                .unwrap_err()
+                .contains("simulator"));
+            // model select
+            assert!(
+                select_model_in(Some(&mut s), "root\\app\\amp\\model", "CR - Cali")
+                    .unwrap_err()
+                    .contains("simulator")
+            );
+            // preset save / reorder
+            assert!(save_preset_in(Some(&mut s)).is_err());
+            assert!(move_preset_in(Some(&mut s), 0, 1).is_err());
+            // sys and settings values (other than the tuner)
+            for p in [
+                "root\\sys\\key",
+                "root\\sys\\wifi\\password",
+                "root\\settings\\misc\\x",
+                "root\\settings\\tuner\\tuner\\lvl",
+            ] {
+                assert!(write_in(Some(&mut s), p, &json!("x")).is_err(), "{p}");
+            }
+            assert_eq!(s.tree.get("root\\app\\router").unwrap().value, before);
+            // the verified writes still work
+            assert!(write_in(Some(&mut s), "root\\app\\gate\\on_off", &json!("ON")).is_ok());
+            assert!(write_in(Some(&mut s), "root\\app\\output\\vol", &json!(40.0)).is_ok());
+            assert!(write_in(Some(&mut s), TUNER_ON, &json!("ON")).is_ok());
+        }
+    }
+
+    #[test]
+    fn refresh_paths_reads_only_a_few_app_parameters() {
+        let mut s = session();
+        let ok = refresh_paths_in(
+            Some(&mut s),
+            &[
+                "root\\app\\amp\\low".to_string(),
+                "root\\app\\amp\\gain".to_string(),
+            ],
+        );
+        assert!(ok.is_ok());
+        for bad in ["root\\sys\\key", "root\\settings\\misc", "root"] {
+            assert!(
+                refresh_paths_in(Some(&mut s), &[bad.to_string()]).is_err(),
+                "{bad}"
+            );
+        }
+        assert!(
+            refresh_paths_in(Some(&mut s), &vec!["root\\app\\amp\\low".to_string(); 9]).is_err()
+        );
+        assert!(refresh_paths_in(None, &[]).is_err());
+    }
+
+    #[test]
+    fn secrets_never_reach_the_snapshot() {
+        let mut fixture = SIM_TREE.to_string();
+        fixture.push_str("\r\nroot\\sys\\wifi\\password:{\"desc\":\"Password\",\"value\":\"hunter2-wifi\",\"type\":\"item\",\"item_type\":\"string\",\"def\":\"\"}");
+        let tree = Tree::from_browse(&fixture).unwrap();
+        let json = serde_json::to_string(&snapshot_nodes(&tree)).unwrap();
+        assert!(!json.contains("hunter2-wifi"));
+        assert!(!json.contains("0000000000000000000000000000"));
+        assert!(!json.contains("sspro")); // licence
+        let id = snapshot_nodes(&tree)
+            .into_iter()
+            .find(|n| n.path == "root\\sys\\_id")
+            .unwrap();
+        assert_eq!(id.meta["value"], json!("•••• 0000"));
+        let ver = snapshot_nodes(&tree)
+            .into_iter()
+            .find(|n| n.path == "root\\sys\\_ver")
+            .unwrap();
+        assert_eq!(ver.meta["value"], json!("2.2.4"));
+        assert_eq!(
+            mask_tail("héllo wörld"),
+            "•••• wörld".replace("wörld", "örld")
+        );
     }
 
     #[test]

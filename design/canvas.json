@@ -65,6 +65,13 @@
       "w": 1360,
       "h": 880,
       "title": "Wah (Expression block)"
+    },
+    "Chain.dc.html": {
+      "x": 2720,
+      "y": 4000,
+      "w": 1360,
+      "h": 880,
+      "title": "Chain view: routing, split and join"
     }
   },
   "order": [
@@ -75,7 +82,8 @@
     "TunerStrobe.dc.html",
     "Dials.dc.html",
     "Live.dc.html",
-    "Expression.dc.html"
+    "Expression.dc.html",
+    "Chain.dc.html"
   ],
   "notes": {
     "title": {

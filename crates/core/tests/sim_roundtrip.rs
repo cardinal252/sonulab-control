@@ -294,6 +294,30 @@ fn sim_enforces_router_rules_itself() {
 }
 
 #[test]
+fn sim_echoes_then_reverts_a_write_moving_a_fixed_slot() {
+    // The real pedal acknowledges such a write but keeps the old order: an echo proves nothing.
+    let (mut c, mut t) = setup();
+    let base = Chain::from_tree(&t).unwrap();
+    let mut moved = base.clone();
+    moved.slots.swap(6, 7); // slot 6 is the fixed amp
+    let echoed = c.write("root\\app\\router", &moved.to_value()).unwrap();
+    assert_eq!(echoed, moved.to_value(), "the echo claims it was accepted");
+    let held = c.confirm_chain(&mut t).unwrap();
+    assert_eq!(
+        held,
+        vec![("root\\app\\router".to_string(), base.to_value())]
+    );
+    assert_eq!(
+        Chain::from_tree(&t).unwrap(),
+        base,
+        "the tree follows the device, not the echo"
+    );
+    for fixed in [6, 11, 12] {
+        assert!(base.fixed[fixed]);
+    }
+}
+
+#[test]
 fn save_preset_requires_a_selection_and_reaches_the_sim() {
     let (mut c, t) = setup();
     c.save_preset(&t).unwrap();

@@ -41,7 +41,7 @@
 </aside>
 
 <style>
-  aside { width: var(--size-sidebar); flex: none; background: var(--color-sidebar); border-right: 1px solid var(--color-black); display: flex; flex-direction: column; min-height: 0; }
+  aside { width: var(--size-sidebar); flex: none; background: var(--color-sidebar); border-right: 1px solid var(--hairline); display: flex; flex-direction: column; min-height: 0; }
   aside.closed { display: none; }
   .search { padding: 14px 12px 8px; }
   input { width: 100%; height: 36px; padding: 0 12px; border-radius: var(--radius-control); border: 0; background: var(--fill); color: var(--color-text); font: inherit; }

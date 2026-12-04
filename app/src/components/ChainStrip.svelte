@@ -1,29 +1,121 @@
 <script lang="ts">
+  import { onDestroy } from "svelte";
   import { tick } from "svelte";
   import { store } from "../lib/store.svelte";
   import { chainSlots, isBlockOn } from "../lib/model";
-  import { hasSpecialRouting, neighbourSlot, parseChain } from "../lib/chain";
-  import { GENERIC_ICON, blockIcon, blockName, effectiveBlock } from "../lib/blocks";
+  import { viewport } from "../lib/viewport.svelte";
+  import { LOCKED_NOTICE, hasSpecialRouting, neighbourSlot, parseChain } from "../lib/chain";
+  import { GENERIC_ICON, blockCategory, blockIcon, blockName, blockSub, effectiveBlock } from "../lib/blocks";
   import AddEffect from "./AddEffect.svelte";
   const slots = $derived.by(() => { void store.rev; return store.tree ? chainSlots(store.tree) : []; });
   const chain = $derived.by(() => { void store.rev; return store.tree ? parseChain(store.tree) : null; });
   const on = (path: string) => { void store.rev; return store.tree ? isBlockOn(store.tree, effectiveBlock(store.tree, path)) : null; };
   const name = (path: string) => { void store.rev; return store.tree ? blockName(store.tree, path) : ""; };
   const locked = (i: number) => chain?.fixed[i] ?? false;
+  const sub = (path: string) => { void store.rev; return store.tree ? blockSub(store.tree, path) : ""; };
+  /** With nothing selected the chain has the whole screen and bigger tiles. */
+  const full = $derived(store.selected === null);
+  /** Version 1 draws a series chain only: one item per slot. (The series/parallel link model exists in chain.ts but is not used by the UI.) */
+  const items = $derived(chain ? chain.slots.map((_, i) => ({ slots: [i] })) : []);
+  const perLine = $derived(viewport.wide ? 7 : viewport.narrow ? 4 : 5);
+  const lines = $derived.by(() => {
+    const out: { slots: number[] }[][] = [];
+    for (let i = 0; i < items.length; i += perLine) out.push(items.slice(i, i + perLine));
+    return out;
+  });
+  const RC = $derived(perLine + 2); // the column the wire loops through
+  const lastLen = $derived(lines.length ? lines[lines.length - 1].length : 0);
+  const outCol = $derived(2 + lastLen);
+  /** Each line is as many rows tall as its biggest parallel group, so the group's blocks stack in one column. */
+  const rowPlan = $derived.by(() => {
+    const rows: number[] = [];
+    const start: number[] = [], n: number[] = [], gap: number[] = [];
+    lines.forEach((line, k) => {
+      n[k] = Math.max(1, ...line.map((it) => it.slots.length));
+      start[k] = rows.length + 1;
+      for (let m = 0; m < n[k]; m++) rows.push(rowH);
+      if (k < lines.length - 1) { rows.push(GR); gap[k] = rows.length; }
+    });
+    return { rows, start, n, gap };
+  });
+  /** Where item `q` (0-based, in display order) sits: its column and first row. */
+  const place = (q: number) => ({ col: 2 + (q % perLine), row: rowPlan.start[Math.floor(q / perLine)] });
+  const placedItems = $derived(items.map((it, q) => ({ it, q, ...place(q) })));
+  /** The wire in front of each item (wire k = before slot k): 14 = after the last item. */
+  const wires = $derived.by(() => {
+    const out: { k: number; col: number; row: number }[] = [];
+    items.forEach((it, q) => {
+      const at = q === 0 ? { col: 1, row: rowPlan.start[0] } : place(q - 1);
+      out.push({ k: q === 0 ? 0 : it.slots[0], ...at });
+    });
+    if (items.length) { const at = place(items.length - 1); out.push({ k: 14, ...at }); }
+    return out;
+  });
+  const T = $derived(full ? 80 : 56);
+  const rowH = $derived(full ? 150 : 106);
+  const GR = $derived(full ? 52 : 40);
+  const MID = $derived(Math.round(GR / 2));
+  const pad = $derived(Math.round((rowH - (T + 6 + 34)) / 2));
+  const cy = $derived(pad + Math.round(T / 2)); // the wire runs through the middle of the tiles
+  let wirePicker = $state<number | null>(null);
+  const wireLabel = (k: number) => (k === 0 ? "Add a block at the start of the chain" : k === 14 ? "Add a block at the end of the chain" : `Insert a block after slot ${k}`);
+  function openWire(k: number) {
+    if (store.requireEditing("add effects")) wirePicker = k;
+  }
+
+  /**
+   * Clicking a block selects it (the editor opens at once). Clicking the selected block again closes the
+   * editor, but only after a short wait: a second click or a double-click/double-tap within it cancels the
+   * close, so toggling a block on or off never closes the editor.
+   */
+  const CLOSE_DELAY_MS = 250;
+  let closeTimer: ReturnType<typeof setTimeout> | undefined;
+  function cancelClose() { clearTimeout(closeTimer); closeTimer = undefined; }
+  // A pending close must not outlive the strip (it would close the next session's editor).
+  onDestroy(cancelClose);
+  function pick(path: string) {
+    if (closeTimer) { cancelClose(); return; } // the second click of a double-click
+    if (store.selected !== path) { store.select(path); return; }
+    closeTimer = setTimeout(() => { closeTimer = undefined; store.closeEditor(); }, CLOSE_DELAY_MS);
+  }
 
   let dragFrom = $state<number | null>(null);
+  let overWire = $state<number | null>(null);
   let over = $state<number | null>(null);
   let picker = $state<number | null>(null);
-  const endDrag = () => { dragFrom = null; over = null; };
+  const endDrag = () => { dragFrom = null; over = null; overWire = null; };
 
   function dragStart(e: DragEvent, i: number) {
     if (!store.requireEditing("rearrange effects")) return e.preventDefault();
-    if (locked(i)) { store.notice = "This block is locked in place."; return e.preventDefault(); }
+    if (locked(i)) { store.notice = LOCKED_NOTICE; return e.preventDefault(); }
     dragFrom = i;
     if (e.dataTransfer) { e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", String(i)); }
   }
+  // A double-click (or a touch double-tap) on a tile toggles it; the first click only selects.
+  let lastTap = { slot: -1, at: 0 };
+  let lastTouchToggle = 0;
+  function toggleTile(i: number) {
+    cancelClose();
+    const p = slots[i]?.path;
+    if (dragFrom !== null || !p) return;
+    store.toggleBlock(p);
+  }
+  function tilePointerUp(e: PointerEvent, i: number) {
+    if (e.pointerType !== "touch") return;
+    const now = Date.now();
+    const again = lastTap.slot === i && now - lastTap.at < 350;
+    lastTap = again ? { slot: -1, at: 0 } : { slot: i, at: now };
+    if (again) { lastTouchToggle = now; toggleTile(i); }
+  }
+  function tileDblClick(i: number) {
+    if (Date.now() - lastTouchToggle < 600) return; // the touch double-tap already did it
+    toggleTile(i);
+  }
+  /** A block can be dropped on an empty slot, a wire or the bin; not onto another block. */
+  const dropOnBlock = (i: number) => !!slots[i]?.path;
   function dragOver(e: DragEvent, i: number) {
-    if (dragFrom === null || locked(i)) return; // no preventDefault: the drop is refused
+    if (dragFrom === null) return;
+    if (dropOnBlock(i) || locked(i)) return; // no preventDefault: the drop is refused
     e.preventDefault();
     over = i;
   }
@@ -31,7 +123,18 @@
     e.preventDefault();
     const from = dragFrom;
     endDrag();
-    if (from !== null && from !== i) void store.moveBlock(from, i);
+    if (!dropOnBlock(i) && from !== null) void store.moveBlock(from, i);
+  }
+  function wireOver(e: DragEvent, k: number) {
+    if (dragFrom === null) return;
+    e.preventDefault();
+    overWire = k;
+  }
+  function wireDrop(e: DragEvent, k: number) {
+    e.preventDefault();
+    const from = dragFrom;
+    endDrag();
+    if (from !== null) void store.moveToWire(from, k);
   }
   function dropTrash(e: DragEvent) {
     e.preventDefault();
@@ -40,17 +143,22 @@
     if (from !== null) void store.removeBlock(from);
   }
   async function key(e: KeyboardEvent, i: number) {
+    if ((e.key === "b" || e.key === "B" || (e.key === "Enter" && e.shiftKey)) && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      e.preventDefault();
+      toggleTile(i);
+      return;
+    }
     if (!store.editing || !chain) return;
     const dir = e.key === "ArrowLeft" ? -1 : e.key === "ArrowRight" ? 1 : 0;
     if (dir) {
       e.preventDefault();
-      if (locked(i)) { store.notice = "This block is locked in place."; return; }
+      if (locked(i)) { store.notice = LOCKED_NOTICE; return; }
       const to = neighbourSlot(chain, i, dir);
       if (to === null) return;
       if (await store.moveBlock(i, to)) { await tick(); document.querySelector<HTMLElement>(`[data-slot="${to}"]`)?.focus(); }
     } else if (e.key === "Delete" || e.key === "Backspace") {
       e.preventDefault();
-      if (locked(i)) { store.notice = "This block is locked in place."; return; }
+      if (locked(i)) { store.notice = LOCKED_NOTICE; return; }
       void store.removeBlock(i);
     }
   }
@@ -60,31 +168,61 @@
 </script>
 
 <section aria-label="Signal chain" class="chain" data-testid="chain">
-  <div class="cap">Signal chain
+  <div class="cap">
+    <span>Signal chain</span>
     {#if chain && hasSpecialRouting(chain)}<span class="special" data-testid="special-routing" title="This chain uses routing the app does not understand. It is kept as is and cannot be edited here.">special routing</span>{/if}
   </div>
-  <div class="strip">
-    {#each slots as s (s.index)}
-      <div class="slot" class:over={over === s.index && dragFrom !== s.index} role="presentation" ondragover={(e) => dragOver(e, s.index)} ondrop={(e) => drop(e, s.index)} data-testid="slot-drop">
-        {#if s.path}
-          {@const state = on(s.path)}
-          {@const n = name(s.path)}
-          <button class="tile" class:sel={store.selected === s.path} class:off={state !== true} class:drag={dragFrom === s.index} data-testid="chain-slot" data-slot={s.index}
-            aria-pressed={store.selected === s.path} aria-label={n} aria-keyshortcuts="ArrowLeft ArrowRight Delete"
-            draggable={store.editing && !locked(s.index)} ondragstart={(e) => dragStart(e, s.index)} ondragend={endDrag}
-            onkeydown={(e) => key(e, s.index)} onclick={() => store.select(s.path!)}>
-            <span class="top">
-              <i class="led" class:on={state === true}></i>
-              {#if locked(s.index)}<svg width="10" height="10" viewBox="0 0 24 24" fill="currentColor" role="img" aria-label="Locked in place"><rect x="4" y="10" width="16" height="11" rx="2.5" /><path d="M8 10V8a4 4 0 0 1 8 0v2" fill="none" stroke="currentColor" stroke-width="3" /></svg>{/if}
-            </span>
-            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d={blockIcon(n) ?? GENERIC_ICON} /></svg>
-            <span class="nm">{n}</span>
-          </button>
-        {:else}
-          <button type="button" class="empty" data-testid="empty-slot" data-slot={s.index} aria-label="Add a block to empty slot {s.index + 1}" disabled={locked(s.index)} onclick={() => openPicker(s.index)}>+</button>
-        {/if}
+  {#snippet slotCell(i: number, col: number, row: number)}
+    {@const path = slots[i]?.path}
+    <div class="slot" class:over={over === i && dragFrom !== i} style="grid-column: {col}; grid-row: {row}" role="presentation" ondragover={(e) => dragOver(e, i)} ondrop={(e) => drop(e, i)} data-testid="slot-drop">
+      {#if path}
+        {@const state = on(path)}
+        {@const n = name(path)}
+        <button class="blk" class:sel={store.selected === path} class:off={state !== true} class:drag={dragFrom === i} data-testid="chain-slot" data-slot={i} data-cat={blockCategory(path)}
+          style="--cat: var(--cat-{blockCategory(path)})"
+          aria-pressed={store.selected === path} aria-label={n} aria-keyshortcuts="ArrowLeft ArrowRight Delete B Shift+Enter" title="Double-click to turn on or off (keyboard: B or Shift+Enter)"
+          draggable={store.editing && !locked(i)} ondragstart={(e) => dragStart(e, i)} ondragend={endDrag}
+          onkeydown={(e) => key(e, i)} ondblclick={() => tileDblClick(i)} onpointerup={(e) => tilePointerUp(e, i)} onclick={() => pick(path)}>
+          <span class="tile" style="width: {T}px; height: {T}px; border-radius: {Math.round(T * 0.26)}px">
+            <svg width={Math.round(T * 0.42)} height={Math.round(T * 0.42)} viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d={blockIcon(n) ?? GENERIC_ICON} /></svg>
+            <i class="led" class:on={state === true}></i>
+            {#if locked(i)}<svg class="lock" width="11" height="11" viewBox="0 0 24 24" fill="currentColor" role="img" aria-label="Locked in place"><rect x="4" y="10" width="16" height="11" rx="2.5" /><path d="M8 10V8a4 4 0 0 1 8 0v2" fill="none" stroke="currentColor" stroke-width="2.4" /></svg>{/if}
+          </span>
+          <span class="txt"><span class="nm">{n}</span><span class="sub" data-testid="tile-sub">{sub(path)}</span></span>
+        </button>
+      {:else}
+        <button type="button" class="empty" style="width: {T}px; height: {T}px; border-radius: {Math.round(T * 0.26)}px" data-testid="empty-slot" data-slot={i} aria-label="Add a block to empty slot {i + 1}" disabled={locked(i)} onclick={() => openPicker(i)}>+</button>
+      {/if}
+    </div>
+  {/snippet}
+  <div class="scrollx">
+    {#if chain}
+      <div class="grid" role="group" aria-label="Signal flow, left to right" data-lines={lines.length}
+        style="grid-template-columns: 44px repeat({perLine}, minmax(0, 1fr)) 44px; grid-template-rows: {rowPlan.rows.map((h) => h + 'px').join(' ')}; min-width: {perLine * 100 + 88}px; --cy: {cy}px; --pad: {pad}px; --row: {rowH}px; --mid: {MID}px; --gr: {GR}px">
+        <!-- the wire loops round between lines -->
+        {#each lines as _, k (k)}
+          <div class="w s" style="grid-column: {k === 0 ? 1 : 2} / {k === lines.length - 1 ? outCol : RC}; grid-row: {rowPlan.start[k]}"></div>
+          {#if k === lines.length - 1}
+            <div class="w s" style="grid-column: {outCol}; grid-row: {rowPlan.start[k]}; margin-right: 50%"></div>
+          {:else}
+            <div class="loop a1" style="grid-column: {RC}; grid-row: {rowPlan.start[k]} / {rowPlan.start[k] + rowPlan.n[k]}; height: {rowPlan.n[k] * rowH - cy}px"></div>
+            <div class="loop a2" style="grid-column: {RC}; grid-row: {rowPlan.gap[k]}"></div>
+            <div class="w s" style="grid-column: 2 / {RC}; grid-row: {rowPlan.gap[k]}; margin-top: {MID - 2}px"></div>
+            <div class="loop b1" style="grid-column: 1; grid-row: {rowPlan.gap[k]}"></div>
+            <div class="loop b2" style="grid-column: 1; grid-row: {rowPlan.start[k + 1]}"></div>
+          {/if}
+        {/each}
+        <div class="io" style="grid-column: 1; grid-row: {rowPlan.start[0]}" data-testid="pill-in"><small>IN</small><span>1</span></div>
+        <div class="io" style="grid-column: {outCol}; grid-row: {rowPlan.start[lines.length - 1]}" data-testid="pill-out"><small>OUT</small><span>1</span></div>
+        {#each placedItems as p (p.q)}
+          {@render slotCell(p.it.slots[0], p.col, p.row)}
+        {/each}
+        {#each wires as w, wi (wi)}
+          <button type="button" class="plus" class:drop={overWire === w.k} data-testid="wire-add" data-wire={w.k} style="grid-column: {w.col}; grid-row: {w.row}" aria-label={wireLabel(w.k)}
+            ondragover={(e) => wireOver(e, w.k)} ondragleave={() => (overWire = null)} ondrop={(e) => wireDrop(e, w.k)} onclick={() => openWire(w.k)}>+</button>
+        {/each}
       </div>
-    {/each}
+    {/if}
   </div>
   {#if dragFrom !== null}
     <div class="trash" role="region" aria-label="Drop here to remove the block" data-testid="trash" ondragover={(e) => e.preventDefault()} ondrop={dropTrash}>
@@ -92,26 +230,47 @@
       Drop here to remove from chain
     </div>
   {/if}
+  <p class="hint">Double-click a block (or press B) to turn it on or off. Click a + on a wire to insert a block there, or drag a block onto one. Locked blocks (Amp, Delay, Reverb) stay in their slots.</p>
 </section>
 {#if picker !== null}<AddEffect slot={picker} onclose={() => (picker = null)} />{/if}
+{#if wirePicker !== null}<AddEffect slot={Math.min(wirePicker, 13)} wire={wirePicker} onclose={() => (wirePicker = null)} />{/if}
 
 <style>
-  .chain { flex: none; padding: 22px 28px 0; }
-  .cap { font-size: 11px; font-weight: 600; color: var(--muted); margin: 0 0 8px 4px; }
+  /* shrinks (and scrolls) when the editor below grows upwards */
+  .chain { flex: 0 1 auto; min-height: 0; overflow-y: auto; padding: 22px 28px 0; }
+  .cap { display: flex; align-items: center; gap: 16px; font-size: 11px; font-weight: 600; color: var(--muted); margin: 0 0 8px 4px; }
   .special { margin-left: 8px; padding: 1px 8px; border-radius: 99px; background: var(--fill); color: var(--color-warning); font-weight: 500; }
-  .strip { display: flex; align-items: center; gap: 6px; overflow-x: auto; padding: 8px 0 6px; }
-  .slot { flex: none; border-radius: var(--radius-tile); }
+  .scrollx { overflow-x: auto; padding-bottom: 6px; }
+  .grid { display: grid; position: relative; }
+  .w { align-self: start; margin-top: var(--cy); height: 0; border-top: 2px solid var(--color-text-tertiary); }
+  /* the wire loop: right, down, back left along the gap row, down into the next line */
+  .loop { align-self: start; border-color: var(--color-text-tertiary); border-style: solid; border-width: 0; }
+  .loop.a1 { margin-top: var(--cy); margin-right: 50%; border-top-width: 2px; border-right-width: 2px; border-top-right-radius: 16px; }
+  .loop.a2 { margin-right: 50%; height: var(--mid); border-right-width: 2px; border-bottom-width: 2px; border-bottom-right-radius: 16px; }
+  .loop.b1 { margin-left: 50%; margin-top: calc(var(--mid) - 2px); height: calc(var(--gr) - var(--mid) + 2px); border-left-width: 2px; border-top-width: 2px; border-top-left-radius: 16px; }
+  .loop.b2 { margin-left: 50%; height: calc(var(--cy) + 2px); border-left-width: 2px; border-bottom-width: 2px; border-bottom-left-radius: 16px; }
+  /* a parallel group: bars inset from the column borders (so the wire's + stays clear), a split dot before and a join dot after */
+  .io { align-self: start; justify-self: center; margin-top: calc(var(--cy) - 30px); width: 44px; height: 60px; border-radius: 12px; background: var(--color-surface); border: 1px solid var(--color-track); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; font-size: 14px; font-weight: 700; z-index: 1; }
+  .io small { font-size: 10px; color: var(--muted); font-weight: 600; }
+  .slot { align-self: start; justify-self: center; margin-top: var(--pad); z-index: 1; min-width: 0; max-width: 100%; border-radius: var(--radius-tile); }
   .slot.over { box-shadow: -4px 0 0 0 var(--color-accent); }
-  .tile { width: 68px; height: 84px; flex: none; padding: 8px 5px 7px; border-radius: var(--radius-tile); display: flex; flex-direction: column; justify-content: space-between; align-items: center; background: var(--color-surface); color: var(--color-text); }
-  .tile.off { color: var(--muted); }
-  .tile.sel { background: var(--color-accent); color: var(--color-white); }
-  .tile.drag { transform: translateY(-6px) scale(1.06); box-shadow: 0 10px 24px rgba(0, 0, 0, 0.6); outline: 2px solid var(--color-danger); outline-offset: 1px; }
-  .top { width: 100%; display: flex; justify-content: space-between; align-items: center; min-height: 10px; color: var(--muted); }
-  .sel .top { color: var(--color-white); }
-  .led { width: 6px; height: 6px; border-radius: 50%; background: var(--color-text-tertiary); }
+  .blk { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 0; max-width: 100%; color: inherit; }
+  .tile { position: relative; box-sizing: border-box; display: grid; place-items: center; background: var(--color-surface); color: var(--cat); border: 2px solid var(--cat); box-shadow: 0 0 14px color-mix(in srgb, var(--cat) 33%, transparent); }
+  .blk.off .tile { color: var(--color-text-tertiary); border-color: var(--color-track); box-shadow: none; }
+  .blk.sel .tile { background: var(--color-separator); outline: 3px solid var(--color-accent); outline-offset: 3px; }
+  .blk.drag { transform: translateY(-6px) scale(1.06); filter: drop-shadow(0 10px 14px rgba(0, 0, 0, 0.6)); }
+  .led { position: absolute; right: 7px; top: 7px; width: 6px; height: 6px; border-radius: 50%; background: var(--color-text-tertiary); }
   .led.on { background: var(--color-success); }
-  .nm { font-size: 11px; line-height: 1.15; font-weight: 500; text-align: center; }
-  .empty { width: var(--size-touch); height: 84px; flex: none; border-radius: var(--radius-tile); border: 1.5px dashed var(--color-track); color: var(--muted); font-size: 18px; }
+  .lock { position: absolute; left: 7px; top: 7px; color: var(--muted); }
+  .txt { display: flex; flex-direction: column; align-items: center; gap: 1px; max-width: 100%; min-height: 34px; }
+  .nm { font-size: 12px; line-height: 1.15; font-weight: 600; text-align: center; }
+  .blk.off .nm { color: var(--muted); }
+  .sub { font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; color: var(--muted); }
+  .empty { border: 1.5px dashed var(--color-track); background: transparent; color: var(--muted); font-size: 26px; padding: 0; }
+  .plus { justify-self: end; align-self: start; margin-top: calc(var(--cy) - 11px); margin-right: -11px; width: 22px; height: 22px; padding: 0; border-radius: 50%; border: 1px solid var(--color-track); background: var(--color-separator); color: var(--muted); font-size: 15px; line-height: 1; z-index: 2; }
+  .blk { position: relative; }
+  .plus.drop { background: var(--color-accent); color: var(--color-white); transform: scale(1.3); }
+  .hint { font-size: 11px; color: var(--color-text-tertiary); margin: 4px 4px 0; }
   .trash { margin-top: 6px; height: var(--size-touch); border-radius: var(--radius-tile); border: 1.5px dashed var(--color-danger); background: color-mix(in srgb, var(--color-danger) 12%, transparent); color: var(--color-danger); display: flex; align-items: center; justify-content: center; gap: 8px; font-size: 13px; font-weight: 500; }
   @media (max-width: 899px) { .chain { padding: 16px 16px 0; } }
 </style>

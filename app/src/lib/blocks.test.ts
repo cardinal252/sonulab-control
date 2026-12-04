@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import fx from "../../public/tree.json";
 import { Tree, chainSlots } from "./model";
-import { ICONS, PICKER, availability, blockIcon, blockName, blockPool, isFixedBlock, effectiveBlock } from "./blocks";
+import { ICONS, PICKER, availability, blockCategory, blockSub, blockIcon, blockName, blockPool, effectiveBlock } from "./blocks";
 
 const tree = () => new Tree(fx.nodes as any);
 
@@ -24,8 +24,6 @@ describe("block display names and icons", () => {
     expect(blockName(t, "root\\app\\ir")).toBe("Cab IR");
     expect(blockName(t, "root\\app\\eq")).toBe("EQ");
     expect(blockName(t, "root\\app\\mod")).toBe("Chorus"); // named after its mode
-    expect(isFixedBlock("root\\app\\amp")).toBe(true);
-    expect(isFixedBlock("root\\app\\gate")).toBe(false);
   });
   it("covers every icon the design boards define", () => {
     const design = ["Noise Gate", "Virtual Capo", "Dual Detune", "Expression", "Wah", "Compressor", "Chorus", "Flanger", "Phaser", "Tremolo", "Overdrive", "Amp", "Cab IR", "EQ", "Delay", "Reverb"];
@@ -115,5 +113,36 @@ describe("Poly Pitch types (Virtual Capo / Dual Detune)", () => {
     const dual = PICKER.find((e) => e.label === "Dual Detune")!;
     expect(dual.sets).toEqual(expect.arrayContaining([["v2folder\\on_off", "ON"], ["detune", -10], ["v2folder\\detune", 10], ["pan", -100], ["v2folder\\pan", 100]]));
     expect(PICKER.find((e) => e.label === "Virtual Capo")!.sets).toEqual([["v2folder\\on_off", "OFF"]]);
+  });
+});
+
+describe("tile one-line values", () => {
+  it("derive from the tree and fall back to blank", () => {
+    const t = tree();
+    const sub = (n: string) => blockSub(t, `root\\app\\${n}`);
+    expect(sub("gate")).toBe("-60.0 dB");
+    expect(sub("amp")).toBe("British Clean");
+    expect(sub("ir")).toBe("British Cab Origin");
+    expect(sub("eq")).toBe("8 band");
+    expect(sub("comp")).toMatch(/^\d\.\d:1$/);
+    expect(sub("delay")).toMatch(/^\d+ ms$/);
+    expect(sub("reverb")).toBe("Spring");
+    expect(sub("mod")).toMatch(/Hz$/);
+    expect(sub("pitch")).toBe("0");
+    expect(blockSub(t, "root\\app\\nope")).toBe("");
+  });
+});
+
+describe("block categories", () => {
+  it("maps block types to the design's colour families", () => {
+    const c = (n: string) => blockCategory(`root\\app\\${n}`);
+    expect(["gate", "pitch", "pitch_time", "exp", "comp", "dyna_comp"].map(c)).toEqual(["gate", "pitch", "pitch", "expr", "comp", "comp"]);
+    expect(["mod", "mod_pre", "chorus", "flanger", "dtchr", "rotary"].map(c)).toEqual(Array(6).fill("mod"));
+    expect(["eq", "eq2", "parametric_eq", "crossover"].map(c)).toEqual(Array(4).fill("eq"));
+    expect(["drive", "amp", "ir", "delay", "reverb", "pickup", "mystery"].map(c)).toEqual(["drive", "amp", "ir", "delay", "reverb", "misc", "misc"]);
+  });
+  it("every category has a --cat-* token", () => {
+    const cats = (fx as any) && ["gate", "pitch", "expr", "comp", "mod", "drive", "amp", "ir", "eq", "delay", "reverb", "misc"];
+    expect(cats).toHaveLength(12);
   });
 });

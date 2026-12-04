@@ -25,14 +25,18 @@
   <!-- svelte-ignore a11y_no_static_element_interactions -->
   <div class="scrim" onkeydown={key} data-testid="unsaved-scrim">
     <div class="dlg" bind:this={box} role="alertdialog" aria-modal="true" aria-labelledby="ud-title" aria-describedby="ud-body" data-testid="unsaved">
-      <div id="ud-title" class="title">Save changes to “{p.preset}”?</div>
+      <div id="ud-title" class="title">{p.live ? `“${p.preset}” has unsaved edits` : `Save changes to “${p.preset}”?`}</div>
       <div id="ud-body" class="body">
-        You have unsaved changes on the pedal. {what} will discard them{p.canSave ? " if you don't save" : ""}.
-        {#if !p.canSave}<span class="note" data-testid="unsaved-note">Saving to the pedal isn't enabled yet.</span>{/if}
+        {#if p.live}
+          <span data-testid="unsaved-live">Unsaved edits will be lost.</span>
+        {:else}
+          You have unsaved changes on the pedal. {what} will discard them{p.canSave ? " if you don't save" : ""}.
+        {/if}
+        {#if !p.canSave && !p.live}<span class="note" data-testid="unsaved-note">Saving to the pedal isn't enabled yet.</span>{/if}
       </div>
       <div class="btns">
         {#if p.canSave}<button type="button" class="b primary" data-testid="unsaved-save" onclick={() => store.answerPrompt("save")}>Save and {verbs[p.verb]}</button>{/if}
-        <button type="button" class="b danger" data-testid="unsaved-discard" onclick={() => store.answerPrompt("discard")}>Discard changes and {verbs[p.verb]}</button>
+        <button type="button" class="b danger" data-testid="unsaved-discard" onclick={() => store.answerPrompt("discard")}>{p.live ? "Discard" : `Discard changes and ${verbs[p.verb]}`}</button>
         <button type="button" class="b" data-testid="unsaved-cancel" onclick={() => store.answerPrompt("cancel")}>Cancel</button>
       </div>
     </div>

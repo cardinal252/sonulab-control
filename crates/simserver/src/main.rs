@@ -43,10 +43,15 @@ impl Shared {
 
 fn clip(s: &str, n: usize) -> String {
     let e = s.escape_debug().to_string();
-    if e.len() <= n {
+    let total = e.chars().count();
+    if total <= n {
         e
     } else {
-        format!("{}…(+{} chars)", &e[..n], e.len() - n)
+        format!(
+            "{}…(+{} chars)",
+            e.chars().take(n).collect::<String>(),
+            total - n
+        )
     }
 }
 
@@ -127,7 +132,10 @@ fn serve(sh: Arc<Shared>, mut stream: TcpStream) {
             Ok(0) | Err(_) => break,
             Ok(n) => n,
         };
-        for frame in reader.push(&buf[..n]) {
+        let Ok(frames) = reader.push(&buf[..n]) else {
+            break;
+        };
+        for frame in frames {
             if !announced {
                 sh.log(&format!("== session from {peer}"));
                 announced = true;

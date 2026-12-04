@@ -1,6 +1,6 @@
 // Display names and icons for chain blocks. Device paths stay untouched; this only maps
 // what the user sees. Icon paths come from design/Main.dc.html (24x24 line icons).
-import type { Tree } from "./model";
+import { formatFloat, type Tree } from "./model";
 
 const NAMES: Record<string, string> = {
   gate: "Noise Gate", pitch_time: "Classic Pitch", 
@@ -10,7 +10,6 @@ const NAMES: Record<string, string> = {
 };
 
 /** Blocks the design shows with a lock icon. */
-const FIXED = new Set(["exp", "amp"]);
 
 export const ICONS: Record<string, string> = {
   "Noise Gate": "M4 17v-2M8 17v-6M12 17V6M16 17v-6M20 17v-2M3 20.5h18",
@@ -59,7 +58,6 @@ export function blockName(tree: Tree, path: string): string {
 }
 
 export const blockIcon = (name: string): string | undefined => ICONS[name];
-export const isFixedBlock = (path: string): boolean => FIXED.has(key(path));
 
 export const PITCH = "root\\app\\pitch";
 export const PITCH_V2 = `${PITCH}\\v2folder`;
@@ -106,6 +104,20 @@ export const PICKER: PickerEntry[] = [
   e("Delay", "Delay Engine"), e("Reverb", "Reverb Engine"), e("Pickup Sim", "Pickup Sim"),
 ];
 
+/** The Add effect window's groups, in order. `cat` is the colour token (`--cat-<cat>`). */
+export const PICKER_GROUPS: { id: string; cat: string; labels: string[] }[] = [
+  { id: "Dynamics", cat: "comp", labels: ["Noise Gate", "Compressor", "Dynamic Comp"] },
+  { id: "Pedals", cat: "expr", labels: ["Expression", "Wah"] },
+  { id: "Pitch", cat: "pitch", labels: ["Virtual Capo", "Dual Detune", "Classic Pitch"] },
+  { id: "Modulation", cat: "mod", labels: ["Chorus", "Flanger", "Phaser", "Tremolo", "Vintage Chorus", "Vintage Flanger", "Detune Chorus", "Rotary"] },
+  { id: "Drive", cat: "drive", labels: ["Overdrive"] },
+  { id: "Amp and cab", cat: "amp", labels: ["Amp", "Cab IR"] },
+  { id: "EQ and filter", cat: "eq", labels: ["EQ", "Parametric EQ", "Crossover"] },
+  { id: "Delay", cat: "delay", labels: ["Delay"] },
+  { id: "Reverb", cat: "reverb", labels: ["Reverb"] },
+  { id: "Utility", cat: "misc", labels: ["Pickup Sim"] },
+];
+
 export interface Availability {
   /** Instances of this block type not placed in the chain / total instances. */
   n: number;
@@ -137,3 +149,40 @@ export function freeInstance(tree: Tree, entry: PickerEntry, placed: Iterable<st
   const inChain = new Set(placed);
   return blockPool(tree, entry.desc).find((p) => !inChain.has(p)) ?? null;
 }
+
+const stripVendor = (v: unknown) => String(v ?? "").replace(/^CR - /, "").replace(/^HP42 - /, "");
+const titleCase = (v: string) => v.charAt(0) + v.slice(1).toLowerCase();
+
+/** The one-line value under a chain tile's name, derived from the tree; blank when unknown. */
+export function blockSub(tree: Tree, path: string): string {
+  const val = (rel: string) => tree.get(`${path}\\${rel}`);
+  const fmt = (rel: string) => { const n = val(rel); return n ? formatFloat(n) : ""; };
+  switch (blockName(tree, path)) {
+    case "Noise Gate": return fmt("threshold");
+    case "Virtual Capo": { const n = Number(val("pitch")?.value); return Number.isFinite(n) ? `${n > 0 ? "+" : ""}${Math.round(n)}` : ""; }
+    case "Dual Detune": { const n = Number(val("detune")?.value); return Number.isFinite(n) ? `${n > 0 ? "+" : ""}${Math.round(n)} ct` : ""; }
+    case "Expression": case "Wah": return "Pedal";
+    case "Compressor": case "Dynamic Comp": { const n = Number(val("ratio")?.value); return Number.isFinite(n) ? `${n.toFixed(1)}:1` : ""; }
+    case "Overdrive": return stripVendor(val("model")?.value);
+    case "Amp": return stripVendor(val("model")?.value);
+    case "Cab IR": return stripVendor(val("ir")?.value);
+    case "EQ": {
+      const n = [...tree.nodes.keys()].filter((k) => k.startsWith(`${path}\\eq_nbands\\band_`)).length;
+      return n ? `${n} band` : "";
+    }
+    case "Chorus": case "Flanger": case "Phaser": case "Tremolo": return fmt("rate\\rawdata");
+    case "Delay": { const n = Number(val("dlytime\\rawdata")?.value); return Number.isFinite(n) ? `${Math.round(n)} ms` : ""; }
+    case "Reverb": { const m = val("mode")?.value; return typeof m === "string" ? titleCase(m) : ""; }
+    default: return "";
+  }
+}
+
+export type Category = "gate" | "pitch" | "expr" | "comp" | "mod" | "drive" | "amp" | "ir" | "eq" | "delay" | "reverb" | "misc";
+const CATEGORY: Record<string, Category> = {
+  gate: "gate", pitch: "pitch", pitch_time: "pitch", exp: "expr", comp: "comp", dyna_comp: "comp",
+  mod: "mod", mod_pre: "mod", chorus: "mod", flanger: "mod", dtchr: "mod", rotary: "mod",
+  drive: "drive", amp: "amp", ir: "ir", eq: "eq", eq2: "eq", parametric_eq: "eq", crossover: "eq",
+  delay: "delay", delay2: "delay", reverb: "reverb", reverb2: "reverb", pickup: "misc",
+};
+/** The colour family of a block (our own tokens, `--cat-*`; the device's per-block neon colours are not used). */
+export const blockCategory = (path: string): Category => CATEGORY[key(path)] ?? "misc";

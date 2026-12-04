@@ -1,11 +1,15 @@
 import * as api from "./api";
 import { TunerSmoother, type TunerSample } from "./tuner";
-import { Tree, chainSlots, currentPreset, isEditable, validateWrite } from "./model";
-import { ROUTER, chainToValue, inserted, moved, parseChain, removed } from "./chain";
-import { availability, freeInstance, type PickerEntry } from "./blocks";
-import { loadControlStyle, loadSidebar, loadTunerStyle, saveControlStyle, saveSidebar, saveTunerStyle, type ControlStyle, type TunerStyle } from "./prefs";
-
+import { Tree, chainSlots, currentPreset, isBlockOn, isEditable, validateWrite } from "./model";
+import { LOCKED_NOTICE, ROUTER, chainToValue, inserted, insertedAt, moved, parseChain, removed } from "./chain";
+import { availability, effectiveBlock, freeInstance, type PickerEntry } from "./blocks";
+import { applyAppearance, checkedAccent, loadAccent, loadControlStyle, loadSidebar, loadTheme, loadTunerStyle, saveAccent, saveControlStyle, saveSidebar, saveTheme, saveTunerStyle, type ControlStyle, type Theme, type TunerStyle } from "./prefs";
+import { hardwareBlock } from "./policy";
+import { liveParamPaths } from "./live";
+export { hardwareWritable } from "./policy";
 const POLL_MS = 1500;
+/** Live mode re-reads its four dials this often (~5 Hz). */
+export const LIVE_POLL_MS = 200;
 /** Minimum gap between writes to one node while dragging (~25/s). */
 export const WRITE_INTERVAL_MS = 40;
 
@@ -35,6 +39,8 @@ export interface DiscardPrompt {
   verb: DiscardVerb;
   /** The preset being switched to, for the "switch" message. */
   target?: string;
+  /** Asked from Live mode: a plain "edits will be lost" warning with Discard / Cancel (never Save). */
+  live?: boolean;
   /** Whether the Save option is offered (see `canSave`). */
   canSave: boolean;
 }
@@ -49,10 +55,13 @@ class AppStore {
   /** Bumped whenever values change so derived views re-read the (mutable) tree. */
   rev = $state(0);
   selected = $state<string | null>(null);
-  /** Editing is opt-in per connection: never persisted, off after disconnect. */
+  /** The padlock: unlocked (true) at the start of every connection, never persisted; lock it for live use. */
   editing = $state(false);
   /** Sliders or dials; remembered across sessions. */
   controlStyle = $state<ControlStyle>(loadControlStyle());
+  /** Appearance: remembered on this computer, applied to the page straight away. */
+  theme = $state<Theme>(loadTheme());
+  accent = $state<string>(loadAccent());
   /** Sidebar visibility on wide/medium screens; remembered per device. */
   sidebarOpen = $state(true);
   /** Sidebar drawer on narrow screens; never remembered. */
@@ -71,10 +80,15 @@ class AppStore {
   /** The "Save changes?" question while one is open. */
   prompt = $state<DiscardPrompt | null>(null);
   /** Main view or the full-screen Settings sheet, and which of its sections is open. */
-  view = $state<"main" | "settings" | "tuner">("main");
+  view = $state<"main" | "settings" | "tuner" | "live">("main");
+  /** The padlock as the user had it when Live mode was entered (restored on leaving). */
+  #editingBeforeLive = false;
   tunerStyle = $state<TunerStyle>(loadTunerStyle());
   settingsSection = $state(0);
 
+  /** Docked editor height in px once dragged (null = fill the space). Session-only. */
+  editorHeight = $state<number | null>(null);
+  
   #lock: Promise<void> = Promise.resolve();
   #pending = new Map<string, Pending>();
   /** When each node was last written, kept after confirmation so throttling spans drags. */
@@ -96,8 +110,9 @@ class AppStore {
       this.tree = tree;
       this.sidebarOpen = loadSidebar(snap.name);
       this.drawerOpen = false;
-      this.selected = chainSlots(tree).find((s) => s.path)?.path ?? null;
+      this.selected = null; // nothing selected: the chain fills the screen until a block is clicked
       this.dirty = false;
+      this.editing = true;
       this.status = "connected";
       this.#startPolling();
     } catch (e) {
@@ -115,8 +130,10 @@ class AppStore {
     this.busy = false;
     this.dirty = false;
     this.#stopTunerPoll();
+    this.#stopLive();
     this.view = "main";
     this.settingsSection = 0;
+    this.editorHeight = null;
     this.#answer("cancel");
     await api.disconnect().catch(() => {});
     this.status = "idle";
@@ -136,7 +153,7 @@ class AppStore {
   async confirmDiscard(verb: DiscardVerb, target?: string): Promise<boolean> {
     if (!this.dirty || !this.tree) return true;
     if (this.prompt) return false;
-    this.prompt = { preset: currentPreset(this.tree), verb, target, canSave: this.canSave };
+    this.prompt = { preset: currentPreset(this.tree), verb, target, canSave: this.canSave && this.view !== "live", live: this.view === "live" };
     const choice = await new Promise<"save" | "discard" | "cancel">((r) => (this.#resolvePrompt = r));
     this.prompt = null;
     if (choice === "cancel") return false;
@@ -176,6 +193,39 @@ class AppStore {
     this.#stopTuner = undefined;
   }
   setTunerStyle(v: TunerStyle) { this.tunerStyle = v; saveTunerStyle(v); }
+  /** Live mode: performance screen. Editing is locked while it is open and restored on leaving. */
+  enterLive() {
+    if (this.view === "live" || this.status !== "connected") return;
+    this.#editingBeforeLive = this.editing;
+    this.setEditing(false);
+    this.view = "live";
+    this.#startLive();
+  }
+  exitLive() {
+    if (this.view !== "live") return;
+    this.#stopLive();
+    this.view = "main";
+    this.setEditing(this.#editingBeforeLive);
+  }
+  /** While Live is open: re-read just the four knob parameters ~5 times a second so the dials follow the pedal's knobs. */
+  #liveTimer: ReturnType<typeof setInterval> | undefined;
+  #startLive() {
+    this.#stopLive();
+    const tick = async () => {
+      const tree = this.tree;
+      if (!tree || this.view !== "live" || this.#busy || this.busy) return;
+      this.#busy = true;
+      try {
+        const changes = await api.refreshPaths(liveParamPaths(tree));
+        if (this.tree === tree && this.view === "live" && tree.apply(changes)) this.rev++;
+      } catch { /* a missed tick is fine; the main poll reports a dead link */ } finally { this.#busy = false; }
+    };
+    this.#liveTimer = setInterval(() => void tick(), LIVE_POLL_MS);
+  }
+  #stopLive() {
+    if (this.#liveTimer) clearInterval(this.#liveTimer);
+    this.#liveTimer = undefined;
+  }
   openSettings() { this.view = "settings"; }
   closeSettings() { this.view = "main"; }
   /** Closing writes OFF if the tuner is on, so the pedal is never left in tuner mode. */
@@ -191,7 +241,8 @@ class AppStore {
    */
   runAction(_path: string): boolean {
     if (!this.requireEditing("run device actions")) return false;
-    this.notice = "Not enabled yet.";
+    const why = hardwareBlock(this.source, "action");
+    this.notice = why ?? "Not enabled yet.";
     return false;
   }
 
@@ -202,6 +253,24 @@ class AppStore {
 
   select(path: string) {
     this.selected = path;
+  }
+
+  /** Close the editor pane: nothing stays selected and the chain takes the whole screen again. */
+  closeEditor() {
+    this.selected = null;
+  }
+
+  setTheme(v: Theme) {
+    this.theme = v;
+    saveTheme(v);
+    applyAppearance(this.theme, this.accent);
+  }
+
+  /** The design's swatches apply as they are; any other colour white text cannot be read on is darkened (or replaced by the default). */
+  setAccent(hex: string) {
+    this.accent = checkedAccent(hex);
+    saveAccent(this.accent);
+    applyAppearance(this.theme, this.accent);
   }
 
   setControlStyle(v: ControlStyle) {
@@ -267,7 +336,7 @@ class AppStore {
         this.#clearPending();
         this.#applyChanges(await api.selectPreset(name));
         this.dirty = false;
-      } catch (e) {
+          } catch (e) {
         this.#showValue(tree, "root\\app\\preset", previous);
         this.writeError = e instanceof Error ? e.message : String(e);
       }
@@ -277,10 +346,8 @@ class AppStore {
   /** Choose a model/IR by name. Simulator only until the write is confirmed on hardware. */
   async selectModel(path: string, name: string) {
     if (!this.requireEditing("change models")) return;
-    if (this.source !== "sim") {
-      this.notice = "Changing models is only available in the simulator for now.";
-      return;
-    }
+    const blocked = hardwareBlock(this.source, "model", path);
+    if (blocked) { this.notice = blocked; return; }
     const tree = this.tree;
     const previous = tree?.get(path)?.value;
     if (!tree || previous === name) return;
@@ -310,6 +377,8 @@ class AppStore {
   async #writeChain(build: (c: NonNullable<ReturnType<typeof parseChain>>, tree: Tree) => ReturnType<typeof parseChain>, then?: () => void) {
     const tree = this.tree;
     if (!tree) return false;
+    const blocked = hardwareBlock(this.source, "chain");
+    if (blocked) { this.notice = blocked; return false; }
     const current = parseChain(tree);
     if (!current) return false;
     let next;
@@ -325,7 +394,16 @@ class AppStore {
     return this.#exclusive(async () => {
       this.#showValue(tree, ROUTER, value);
       try {
-        this.#applyChanges(await api.setChain(value));
+        const changes = await api.setChain(value);
+        this.#applyChanges(changes);
+        // The echo is not proof: the firmware enforces fixed slots and reverts such writes.
+        // The backend reads the router back, so what it reports is what the pedal holds.
+        const held = changes.find((c) => c.path === ROUTER)?.value;
+        if (held !== undefined && JSON.stringify(held) !== JSON.stringify(value)) {
+          this.notice = "Pedal kept this slot fixed.";
+          if (JSON.stringify(held) !== JSON.stringify(before)) this.dirty = true;
+          return;
+        }
         this.dirty = true;
         then?.();
       } catch (e) {
@@ -339,28 +417,58 @@ class AppStore {
     if (!this.requireEditing("rearrange effects")) return Promise.resolve(false);
     return this.#writeChain((c) => (from === to ? null : moved(c, from, to)), () => {
       const p = this.#chainPath(to);
-      if (p) this.selected = p;
+      if (p && this.selected !== null) this.selected = p;
     });
   }
 
   removeBlock(slot: number) {
     if (!this.requireEditing("remove effects")) return Promise.resolve(false);
-    return this.#writeChain((c) => removed(c, slot));
+    const gone = this.tree && parseChain(this.tree)?.slots[slot];
+    return this.#writeChain((c) => removed(c, slot), () => {
+      if (gone && this.selected === gone) this.selected = null; // its editor goes with it
+    });
   }
 
-  /** Insert a picker entry into an empty slot, then apply its settings (mode, folder on/off). */
-  async addBlock(slot: number, entry: PickerEntry) {
+  /** Drop a block on a wire: take it out of its slot and insert it there (blocks shift, locked ones stay). */
+  moveToWire(from: number, wire: number) {
+    if (!this.requireEditing("rearrange effects")) return Promise.resolve(false);
+    const tree = this.tree, chain = tree && parseChain(tree);
+    const path = chain?.slots[from];
+    if (!tree || !chain || !path) return Promise.resolve(false);
+    if (chain.fixed[from]) { this.notice = LOCKED_NOTICE; return Promise.resolve(false); }
+    if (wire === from || wire === from + 1) return Promise.resolve(false); // already there
+    try { insertedAt(removed(chain, from), wire, path, tree); } catch (e) {
+      this.notice = e instanceof Error ? e.message : String(e);
+      return Promise.resolve(false);
+    }
+    return this.#writeChain((c, t) => insertedAt(removed(c, from), wire, path, t), () => { if (this.selected !== null) this.selected = path; });
+  }
+
+  /**
+   * Insert a picker entry into an empty slot (or, with `wire`, on that wire: later blocks shift along),
+   * then apply its settings (mode, folder on/off).
+   */
+  async addBlock(slot: number, entry: PickerEntry, wire?: number) {
     if (!this.requireEditing("add effects")) return false;
     const tree = this.tree;
     const chain = tree && parseChain(tree);
     if (!tree || !chain) return false;
-    const av = availability(tree, chain.slots, entry);
+    const placed = chain.slots;
+    const av = availability(tree, placed, entry);
     if (!av.enabled) return false;
+    if (wire !== undefined) {
+      // Refuse politely (a notice, not a write error) when the wire cannot take a block.
+      const candidate = freeInstance(tree, entry, placed);
+      try { if (candidate) insertedAt(chain, wire, candidate, tree); } catch (e) {
+        this.notice = e instanceof Error ? e.message : String(e);
+        return false;
+      }
+    }
     let path: string | null = null;
     const ok = await this.#writeChain((c, t) => {
       path = freeInstance(t, entry, c.slots);
       if (!path) throw new Error(`${entry.label} is already in the chain`);
-      return inserted(c, slot, path, t);
+      return wire === undefined ? inserted(c, slot, path, t) : insertedAt(c, wire, path, t);
     });
     if (ok && path) {
       this.selected = path;
@@ -383,6 +491,19 @@ class AppStore {
    * Tap tempo: the average of the last few tap intervals becomes the global tempo (a tap after >2 s starts over).
    * The pedal has no tap action in its tree, so this just writes `tempo_bpm` like any slider (editing lock applies).
    */
+  /**
+   * Turn a chain block on or off, the same write as the editor's power switch (so the same editing
+   * gate and hardware rules). Fixed slots can be toggled: only their position is fixed.
+   */
+  toggleBlock(path: string) {
+    const tree = this.tree;
+    if (!tree) return;
+    const target = effectiveBlock(tree, path);
+    const on = isBlockOn(tree, target);
+    if (on === null || !this.requireEditing("turn effects on or off")) return;
+    this.setValue(`${target}\\on_off`, on ? "OFF" : "ON");
+  }
+
   tapTempo(now = Date.now()) {
     if (!this.requireEditing("tap the tempo")) return;
     if (this.#taps.length && now - this.#taps[this.#taps.length - 1] > 2000) this.#taps = [];
@@ -400,7 +521,7 @@ class AppStore {
   async savePreset(): Promise<boolean> {
     if (!this.requireEditing("save presets")) return false;
     if (!this.canSave) {
-      this.notice = "Saving presets is only available in the simulator for now.";
+      this.notice = hardwareBlock(this.source, "presetSave") ?? "Nothing to save.";
       return false;
     }
     let ok = false;
@@ -421,7 +542,9 @@ class AppStore {
   async movePreset(from: number, to: number) {
     if (!this.requireEditing("reorder presets")) return;
     const tree = this.tree;
-    if (!tree || this.source !== "sim" || from === to) return;
+    if (!tree || from === to) return;
+    const blocked = hardwareBlock(this.source, "presetMove");
+    if (blocked) { this.notice = blocked; return; }
     if (!(await this.confirmDiscard("reorder"))) return;
     await this.#exclusive(async () => {
       try {
@@ -450,6 +573,8 @@ class AppStore {
     const tree = this.tree;
     const node = tree?.get(path);
     if (!tree || !node || !isEditable(node) || !(this.editing || LOCK_EXEMPT.has(path))) return;
+    const blocked = hardwareBlock(this.source, "value", path);
+    if (blocked) { this.notice = blocked; return; }
     let v: unknown;
     try {
       v = validateWrite(tree, path, value);
@@ -518,7 +643,7 @@ class AppStore {
   }
   async #poll() {
     // The tuner view polls the pedal itself; skip the big `root\\app` read so it can't delay it.
-    if (this.#busy || !this.tree || this.view === "tuner") return;
+    if (this.#busy || !this.tree || this.view === "tuner" || this.view === "live") return;
     this.#busy = true;
     const started = Date.now();
     try {

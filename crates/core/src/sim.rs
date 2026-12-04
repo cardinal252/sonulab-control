@@ -69,12 +69,31 @@ impl SimDevice {
         out.join(LINE_SEP)
     }
 
+    /// Does this router value put something different in a `fixed` slot?
+    fn moves_fixed_slot(&self, requested: &Value) -> bool {
+        let Ok(cur) = crate::chain::Chain::from_tree(&self.tree) else {
+            return false;
+        };
+        let flat: Vec<bool> = cur
+            .fixed
+            .iter()
+            .enumerate()
+            .flat_map(|(i, f)| if i == 0 { vec![*f] } else { vec![false, *f] })
+            .collect();
+        crate::chain::Chain::from_value(requested, &flat)
+            .is_ok_and(|n| (0..cur.slots.len()).any(|i| cur.fixed[i] && n.slots[i] != cur.slots[i]))
+    }
+
     fn write(&mut self, path: &str, body: Option<&str>) -> Option<String> {
         self.tree.get(path)?;
         let parsed: Option<Value> = body.and_then(|b| serde_json::from_str::<Value>(b).ok());
         let requested = parsed.as_ref().and_then(|v| v.get("value").cloned());
         // Same gates as the app and CLI; a rejected write just echoes the unchanged value.
         if path == crate::chain::ROUTER {
+            if requested.as_ref().is_some_and(|r| self.moves_fixed_slot(r)) {
+                // Like the real pedal: echo the request as if accepted, keep the old order.
+                return Some(format!("{}:{}", path, json!({ "value": requested })));
+            }
             if let Some(Ok(v)) = requested.map(|r| self.tree.validate_router_write(&r)) {
                 self.tree.set_value(path, v);
             }

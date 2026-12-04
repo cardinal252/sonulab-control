@@ -66,7 +66,7 @@ class Component extends DCLogic {
       track: 'width:51px;height:31px;border-radius:16px;position:relative;display:block;background:' + (on ? '#30D158' : '#48484A'),
       knob: 'position:absolute;top:2px;width:27px;height:27px;border-radius:50%;background:#fff;box-shadow:0 2px 4px rgba(0,0,0,.3);' + (on ? 'right:2px' : 'left:2px') });
     const act = (label, last, red) => ({ label, labelColor: red ? '#FF453A' : accent, rowStyle: base(last) });
-    const items = ['Input and output', 'Controllers', 'MIDI', 'Tuner', 'Chain', 'Device', 'App', 'About'];
+    const items = ['Input and output', 'Controllers', 'MIDI', 'Tuner', 'Chain', 'Device', 'Theme', 'About'];
     return {
       accent,
       nav: items.map((label, i) => ({ label, cur: String(i === 0), style: 'width:100%;height:40px;display:flex;align-items:center;padding:0 12px;border:0;border-radius:8px;text-align:left;font-size:14px;background:' + (i === 0 ? accent : 'transparent') + ';color:' + (i === 0 ? '#fff' : '#F5F5F7') })),

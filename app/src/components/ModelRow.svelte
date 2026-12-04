@@ -48,7 +48,7 @@
   .cur { flex: 1; font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .backdrop { position: fixed; inset: 0; z-index: 20; }
   .pop { position: fixed; z-index: 21; left: 50%; top: 14%; transform: translateX(-50%); width: min(380px, 94vw); padding: 12px; border-radius: 14px;
-    background: color-mix(in srgb, var(--color-separator) 95%, transparent); border: 1px solid var(--color-track); box-shadow: 0 14px 40px rgba(0, 0, 0, 0.6); }
+    background: var(--color-separator); border: 1px solid var(--color-track); box-shadow: 0 14px 40px rgba(0, 0, 0, 0.6); }
   .h { font-size: 13px; font-weight: 600; margin: 0 2px 8px; }
   input { width: 100%; height: 36px; padding: 0 12px; border-radius: var(--radius-control); border: 0; background: var(--fill); color: var(--color-text); font: inherit; margin-bottom: 8px; }
   .list { max-height: 320px; overflow-y: auto; display: flex; flex-direction: column; }

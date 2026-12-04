@@ -7,7 +7,7 @@ export type Kind = "rows" | "actions" | "danger";
 export interface SettingsGroup { title: string; kind: Kind; nodes: Node[]; note?: string }
 export interface SettingsSection { id: string; label: string; groups: SettingsGroup[] }
 
-export const SECTION_LABELS = ["Input and output", "Controllers", "MIDI", "Tuner", "Chain", "Device", "App", "About"] as const;
+export const SECTION_LABELS = ["Input and output", "Controllers", "MIDI", "Tuner", "Chain", "Device", "Theme", "About"] as const;
 
 const S = "root\\settings\\";
 const kids = (t: Tree, base: string, names: string[]) => names.map((n) => t.get(base + "\\" + n)).filter((n): n is Node => !!n);
@@ -35,7 +35,7 @@ export function settingsSections(t: Tree): SettingsSection[] {
       { title: "Danger zone", kind: "danger", nodes: kids(t, S + "misc", ["factory"]) },
     ] },
     { id: "device", label: "Device", groups: [] },
-    { id: "app", label: "App", groups: [] },
+    { id: "app", label: "Theme", groups: [] },
     { id: "about", label: "About", groups: [] },
   ];
   return all.map((s) => ({ ...s, groups: s.groups.filter((g) => g.nodes.length) }));

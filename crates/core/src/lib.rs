@@ -11,6 +11,7 @@ pub mod client;
 pub mod error;
 pub mod frame;
 pub mod node;
+pub mod policy;
 #[cfg(feature = "serial")]
 pub mod serial;
 pub mod sim;
@@ -20,4 +21,5 @@ pub use chain::Chain;
 pub use client::{Client, DeviceInfo, Transport};
 pub use error::{Error, Result};
 pub use node::{is_protected_path, Kind, Node, Tree};
+pub use policy::{hardware_write_allowed, WriteKind};
 pub use sim::SimDevice;

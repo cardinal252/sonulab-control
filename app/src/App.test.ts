@@ -1,11 +1,15 @@
+import { tick } from "svelte";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/svelte";
 import fx from "../public/tree.json";
 import App from "./App.svelte";
 import { store } from "./lib/store.svelte";
+import { chainToValue, parseChain } from "./lib/chain";
+import * as api from "./lib/api";
 import { viewport } from "./lib/viewport.svelte";
 
 beforeEach(() => {
+  store.controlStyle = "sliders"; // most tests use sliders; the default itself is tested below
   vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify(fx))));
 });
 afterEach(async () => {
@@ -45,8 +49,10 @@ describe("connected", () => {
     expect(screen.getByTestId("current-preset").textContent).toContain("Standard Clean Stereo - CR");
   });
 
-  it("shows the chain and selects the first block with its parameters", async () => {
+  it("shows the chain with nothing selected until a block is clicked, then its parameters", async () => {
     await openDemo();
+    store.select("root\\app\\gate");
+    await tick();
     const slots = screen.getAllByTestId("chain-slot");
     expect(slots[0].textContent).toContain("Noise Gate");
     expect(screen.getByTestId("block-title").textContent).toBe("Noise Gate");
@@ -64,15 +70,18 @@ describe("connected", () => {
     expect(within(mode).getByText("Chorus").className).toContain("on");
   });
 
-  it("is read-only and can disconnect", async () => {
+  it("starts unlocked and can disconnect", async () => {
     await openDemo();
-    expect(screen.getByTestId("edit-toggle").getAttribute("aria-pressed")).toBe("false");
+    expect(screen.getByTestId("edit-toggle").getAttribute("aria-pressed")).toBe("true");
     await fireEvent.click(screen.getByText("Disconnect"));
     await screen.findByTestId("connect-demo");
   });
 
   it("toggling editing mode enables the controls, and a write updates the UI", async () => {
     await openDemo();
+    store.select("root\\app\\gate");
+    await tick();
+    await lock();
     expect(screen.getAllByTestId("slider").every((s) => (s as HTMLInputElement).disabled)).toBe(true);
     expect((screen.getByTestId("power-switch") as HTMLButtonElement).disabled).toBe(true);
     const toggle = screen.getByTestId("edit-toggle");
@@ -96,7 +105,6 @@ describe("connected", () => {
 
   it("segmented enum control writes the chosen option", async () => {
     await openDemo();
-    await fireEvent.click(screen.getByTestId("edit-toggle"));
     await fireEvent.click(screen.getAllByTestId("chain-slot").filter((s) => s.textContent?.includes("Chorus")).at(-1)!);
     await waitFor(() => expect(screen.getByTestId("block-title").textContent).toBe("Chorus"));
     const mode = screen.getAllByTestId("param").find((p) => p.textContent?.startsWith("Mode"))!;
@@ -108,7 +116,8 @@ describe("connected", () => {
 
   it("shows a dismissible error when a write fails and reverts the value", async () => {
     await openDemo();
-    await fireEvent.click(screen.getByTestId("edit-toggle"));
+    store.select("root\\app\\gate");
+    await tick();
     const spy = vi.spyOn(await import("./lib/api"), "writeValue").mockRejectedValue(new Error("nope"));
     const card = screen.getAllByTestId("param").find((p) => p.getAttribute("data-path") === "root\\app\\gate\\threshold")!;
     await fireEvent.input(within(card).getByTestId("slider"), { target: { value: "1" } });
@@ -120,14 +129,14 @@ describe("connected", () => {
     spy.mockRestore();
   });
 
-  it("editing resets to off after disconnect and reconnect", async () => {
+  it("the padlock is unlocked again after disconnect and reconnect, even if it was locked", async () => {
     await openDemo();
     await fireEvent.click(screen.getByTestId("edit-toggle"));
     await fireEvent.click(screen.getByText("Disconnect"));
     await screen.findByTestId("connect-demo");
     await fireEvent.click(screen.getByTestId("connect-demo"));
     await screen.findByTestId("chain");
-    expect(screen.getByTestId("edit-toggle").getAttribute("aria-pressed")).toBe("false");
+    expect(screen.getByTestId("edit-toggle").getAttribute("aria-pressed")).toBe("true");
   });
 
   it("groups presets in banks of three labelled A, B, C", async () => {
@@ -146,22 +155,42 @@ describe("connected", () => {
     expect(bar.textContent).toContain("184.2 BPM");
   });
 
-  it("switches between sliders and dials and remembers the choice", async () => {
+  it("defaults to dials when nothing is stored, and still honours a stored choice", async () => {
+    const { loadControlStyle } = await import("./lib/prefs");
+    localStorage.removeItem("stomp.controlStyle");
+    expect(loadControlStyle()).toBe("dials");
+    localStorage.setItem("stomp.controlStyle", "sliders");
+    expect(loadControlStyle()).toBe("sliders");
+    localStorage.setItem("stomp.controlStyle", "dials");
+    expect(loadControlStyle()).toBe("dials");
+    localStorage.removeItem("stomp.controlStyle");
+  });
+
+  it("the control style is changed in Settings > Theme (not in the editor header) and remembered", async () => {
     localStorage.removeItem("stomp.controlStyle");
     await openDemo();
+    store.setControlStyle("sliders");
+    await fireEvent.click(tileAt(0)!);
+    await screen.findByTestId("block-title");
+    expect(screen.queryByRole("group", { name: "Control style" })).toBeNull(); // no control in the header
     expect(screen.queryAllByTestId("dial")).toHaveLength(0);
-    await fireEvent.click(within(screen.getByRole("group", { name: "Control style" })).getByText("Dials"));
-    expect(screen.getAllByTestId("dial").length).toBeGreaterThan(0);
+    await fireEvent.click(screen.getByTestId("open-settings"));
+    await screen.findByTestId("settings");
+    await fireEvent.click(screen.getByRole("button", { name: "Theme" }));
+    await fireEvent.click(within(screen.getByRole("group", { name: "Default control style" })).getByText("Dials"));
     expect(localStorage.getItem("stomp.controlStyle")).toBe("dials");
-    await fireEvent.click(within(screen.getByRole("group", { name: "Control style" })).getByText("Sliders"));
-    expect(screen.queryAllByTestId("dial")).toHaveLength(0);
+    await fireEvent.click(screen.getByTestId("settings-done"));
+    await waitFor(() => expect(screen.getAllByTestId("dial").length).toBeGreaterThan(0));
+    store.setControlStyle("sliders");
+    localStorage.removeItem("stomp.controlStyle");
   });
 
   it("a dial can be changed with the keyboard in editing mode", async () => {
     localStorage.setItem("stomp.controlStyle", "dials");
     store.controlStyle = "dials";
     await openDemo();
-    await fireEvent.click(screen.getByTestId("edit-toggle"));
+    store.select("root\\app\\gate");
+    await tick();
     const dial = screen.getAllByTestId("dial").find((d) => d.getAttribute("aria-label") === "Threshold")!;
     const before = dial.getAttribute("aria-valuenow");
     await fireEvent.keyDown(dial, { key: "End" });
@@ -184,6 +213,7 @@ describe("connected", () => {
 
   it("switching preset works while editing is locked", async () => {
     await openDemo();
+    await lock();
     expect(screen.getByTestId("edit-toggle").getAttribute("aria-pressed")).toBe("false");
     await fireEvent.click(screen.getAllByTestId("preset-item")[1]);
     await waitFor(() => expect(screen.getAllByTestId("preset-item")[1].getAttribute("aria-current")).toBe("true"));
@@ -191,9 +221,14 @@ describe("connected", () => {
   });
 });
 
+/** The padlock starts unlocked, so this is just a connected demo. */
 async function editing() {
   await openDemo();
-  await fireEvent.click(screen.getByTestId("edit-toggle"));
+}
+/** Lock the padlock, as for live use. */
+async function lock() {
+  store.setEditing(false);
+  await tick();
 }
 const slotEl = (i: number) => screen.getAllByTestId("slot-drop")[i];
 const tileAt = (i: number) => slotEl(i).querySelector("[data-testid=chain-slot]") as HTMLElement | null;
@@ -235,8 +270,8 @@ describe("chain editing (phase 2)", () => {
     await editing();
     expect(label(8)).toBe("EQ");
     await fireEvent.dragStart(tileAt(8)!);
-    await fireEvent.dragOver(slotEl(4));
-    await fireEvent.drop(slotEl(4));
+    await fireEvent.dragOver(screen.getAllByTestId("wire-add")[4]);
+    await fireEvent.drop(screen.getAllByTestId("wire-add")[4]);
     await waitFor(() => expect(label(4)).toBe("EQ"));
     expect(label(6)).toBe("Amp");
     expect(label(5)).toBe("Chorus"); // mod_pre
@@ -247,7 +282,7 @@ describe("chain editing (phase 2)", () => {
     expect(screen.queryByTestId("trash")).toBeNull();
     expect(screen.getByTestId("notice").textContent).toContain("locked");
     await fireEvent.dragStart(tileAt(8)!);
-    await fireEvent.drop(slotEl(6));
+    await fireEvent.drop(screen.getAllByTestId("wire-add")[6]); // a wire that would take the Amp's slot
     expect(label(6)).toBe("Amp");
     expect(label(8)).toBe("EQ");
   });
@@ -261,8 +296,80 @@ describe("chain editing (phase 2)", () => {
     expect(slotEl(0).querySelector("[data-testid=empty-slot]")).toBeTruthy();
     expect(screen.queryByTestId("trash")).toBeNull();
   });
+  it("marks Amp, Delay and Reverb as fixed: no drag handle, locked icon, nothing drops on them", async () => {
+    await editing();
+    const names = [6, 11, 12].map((i) => label(i));
+    expect(names).toEqual(["Amp", "Delay", "Reverb"]);
+    for (const i of [6, 11, 12]) {
+      expect(tileAt(i)!.getAttribute("draggable")).toBe("false");
+      expect(within(tileAt(i)!).getByRole("img", { name: "Locked in place" })).toBeTruthy();
+    }
+    expect(tileAt(7)!.getAttribute("draggable")).toBe("true");
+    await fireEvent.dragStart(tileAt(7)!);
+    await fireEvent.drop(screen.getAllByTestId("wire-add")[6]);
+    expect(label(6)).toBe("Amp");
+  });
+  it("after a chain write it reconciles to what the pedal holds and says the slot was kept fixed", async () => {
+    await editing();
+    const before = store.tree!.get("root\\app\\router")!.value;
+    // The pedal echoes the write as accepted but keeps its own order (reads back unchanged).
+    const spy = vi.spyOn(await import("./lib/api"), "setChain").mockResolvedValue([{ path: "root\\app\\router", value: before }]);
+    const first = label(0);
+    await fireEvent.dragStart(tileAt(0)!);
+    await fireEvent.drop(screen.getAllByTestId("wire-add")[3]);
+    await waitFor(() => expect(store.notice).toBe("Pedal kept this slot fixed."));
+    expect(spy).toHaveBeenCalledTimes(1);
+    expect(store.tree!.get("root\\app\\router")!.value).toEqual(before);
+    expect(label(0)).toBe(first);
+    expect(store.dirty).toBe(false);
+    spy.mockRestore();
+  });
+  it("double-click toggles a tile on/off (fixed ones too); a single click only selects", async () => {
+    await editing();
+    const isOn = (path: string) => store.tree!.get(`${path}\\on_off`)!.value;
+    const gate = "root\\app\\gate";
+    const was = isOn(gate);
+    expect(tileAt(0)!.getAttribute("title")).toContain("Double-click to turn on or off");
+    await fireEvent.click(tileAt(0)!);
+    expect(store.selected).toBe(gate);
+    await new Promise((r) => setTimeout(r, 60));
+    expect(isOn(gate)).toBe(was);
+    await fireEvent.dblClick(tileAt(0)!);
+    await waitFor(() => expect(isOn(gate)).toBe(was === "ON" ? "OFF" : "ON"));
+    const amp = "root\\app\\amp", ampWas = isOn(amp);
+    await fireEvent.dblClick(tileAt(6)!);
+    await waitFor(() => expect(isOn(amp)).toBe(ampWas === "ON" ? "OFF" : "ON"));
+    expect(label(6)).toBe("Amp");
+  });
+  it("B and Shift+Enter toggle the focused tile; Enter alone does not", async () => {
+    await editing();
+    const gate = "root\\app\\gate", v = () => store.tree!.get(`${gate}\\on_off`)!.value;
+    const was = v();
+    await fireEvent.keyDown(tileAt(0)!, { key: "Enter" });
+    await new Promise((r) => setTimeout(r, 60));
+    expect(v()).toBe(was);
+    await fireEvent.keyDown(tileAt(0)!, { key: "b" });
+    await waitFor(() => expect(v()).not.toBe(was));
+    await fireEvent.keyDown(tileAt(0)!, { key: "Enter", shiftKey: true });
+    await waitFor(() => expect(v()).toBe(was));
+  });
+  it("double-click does nothing mid-drag, and explains when the padlock is on", async () => {
+    await editing();
+    const v = () => store.tree!.get("root\\app\\gate\\on_off")!.value;
+    const was = v();
+    await fireEvent.dragStart(tileAt(0)!);
+    await fireEvent.dblClick(tileAt(0)!);
+    await new Promise((r) => setTimeout(r, 60));
+    expect(v()).toBe(was);
+    await fireEvent.dragEnd(tileAt(0)!);
+    await lock();
+    await fireEvent.dblClick(tileAt(0)!);
+    expect(store.notice).toContain("Enable editing");
+    expect(v()).toBe(was);
+  });
   it("does nothing (and explains) when editing is off", async () => {
     await openDemo();
+    await lock();
     await fireEvent.dragStart(tileAt(8)!);
     expect(screen.queryByTestId("trash")).toBeNull();
     expect(screen.getByTestId("notice").textContent).toContain("Enable editing");
@@ -275,12 +382,12 @@ describe("chain editing (phase 2)", () => {
     const dlg = await screen.findByRole("dialog", { name: "Add effect" });
     const items = within(dlg).getAllByTestId("picker-item") as HTMLButtonElement[];
     const byName = (n: string) => items.find((i) => i.textContent?.includes(n))!;
-    expect((byName("Overdrive")).disabled).toBe(true);
-    expect(byName("Overdrive").textContent).toContain("Available 0/1");
-    expect(byName("EQ").textContent).toContain("Available 1/2");
-    expect(byName("Classic Pitch").textContent).toContain("Available 1/1");
-    expect(byName("Vintage Chorus").disabled).toBe(false);
-    expect(byName("Vintage Flanger").disabled).toBe(false);
+    expect(byName("Overdrive").getAttribute("aria-disabled")).toBe("true");
+    expect(byName("Overdrive").textContent).toContain("All in use");
+    expect(byName("EQ").textContent).toContain("Available 1 of 2");
+    expect(byName("Classic Pitch").textContent).toContain("Available 1 of 1");
+    expect(byName("Vintage Chorus").getAttribute("aria-disabled")).toBe("false");
+    expect(byName("Vintage Flanger").getAttribute("aria-disabled")).toBe("false");
     await fireEvent.click(byName("Classic Pitch"));
     await waitFor(() => expect(label(9)).toBe("Classic Pitch"));
     expect(screen.queryByRole("dialog")).toBeNull();
@@ -332,22 +439,22 @@ describe("chain editing (phase 2)", () => {
     await fireEvent.click(slotEl(2).querySelector("[data-testid=empty-slot]")!);
     const dlg = await screen.findByRole("dialog");
     const item = (n: string) => within(dlg).getAllByTestId("picker-item").find((i) => i.textContent?.trim().startsWith(n)) as HTMLButtonElement;
-    expect(item("Expression").textContent).toContain("Available 1/1");
-    expect(item("Wah").textContent).toContain("Available 1/1");
+    expect(item("Expression").textContent).toContain("Available 1 of 1");
+    expect(item("Wah").textContent).toContain("Available 1 of 1");
     await fireEvent.click(item("Wah"));
     await waitFor(() => expect(tileAt(2)?.getAttribute("aria-label")).toBe("Wah"));
     await waitFor(() => expect(store.tree!.get("root\\app\\exp\\vfold\\on_off")!.value).toBe("OFF"));
     expect(store.tree!.get("root\\app\\exp\\wfolder\\on_off")!.value).toBe("ON");
     expect(screen.getByTestId("block-title").textContent).toBe("Wah");
   });
-  it("with exp placed, Expression and Wah are both greyed out at 0/1", async () => {
+  it("with exp placed, Expression and Wah are both greyed out as all in use", async () => {
     await editing();
     await fireEvent.click(screen.getAllByTestId("empty-slot")[0]);
     const dlg = await screen.findByRole("dialog");
     for (const n of ["Expression", "Wah"]) {
       const b = within(dlg).getAllByTestId("picker-item").find((i) => i.textContent?.trim().startsWith(n)) as HTMLButtonElement;
-      expect(b.disabled).toBe(true);
-      expect(b.textContent).toContain("Available 0/1");
+      expect(b.getAttribute("aria-disabled")).toBe("true");
+      expect(b.textContent).toContain("All in use");
     }
   });
   it("shows a small indicator only when the chain has non-standard link tokens", async () => {
@@ -376,8 +483,8 @@ describe("chain editing (phase 2)", () => {
     await fireEvent.click(slotEl(1).querySelector("[data-testid=empty-slot]")!);
     const dlg = await screen.findByRole("dialog");
     const item = (n: string) => within(dlg).getAllByTestId("picker-item").find((i) => i.textContent?.trim().startsWith(n)) as HTMLButtonElement;
-    expect(item("Virtual Capo").textContent).toContain("Available 1/1");
-    expect(item("Dual Detune").textContent).toContain("Available 1/1");
+    expect(item("Virtual Capo").textContent).toContain("Available 1 of 1");
+    expect(item("Dual Detune").textContent).toContain("Available 1 of 1");
     await fireEvent.click(item("Dual Detune"));
     await waitFor(() => expect(label(1)).toBe("Dual Detune"));
     const v = (p: string) => store.tree!.get(`root\\app\\pitch\\${p}`)!.value;
@@ -406,7 +513,7 @@ describe("chain editing (phase 2)", () => {
     await editing();
     vi.spyOn(await import("./lib/api"), "setChain").mockRejectedValue(new Error("router refused"));
     await fireEvent.dragStart(tileAt(8)!);
-    await fireEvent.drop(slotEl(4));
+    await fireEvent.drop(screen.getAllByTestId("wire-add")[4]);
     await waitFor(() => expect(screen.getByTestId("write-error").textContent).toContain("router refused"));
     expect(label(8)).toBe("EQ");
     expect(label(4)).toBe("Chorus");
@@ -415,6 +522,253 @@ describe("chain editing (phase 2)", () => {
     await editing();
     expect(tileAt(0)!.tabIndex).toBe(0);
     expect(tileAt(0)!.getAttribute("aria-keyshortcuts")).toContain("Delete");
+  });
+});
+
+describe("chain view", () => {
+  beforeEach(() => vi.restoreAllMocks());
+  const pick = async (text: string) => {
+    const dlg = await screen.findByRole("dialog");
+    await fireEvent.click(within(dlg).getAllByTestId("picker-item").find((i) => i.textContent?.includes(text))!);
+  };
+  const wire = (k: number) => screen.getAllByTestId("wire-add").find((b) => b.getAttribute("data-wire") === String(k))!;
+  it("is one line from IN to OUT with 14 tiles, slot numbers and one-line values", async () => {
+    await editing();
+    expect(screen.getByTestId("pill-in")).toBeTruthy();
+    expect(screen.getByTestId("pill-out")).toBeTruthy();
+    expect(screen.getAllByTestId("slot-drop")).toHaveLength(14);
+    const subs = screen.getAllByTestId("tile-sub").map((e) => e.textContent);
+    expect(subs).toContain("-60.0 dB"); // Noise Gate threshold
+    expect(subs).toContain("British Clean"); // Amp model, vendor prefix dropped
+    expect(subs).toContain("8 band"); // EQ
+    expect(subs).toContain("MT Zone"); // Overdrive model
+    expect(tileAt(0)!.getAttribute("data-cat")).toBe("gate");
+    expect(tileAt(6)!.getAttribute("data-cat")).toBe("amp");
+    expect(tileAt(10)!.getAttribute("data-cat")).toBe("mod");
+    expect(screen.getAllByTestId("wire-add")).toHaveLength(15);
+  });
+  it("wraps into lines of 7 (wide), 5 (medium) or 4 (narrow) with the same loop wire between lines", async () => {
+    const grid = () => screen.getByRole("group", { name: "Signal flow, left to right" });
+    const loops = () => grid().querySelectorAll(".loop").length;
+    const colOf = (i: number) => (slotEl(i) as HTMLElement).style.gridColumn;
+    await editing();
+    expect([grid().getAttribute("data-lines"), loops()]).toEqual(["3", 8]); // medium: 5 + 5 + 4
+    expect(colOf(0)).toBe("2");
+    expect(colOf(5)).toBe("2"); // slot 6 starts line 2
+    viewport.wide = true;
+    await waitFor(() => expect(grid().getAttribute("data-lines")).toBe("2"));
+    expect(loops()).toBe(4);
+    expect(colOf(7)).toBe("2"); // slot 8 starts line 2, numbered in order
+    expect(screen.getAllByTestId("chain-slot").map((t) => t.getAttribute("data-slot")).filter(Boolean)).toEqual([...Array(14).keys()].filter((i) => tileAt(i)).map(String));
+    viewport.wide = false;
+    viewport.narrow = true;
+    await waitFor(() => expect(grid().getAttribute("data-lines")).toBe("4"));
+    expect(loops()).toBe(12);
+    viewport.narrow = false;
+    expect(screen.getByTestId("pill-in")).toBeTruthy();
+    await waitFor(() => expect(grid().getAttribute("data-lines")).toBe("3"));
+    expect((screen.getByTestId("pill-out") as HTMLElement).style.gridColumn).toBe("6"); // OUT follows the last slot of the short last line
+  });
+  it("opens with nothing selected: no editor, bigger tiles; clicking a block opens its editor with the block ringed", async () => {
+    await editing();
+    expect(store.selected).toBeNull();
+    expect(screen.queryByTestId("editor-dock")).toBeNull();
+    expect(screen.queryByTestId("block-title")).toBeNull();
+    expect(screen.queryByRole("group", { name: "Layout" })).toBeNull(); // the switch is gone
+    expect(screen.getAllByTestId("chain-slot").every((t) => t.getAttribute("aria-pressed") === "false")).toBe(true);
+    await fireEvent.click(tileAt(7)!); // Cab IR
+    expect(screen.getByTestId("editor-dock")).toBeTruthy();
+    await waitFor(() => expect(screen.getByTestId("block-title").textContent).toBe("Cab IR"));
+    expect(tileAt(7)!.getAttribute("aria-pressed")).toBe("true");
+  });
+  it("clicking another block switches the editor to it at once", async () => {
+    await editing();
+    await fireEvent.click(tileAt(0)!);
+    await waitFor(() => expect(screen.getByTestId("block-title").textContent).toBe("Noise Gate"));
+    await fireEvent.click(tileAt(8)!);
+    await waitFor(() => expect(screen.getByTestId("block-title").textContent).toBe("EQ"));
+    expect(tileAt(0)!.getAttribute("aria-pressed")).toBe("false");
+  });
+  it("clicking the selected block closes the editor (after a short wait) and clears the selection", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      await editing();
+      await fireEvent.click(tileAt(0)!);
+      expect(screen.queryByTestId("editor-dock")).not.toBeNull();
+      await fireEvent.click(tileAt(0)!);
+      await vi.advanceTimersByTimeAsync(200);
+      expect(screen.queryByTestId("editor-dock")).not.toBeNull(); // still waiting for a possible second click
+      await vi.advanceTimersByTimeAsync(100);
+      await tick();
+      expect(screen.queryByTestId("editor-dock")).toBeNull();
+      expect(store.selected).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+  it("a pending close never outlives the chain strip (it would close a later editor)", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      await editing();
+      await fireEvent.click(tileAt(0)!);
+      await fireEvent.click(tileAt(0)!); // arms the close
+      cleanup();
+      store.select("root\\app\\gate");
+      await vi.advanceTimersByTimeAsync(500);
+      expect(store.selected).toBe("root\\app\\gate");
+    } finally {
+      vi.useRealTimers();
+      store.closeEditor();
+    }
+  });
+  it("double-clicking the selected block toggles it and leaves the editor open", async () => {
+    await editing();
+    await fireEvent.click(tileAt(0)!);
+    await screen.findByTestId("editor-dock");
+    const before = tileAt(0)!.getAttribute("data-on") ?? tileAt(0)!.outerHTML;
+    await fireEvent.click(tileAt(0)!);
+    await fireEvent.click(tileAt(0)!);
+    await fireEvent.dblClick(tileAt(0)!);
+    await new Promise((r) => setTimeout(r, 400));
+    expect(screen.queryByTestId("editor-dock")).not.toBeNull();
+    expect(store.selected).not.toBeNull();
+    expect(tileAt(0)!.getAttribute("data-on") ?? tileAt(0)!.outerHTML).not.toBe(before);
+  });
+  it("the expand button takes the editor to near full screen and back", async () => {
+    await editing();
+    await fireEvent.click(tileAt(0)!);
+    const btn = await screen.findByTestId("expand-editor");
+    expect(store.editorHeight).toBeNull();
+    await fireEvent.click(btn);
+    expect(store.editorHeight).toBe(window.innerHeight - 96);
+    expect(screen.getByTestId("expand-editor").getAttribute("aria-label")).toBe("Restore editor size");
+    expect((screen.getByTestId("editor-dock") as HTMLElement).style.height).toBe(`${window.innerHeight - 96}px`);
+    await fireEvent.click(screen.getByTestId("expand-editor"));
+    expect(store.editorHeight).toBeNull();
+    // the grabber's double-click does the same
+    await fireEvent.dblClick(screen.getByTestId("editor-grabber"));
+    expect(store.editorHeight).toBe(window.innerHeight - 96);
+  });
+  it("the x button (Close editor) closes the editor and clears the selection", async () => {
+    await editing();
+    await fireEvent.click(tileAt(0)!);
+    const x = await screen.findByRole("button", { name: "Close editor" });
+    await fireEvent.click(x);
+    expect(screen.queryByTestId("editor-dock")).toBeNull();
+    expect(store.selected).toBeNull();
+    expect(tileAt(0)!.getAttribute("aria-pressed")).toBe("false");
+  });
+  it("Escape closes the editor, but not while a dialog owns it", async () => {
+    await editing();
+    await fireEvent.click(tileAt(0)!);
+    await screen.findByTestId("editor-dock");
+    await fireEvent.click(screen.getAllByTestId("empty-slot")[0]); // opens the Add effect dialog
+    await screen.findByRole("dialog");
+    await fireEvent.keyDown(window, { key: "Escape" });
+    expect(screen.queryByRole("dialog")).toBeNull(); // the dialog closed first
+    expect(store.selected).not.toBeNull();
+    await fireEvent.keyDown(window, { key: "Escape" });
+    expect(store.selected).toBeNull();
+    expect(screen.queryByTestId("editor-dock")).toBeNull();
+  });
+  it("a double-click toggles without closing the editor", async () => {
+    await editing();
+    await fireEvent.click(tileAt(0)!);
+    await fireEvent.dblClick(tileAt(0)!);
+    expect(store.selected).toBe("root\\app\\gate");
+    expect(screen.getByTestId("editor-dock")).toBeTruthy();
+  });
+  it("the editor height is remembered for the session while it is closed and reopened", async () => {
+    await editing();
+    await fireEvent.click(tileAt(0)!);
+    await fireEvent.keyDown(await screen.findByTestId("editor-grabber"), { key: "ArrowUp" });
+    const h = store.editorHeight;
+    expect(h).not.toBeNull();
+    store.closeEditor();
+    await fireEvent.click(tileAt(0)!);
+    expect(store.editorHeight).toBe(h);
+  });
+  it("the layout state is session-only: it resets on reconnect", async () => {
+    await editing();
+    await fireEvent.click(tileAt(0)!);
+    store.editorHeight = 300;
+    await store.disconnect();
+    expect(store.selected).toBeNull();
+    expect(store.editorHeight).toBeNull();
+  });
+  it("+ on a wire inserts a block there on the simulator (one router write), shifting later blocks", async () => {
+    await editing();
+    const spy = vi.spyOn(await import("./lib/api"), "setChain");
+    await fireEvent.click(wire(9)); // before the empty slot 10
+    await pick("Dynamic Comp");
+    await waitFor(() => expect(label(9)).toBe("Dynamic Comp"));
+    expect(spy).toHaveBeenCalledTimes(1);
+    expect(label(10)).toBe("Chorus");
+    expect(label(6)).toBe("Amp");
+    spy.mockRestore();
+  });
+  it("+ before an occupied slot shifts it along, past the fixed Delay and Reverb", async () => {
+    await editing();
+    await fireEvent.click(wire(10));
+    await pick("Dynamic Comp");
+    await waitFor(() => expect(label(10)).toBe("Dynamic Comp"));
+    expect([label(11), label(12), label(13)]).toEqual(["Delay", "Reverb", "Chorus"]);
+  });
+  it("+ whose slot is fixed is refused with the locked notice and sends nothing", async () => {
+    await editing();
+    const spy = vi.spyOn(await import("./lib/api"), "setChain");
+    for (const k of [6, 11, 12]) {
+      await fireEvent.click(wire(k));
+      await pick("Dynamic Comp");
+      await waitFor(() => expect(store.notice).toContain("locked in place"));
+      store.dismissNotice();
+    }
+    expect(spy).not.toHaveBeenCalled();
+    expect([label(6), label(11), label(12)]).toEqual(["Amp", "Delay", "Reverb"]);
+    spy.mockRestore();
+  });
+  it("+ is gated by the padlock", async () => {
+    await editing();
+    await lock();
+    await fireEvent.click(wire(9));
+    expect(store.notice).toContain("Enable editing");
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+  const occupied = () => parseChain(store.tree!)!.slots.flatMap((p, i) => (p ? [i] : []));
+  it("version 1 is series only: no parallel UI, and a block cannot be dropped onto another block", async () => {
+    await editing();
+    const spy = vi.spyOn(await import("./lib/api"), "setChain");
+    const [a, b] = occupied();
+    await fireEvent.dragStart(tileAt(a)!);
+    await fireEvent.dragOver(slotEl(b));
+    expect(screen.queryByTestId("parallel-hint")).toBeNull();
+    await fireEvent.drop(slotEl(b));
+    expect(spy).not.toHaveBeenCalled();
+    for (const id of ["node-split", "node-join", "parallel-chip", "parallel-label", "link-btn", "link-menu"]) expect(screen.queryByTestId(id)).toBeNull();
+    expect(screen.getAllByTestId("slot-drop")).toHaveLength(14);
+  });
+  it("a chain whose router has parallel tokens (simulator) is still drawn in series, one tile per slot", async () => {
+    await editing();
+    const ch = parseChain(store.tree!)!;
+    const [a] = occupied();
+    ch.links[a] = "p";
+    store.tree!.apply([{ path: "root\\app\\router", value: chainToValue(ch) }]);
+    store.rev++;
+    await tick();
+    expect(screen.getAllByTestId("slot-drop")).toHaveLength(14);
+    expect(screen.queryByTestId("node-split")).toBeNull();
+  });
+  it("dropping a block on a wire moves it in series; a wire that would shift a fixed block is refused", async () => {
+    await editing();
+    await fireEvent.dragStart(tileAt(8)!); // EQ
+    await fireEvent.drop(wire(4));
+    await waitFor(() => expect(label(4)).toBe("EQ"));
+    expect(label(6)).toBe("Amp");
+    store.dismissNotice();
+    await fireEvent.dragStart(tileAt(0)!);
+    await fireEvent.drop(wire(6)); // the slot after it is the locked Amp
+    expect(store.notice).toContain("locked in place");
+    expect(label(0)).toBe("Noise Gate");
   });
 });
 
@@ -460,6 +814,7 @@ describe("model pickers", () => {
   });
   it("locked until editing is on, and Escape closes without changing anything", async () => {
     await openDemo();
+    await lock();
     await selectBlock("Amp");
     await fireEvent.click(rows()[0]);
     await fireEvent.click((await screen.findAllByTestId("model-option"))[0]);
@@ -522,6 +877,7 @@ describe("Graphic EQ faders", () => {
   });
   it("does nothing while editing is locked", async () => {
     await openDemo();
+    await lock();
     await fireEvent.click(tileAt(eqSlot())!);
     const f = screen.getAllByTestId("fader");
     await fireEvent.keyDown(f[0], { key: "ArrowUp" });
@@ -531,6 +887,7 @@ describe("Graphic EQ faders", () => {
   });
   it("Flatten writes only the band defaults (not Level), and is locked without editing", async () => {
     await openDemo();
+    await lock();
     await fireEvent.click(tileAt(eqSlot())!);
     await fireEvent.click(screen.getByTestId("flatten"));
     expect(store.notice).toContain("Enable editing");
@@ -649,12 +1006,13 @@ describe("unsaved changes", () => {
 
 describe("layout: master vs preset controls", () => {
   afterEach(() => { viewport.wide = false; });
-  it("the Sliders | Dials control lives in the block header, left of the power switch, not the title bar", async () => {
+  it("the editor header is just the block name and the enable switch: no Sliders | Dials control", async () => {
     await openDemo();
-    const group = screen.getByRole("group", { name: "Control style" });
-    expect(screen.getAllByRole("group", { name: "Control style" })).toHaveLength(1);
-    expect(group.closest("header")).toBeNull();
-    expect(group.closest("section")?.getAttribute("aria-label")).toBe("Block parameters");
+    store.select("root\\app\\gate");
+    await tick();
+    const header = screen.getByTestId("block-title").parentElement!;
+    expect(within(header).queryByRole("group")).toBeNull();
+    expect(within(header).getByTestId("power-switch")).toBeTruthy();
   });
   it("medium/narrow: bottom bar has Global volume, Preset level and Tempo with Tap; no master cluster", async () => {
     await openDemo();
@@ -683,6 +1041,7 @@ describe("layout: master vs preset controls", () => {
   });
   it("Tap sets the tempo from the tap interval, and needs editing on", async () => {
     await openDemo();
+    await lock();
     store.tapTempo(1000);
     expect(store.notice).toContain("Enable editing");
     await fireEvent.click(screen.getByTestId("edit-toggle"));
@@ -707,13 +1066,14 @@ describe("settings view", () => {
     await open();
     expect(screen.getByTestId("settings-title").textContent).toBe("Input and output");
     const items = within(screen.getByRole("navigation", { name: "Settings sections" })).getAllByRole("button").map((b) => b.textContent);
-    expect(items).toEqual(["Input and output", "Controllers", "MIDI", "Tuner", "Chain", "Device", "App", "About"]);
+    expect(items).toEqual(["Input and output", "Controllers", "MIDI", "Tuner", "Chain", "Device", "Theme", "About"]);
     await fireEvent.click(screen.getByTestId("settings-done"));
     await screen.findByTestId("chain");
     expect(store.view).toBe("main");
   });
   it("input and output rows come from the tree; connected rows are read-only status", async () => {
     await open();
+    await lock();
     const rows = screen.getAllByTestId("setting");
     expect(rows.map((r) => r.getAttribute("data-path"))).toEqual([
       "root\\settings\\input\\gain1", "root\\settings\\input\\gain2", "root\\settings\\input\\_connected1", "root\\settings\\input\\_connected2",
@@ -725,6 +1085,7 @@ describe("settings view", () => {
   });
   it("changing a setting needs editing, and does not mark the preset as edited", async () => {
     await open();
+    await lock();
     await fireEvent.click(screen.getByTestId("edit-toggle"));
     store.setValue("root\\settings\\input\\gain1", 3);
     await waitFor(() => expect(Number(store.tree!.get("root\\settings\\input\\gain1")!.value)).toBe(3));
@@ -750,6 +1111,7 @@ describe("settings view", () => {
   });
   it("actions need editing, then confirm, then are a no-op saying Not enabled yet", async () => {
     await open();
+    await lock();
     await nav("Chain");
     const spy = vi.spyOn(await import("./lib/api"), "writeValue");
     await fireEvent.click(screen.getAllByTestId("action")[0]);
@@ -777,9 +1139,79 @@ describe("settings view", () => {
     await fireEvent.click(ok);
     expect(store.notice).toBe("Not enabled yet.");
   });
+  describe("Appearance", () => {
+    const root = document.documentElement;
+    afterEach(() => {
+      store.setTheme("dark");
+      store.setAccent("#0A84FF");
+      localStorage.removeItem("stomp.theme");
+      localStorage.removeItem("stomp.accent");
+    });
+    it("Theme cards switch data-theme (Dark default, Light, Match system) and are radios", async () => {
+      store.setTheme("dark"); // main.ts does this on load
+      await open();
+      await nav("Theme");
+      expect(root.dataset.theme).toBe("dark");
+      const group = screen.getByRole("radiogroup", { name: "Theme" });
+      expect(within(group).getAllByRole("radio").map((r) => r.textContent?.trim())).toEqual(["Dark", "Light", "Match system"]);
+      await fireEvent.click(screen.getByTestId("theme-light"));
+      expect(root.dataset.theme).toBe("light");
+      expect(screen.getByTestId("theme-light").getAttribute("aria-checked")).toBe("true");
+      expect(screen.getByTestId("appearance-preview").getAttribute("data-preview")).toBe("light");
+      await fireEvent.click(screen.getByTestId("theme-system"));
+      expect(root.dataset.theme).toBe("system");
+      await fireEvent.click(screen.getByTestId("theme-dark"));
+      expect(root.dataset.theme).toBe("dark");
+    });
+    it("accent swatches set --color-accent (and --accent follows), with the preview", async () => {
+      await open();
+      await nav("Theme");
+      expect(screen.getByRole("radiogroup", { name: "Accent colour" })).toBeTruthy();
+      await fireEvent.click(screen.getByTestId("accent-pink"));
+      expect(root.style.getPropertyValue("--color-accent")).toBe("#FF375F");
+      expect(screen.getByTestId("accent-pink").getAttribute("aria-checked")).toBe("true");
+      expect(screen.getByTestId("accent-blue").getAttribute("aria-checked")).toBe("false");
+    });
+    it("a custom colour too light for white text is darkened to 3:1; junk falls back to the default", async () => {
+      const { contrastWithWhite, legibleAccent } = await import("./lib/prefs");
+      expect(contrastWithWhite("#FFFFFF")).toBeCloseTo(1, 1);
+      expect(legibleAccent("#0A84FF")).toBe("#0A84FF"); // already fine
+      const pale = legibleAccent("#FFFF99");
+      expect(pale).not.toBe("#FFFF99");
+      expect(contrastWithWhite(pale)).toBeGreaterThanOrEqual(3);
+      expect(legibleAccent("white")).toBe("#0A84FF");
+      await open();
+      await nav("Theme");
+      const input = screen.getByTestId("accent-custom") as HTMLInputElement;
+      await fireEvent.change(input, { target: { value: "#ffff99" } });
+      expect(contrastWithWhite(store.accent)).toBeGreaterThanOrEqual(3);
+      expect(root.style.getPropertyValue("--color-accent")).toBe(store.accent);
+    });
+    it("theme and accent persist, and a reload applies them before the app mounts", async () => {
+      store.setTheme("light");
+      store.setAccent("#40C8E0");
+      expect(localStorage.getItem("stomp.theme")).toBe("light");
+      expect(localStorage.getItem("stomp.accent")).toBe("#40C8E0");
+      const { loadTheme, loadAccent, applyAppearance } = await import("./lib/prefs");
+      root.dataset.theme = "dark";
+      root.style.removeProperty("--color-accent");
+      applyAppearance(loadTheme(), loadAccent()); // what main.ts does on load
+      expect(root.dataset.theme).toBe("light");
+      expect(root.style.getPropertyValue("--color-accent")).toBe("#40C8E0");
+      localStorage.setItem("stomp.theme", "nonsense");
+      expect(loadTheme()).toBe("dark");
+    });
+    it("the light palette covers every themed surface and text colour of the dark one", async () => {
+      const tokens = (await import("../../design/tokens.json")).default as { color: Record<string, string>; colorLight: Record<string, string> };
+      expect(Object.keys(tokens.colorLight).sort()).toEqual(["bg", "separator", "sidebar", "surface", "text", "text-secondary", "text-tertiary", "toolbar", "track"]);
+      for (const k of Object.keys(tokens.colorLight)) expect(tokens.color[k], k).toBeTruthy();
+      expect(tokens.color["accent-pink"]).toBe("#FF375F");
+      expect(tokens.color["accent-teal"]).toBe("#40C8E0");
+    });
+  });
   it("App holds local preferences; About masks the device id and never shows the licence key", async () => {
     await open();
-    await nav("App");
+    await nav("Theme");
     await fireEvent.click(within(screen.getByRole("group", { name: "Default control style" })).getByText("Dials"));
     expect(store.controlStyle).toBe("dials");
     await nav("About");
@@ -823,6 +1255,7 @@ describe("tuner view", () => {
   });
   it("opens off; the power button works while the padlock is on, and samples show the note", async () => {
     await openDemo();
+    await lock();
     await fireEvent.click(screen.getByTestId("tuner"));
     expect(on()).toBe("OFF");
     expect(store.editing).toBe(false);
@@ -835,6 +1268,7 @@ describe("tuner view", () => {
   });
   it("the reference − and + write the neighbouring option as a string, even while locked", async () => {
     await openDemo();
+    await lock();
     await fireEvent.click(screen.getByTestId("tuner"));
     const w = vi.spyOn(await import("./lib/api"), "writeValue");
     await fireEvent.click(screen.getByLabelText("Lower reference pitch"));
@@ -846,6 +1280,7 @@ describe("tuner view", () => {
   });
   it("only the tuner power and reference are exempt from the padlock", async () => {
     await openDemo();
+    await lock();
     const w = vi.spyOn(await import("./lib/api"), "writeValue");
     store.setValue("root\\app\\gate\\threshold", -40);
     store.setValue("root\\settings\\input\\gain1", 3);
@@ -893,5 +1328,215 @@ describe("tuner view", () => {
     await new Promise((r) => setTimeout(r, 120));
     expect(offset()).not.toBe(a);
     localStorage.removeItem("stomp.tunerStyle");
+  });
+});
+
+describe("hardware write gate in the store", () => {
+  it("chain, model, save and reorder are refused with an explanation on a USB connection, and nothing is sent", async () => {
+    await openDemo();
+    store.source = "usb";
+    const router = store.tree!.get("root\\app\\router")!.value;
+    store.notice = "";
+    expect(await store.moveBlock(8, 4)).toBe(false);
+    expect(store.notice).toMatch(/simulator only on this connection/);
+    expect(store.tree!.get("root\\app\\router")!.value).toEqual(router);
+    store.notice = "";
+    await store.selectModel("root\\app\\amp\\model", "CR - Cali");
+    expect(store.notice).toMatch(/simulator only/);
+    store.notice = "";
+    expect(await store.savePreset()).toBe(false);
+    expect(store.notice).toMatch(/simulator only/);
+    store.notice = "";
+    expect(store.runAction("root\\settings\\misc\\clear")).toBe(false);
+    expect(store.notice).toMatch(/simulator only/);
+    store.notice = "";
+    store.setValue("root\\settings\\misc\\anything", 1);
+    store.source = "sim";
+  });
+});
+
+describe("Add effect window", () => {
+  const open = async () => {
+    await editing();
+    await fireEvent.click(screen.getAllByTestId("empty-slot")[0]);
+    return screen.findByRole("dialog", { name: "Add effect" });
+  };
+  const names = (dlg: HTMLElement) => within(dlg).queryAllByTestId("picker-item").map((i) => i.getAttribute("aria-label")!.split(",")[0]);
+  const chip = (dlg: HTMLElement, n: string) => within(dlg).getAllByTestId("picker-chip").find((c) => c.textContent === n)!;
+  it("groups effects by type under coloured headings, with All selected by default", async () => {
+    const dlg = await open();
+    const groups = within(dlg).getAllByTestId("picker-group");
+    expect(groups.map((g) => g.getAttribute("aria-label"))).toEqual(["Dynamics", "Pedals", "Pitch", "Modulation", "Drive", "Amp and cab", "EQ and filter", "Delay", "Reverb", "Utility"]);
+    expect(within(groups[3]).getAllByTestId("picker-item")).toHaveLength(8);
+    expect(chip(dlg, "All").getAttribute("aria-pressed")).toBe("true");
+    expect(groups[0].getAttribute("style")).toContain("--cat-comp");
+    expect(names(dlg)).toHaveLength(25);
+  });
+  it("a chip filters the list and hides empty groups; the search combines with it", async () => {
+    const dlg = await open();
+    await fireEvent.click(chip(dlg, "Modulation"));
+    expect(within(dlg).getAllByTestId("picker-group")).toHaveLength(1);
+    expect(names(dlg)).toContain("Rotary");
+    expect(names(dlg)).not.toContain("Amp");
+    expect(chip(dlg, "All").getAttribute("aria-pressed")).toBe("false");
+    await fireEvent.input(within(dlg).getByTestId("picker-search"), { target: { value: "chorus" } });
+    expect(names(dlg)).toEqual(["Chorus", "Vintage Chorus", "Detune Chorus"]);
+    await fireEvent.click(chip(dlg, "Delay")); // no chorus in Delay
+    expect(within(dlg).queryAllByTestId("picker-group")).toHaveLength(0);
+    expect(within(dlg).getByTestId("picker-empty")).toBeTruthy();
+    await fireEvent.click(chip(dlg, "All"));
+    expect(names(dlg)).toEqual(["Chorus", "Vintage Chorus", "Detune Chorus"]);
+  });
+  it("an effect with none left is greyed, still focusable, says why, and does nothing when clicked", async () => {
+    const dlg = await open();
+    const od = within(dlg).getAllByTestId("picker-item").find((i) => i.getAttribute("aria-label")!.startsWith("Overdrive")) as HTMLButtonElement;
+    expect(od.getAttribute("aria-label")).toBe("Overdrive, All in use");
+    expect(od.disabled).toBe(false);
+    od.focus();
+    expect(document.activeElement).toBe(od);
+    await fireEvent.click(od);
+    expect(screen.queryByRole("dialog")).not.toBeNull();
+  });
+  it("opens with the search focused; Down moves onto the tiles, arrows move across them, Esc closes", async () => {
+    const dlg = await open();
+    const search = within(dlg).getByTestId("picker-search");
+    expect(document.activeElement).toBe(search);
+    await fireEvent.keyDown(search, { key: "ArrowDown" });
+    const tiles = within(dlg).getAllByTestId("picker-item");
+    expect(document.activeElement).toBe(tiles[0]);
+    await fireEvent.keyDown(tiles[0], { key: "ArrowRight" });
+    expect(document.activeElement).toBe(tiles[1]);
+    await fireEvent.keyDown(tiles[1], { key: "ArrowDown" });
+    expect(document.activeElement).toBe(tiles[5]); // four columns
+    await fireEvent.keyDown(tiles[5], { key: "x" }); // typing goes to the search
+    expect(document.activeElement).toBe(search);
+    await fireEvent.keyDown(search, { key: "Escape" });
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+  it("the x closes it, and picking from the grouped list still inserts at the chosen slot", async () => {
+    const dlg = await open();
+    await fireEvent.click(within(dlg).getByTestId("picker-close"));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    await fireEvent.click(screen.getAllByTestId("empty-slot")[0]);
+    const d2 = await screen.findByRole("dialog", { name: "Add effect" });
+    await fireEvent.click(within(d2).getAllByTestId("picker-item").find((i) => i.getAttribute("aria-label")!.startsWith("Classic Pitch"))!);
+    await waitFor(() => expect(label(9)).toBe("Classic Pitch"));
+  });
+});
+
+describe("Live mode", () => {
+  const live = () => screen.findByTestId("live-view");
+  it("entering locks editing and shows the live screen; Done and Esc restore the padlock the user had", async () => {
+    await openDemo();
+    expect(store.editing).toBe(true);
+    await fireEvent.click(screen.getByLabelText("Live mode"));
+    await live();
+    expect(store.editing).toBe(false);
+    expect(screen.queryByTestId("sidebar-toggle")).toBeNull();
+    expect(screen.queryByTestId("editor-dock")).toBeNull();
+    await fireEvent.click(screen.getByTestId("live-done"));
+    await screen.findByTestId("chain");
+    expect(store.editing).toBe(true);
+    // locked before entering stays locked after Esc
+    store.setEditing(false);
+    await tick();
+    store.enterLive();
+    await live();
+    await fireEvent.keyDown(window, { key: "Escape" });
+    await screen.findByTestId("chain");
+    expect(store.editing).toBe(false);
+    store.setEditing(true);
+  });
+  it("shows the preset with its bank, and the three footswitches of the bank select presets (the current one highlighted)", async () => {
+    await openDemo();
+    store.enterLive();
+    await live();
+    expect(screen.getByTestId("live-preset").textContent).toBe("Standard Clean Stereo - CR");
+    expect(screen.getByTestId("live-sub").textContent).toContain("Bank 01 · Preset A");
+    expect(screen.getByTestId("live-tempo").textContent).toMatch(/^\d+\.\d BPM$/);
+    const fs = screen.getAllByTestId("live-fs");
+    expect(fs.map((b) => b.getAttribute("aria-pressed"))).toEqual(["true", "false", "false"]);
+    expect(fs[1].getAttribute("aria-label")).toBe("B: Arena Rock Stereo - CR");
+    await fireEvent.click(fs[1]);
+    await waitFor(() => expect(screen.getByTestId("live-preset").textContent).toBe("Arena Rock Stereo - CR"));
+    expect(screen.getAllByTestId("live-fs").map((b) => b.getAttribute("aria-pressed"))).toEqual(["false", "true", "false"]);
+    await fireEvent.click(screen.getByTestId("live-next"));
+    await waitFor(() => expect(screen.getByTestId("live-preset").textContent).toBe("Brit Lead - HP42"));
+    await fireEvent.click(screen.getByTestId("live-prev"));
+    await waitFor(() => expect(screen.getByTestId("live-preset").textContent).toBe("Arena Rock Stereo - CR"));
+    store.exitLive();
+  });
+  it("F1-F4 are dials: with nothing assigned they show the amp's Low, Mid, Treble and Gain with live values", async () => {
+    await openDemo();
+    store.enterLive();
+    await live();
+    const k = screen.getAllByTestId("live-knob");
+    expect(k).toHaveLength(4);
+    expect(within(screen.getByTestId("live-view")).getAllByTestId("dial")).toHaveLength(4);
+    expect(k[0].textContent).toContain("[F1] Low");
+    expect(k[0].getAttribute("data-assigned")).toBe("false");
+    expect(k[2].textContent).toContain("[F3] Treble");
+    expect(k[3].textContent).toContain("[F4] Gain");
+    expect(k[3].textContent).toContain(store.tree!.get("root\\app\\amp\\gain")!.value.toFixed(2));
+    expect(k[3].textContent).toContain("dB");
+    expect(screen.getByTestId("live-caption").textContent).toBe("Default mapping: amp Low, Mid, Treble, Gain");
+    store.exitLive();
+  });
+  it("a controller link that resolves to a parameter replaces that key's default, showing the parameter's name and value", async () => {
+    await openDemo();
+    store.enterLive();
+    await live();
+    const k = screen.getAllByTestId("live-knob");
+    expect(k[1].getAttribute("data-assigned")).toBe("true"); // pst ctl2 -> root\app\drive\lvl in the fixture
+    expect(k[1].textContent).toContain("[F2] Volume");
+    expect(k[1].textContent).toContain("%");
+    store.exitLive();
+  });
+  it("the dials are display only: they never write, even if poked", async () => {
+    await openDemo();
+    store.enterLive();
+    await live();
+    const write = vi.spyOn(api, "writeValue");
+    const dial = within(screen.getAllByTestId("live-knob")[0]).getByTestId("dial");
+    await fireEvent.keyDown(dial, { key: "ArrowUp" });
+    await fireEvent.pointerDown(dial, { clientY: 100 });
+    await fireEvent.pointerMove(dial, { clientY: 20 });
+    expect(write).not.toHaveBeenCalled();
+    store.exitLive();
+  });
+  it("while Live is open it re-reads only the four dial parameters about five times a second, and stops on leaving", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "setTimeout", "clearTimeout"] });
+    try {
+      await openDemo();
+      const read = vi.spyOn(api, "refreshPaths").mockResolvedValue([{ path: "root\\app\\amp\\low", value: 7 }]);
+      store.enterLive();
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(read.mock.calls.length).toBeGreaterThanOrEqual(4);
+      expect(read.mock.calls.length).toBeLessThanOrEqual(6);
+      expect(read.mock.calls[0][0]).toEqual(["root\\app\\amp\\low", "root\\app\\drive\\lvl", "root\\app\\amp\\treble", "root\\app\\amp\\gain"]);
+      expect(store.tree!.get("root\\app\\amp\\low")!.value).toBe(7); // the dial follows the pedal
+      store.exitLive();
+      const n = read.mock.calls.length;
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(read.mock.calls.length).toBe(n);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+  it("with unsaved edits, picking another preset only warns that edits will be lost (Discard / Cancel, no Save)", async () => {
+    await openDemo();
+    store.dirty = true;
+    store.enterLive();
+    await live();
+    await fireEvent.click(screen.getAllByTestId("live-fs")[1]);
+    const dlg = await screen.findByTestId("unsaved");
+    expect(within(dlg).getByTestId("unsaved-live").textContent).toContain("Unsaved edits will be lost");
+    expect(within(dlg).queryByTestId("unsaved-save")).toBeNull();
+    await fireEvent.click(within(dlg).getByTestId("unsaved-cancel"));
+    expect(screen.getByTestId("live-preset").textContent).toBe("Standard Clean Stereo - CR");
+    await fireEvent.click(screen.getAllByTestId("live-fs")[1]);
+    await fireEvent.click(await screen.findByTestId("unsaved-discard"));
+    await waitFor(() => expect(screen.getByTestId("live-preset").textContent).toBe("Arena Rock Stereo - CR"));
+    store.exitLive();
   });
 });

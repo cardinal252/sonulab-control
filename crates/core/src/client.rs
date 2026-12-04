@@ -120,9 +120,18 @@ impl<T: Transport> Client<T> {
     /// Write a whole new chain (`write root\app\router`) after validating it.
     pub fn set_chain(&mut self, tree: &mut Tree, value: &Value) -> Result<Vec<(String, Value)>> {
         let v = tree.validate_router_write(value)?;
-        let reported = self.write(crate::chain::ROUTER, &v)?;
-        tree.set_value(crate::chain::ROUTER, reported.clone());
-        Ok(vec![(crate::chain::ROUTER.to_string(), reported)])
+        self.write(crate::chain::ROUTER, &v)?;
+        self.confirm_chain(tree)
+    }
+
+    /// A write's echo is NOT proof the pedal kept it: the firmware enforces the `fixed` slots
+    /// and reverts a router write that moves one while still echoing it as accepted. So read
+    /// the router back and record what the device actually holds. The returned change carries
+    /// that value; callers compare it with what they asked for.
+    pub fn confirm_chain(&mut self, tree: &mut Tree) -> Result<Vec<(String, Value)>> {
+        let held = self.read_value(crate::chain::ROUTER)?;
+        tree.set_value(crate::chain::ROUTER, held.clone());
+        Ok(vec![(crate::chain::ROUTER.to_string(), held)])
     }
 
     /// Store the current state in the selected preset slot: `write root\app\preset` with

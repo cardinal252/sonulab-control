@@ -28,7 +28,7 @@
 </footer>
 
 <style>
-  footer { flex: none; min-height: var(--size-footer); display: flex; align-items: center; gap: 28px; padding: 0 28px; background: var(--color-toolbar); border-top: 1px solid var(--color-black); }
+  footer { flex: none; min-height: var(--size-footer); display: flex; align-items: center; gap: 28px; padding: 0 28px; background: var(--color-toolbar); border-top: 1px solid var(--hairline); }
   .lvl { display: flex; align-items: center; gap: 12px; flex: 1; min-width: 0; }
   .lbl { color: var(--muted); white-space: nowrap; }
   .ctl { flex: 1; min-width: 0; }

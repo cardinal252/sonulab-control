@@ -3,6 +3,7 @@
 :root {
   --font: var(--font-mac);
   --muted: var(--color-text-secondary);
+  --accent: var(--color-accent);
   color-scheme: dark;
   font-family: var(--font);
 }

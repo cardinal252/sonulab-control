@@ -6,9 +6,10 @@
   import Header from "./components/Header.svelte";
   import PresetList from "./components/PresetList.svelte";
   import ChainStrip from "./components/ChainStrip.svelte";
-  import BlockPanel from "./components/BlockPanel.svelte";
+  import EditorDock from "./components/EditorDock.svelte";
   import BottomBar from "./components/BottomBar.svelte";
   import TunerView from "./components/TunerView.svelte";
+  import LiveView from "./components/LiveView.svelte";
   import SettingsView from "./components/SettingsView.svelte";
   import UnsavedDialog from "./components/UnsavedDialog.svelte";
   import WriteError from "./components/WriteError.svelte";
@@ -37,6 +38,10 @@
 {#if store.status === "connected" && store.tree && store.view === "tuner"}
   <TunerView />
   <WriteError />
+{:else if store.status === "connected" && store.tree && store.view === "live"}
+  <LiveView />
+  <WriteError />
+  <UnsavedDialog />
 {:else if store.status === "connected" && store.tree && store.view === "settings"}
   <SettingsView />
   <WriteError />
@@ -49,7 +54,7 @@
       <main>
         <div class="scroll">
           <ChainStrip />
-          <BlockPanel />
+          <EditorDock />
         </div>
         <BottomBar />
       </main>
@@ -65,5 +70,5 @@
   .shell { display: flex; flex-direction: column; height: 100%; position: relative; }
   .body { flex: 1; display: flex; min-height: 0; position: relative; }
   main { flex: 1; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
-  .scroll { flex: 1; display: flex; flex-direction: column; min-height: 0; gap: 20px; }
+  .scroll { flex: 1; display: flex; flex-direction: column; min-height: 0; gap: 20px; overflow: hidden; }
 </style>

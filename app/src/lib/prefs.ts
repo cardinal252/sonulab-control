@@ -9,7 +9,7 @@ function set(key: string, value: string) {
   try { localStorage.setItem(key, value); } catch { /* ignore */ }
 }
 
-export const loadControlStyle = (): ControlStyle => (get("stomp.controlStyle") === "dials" ? "dials" : "sliders");
+export const loadControlStyle = (): ControlStyle => (get("stomp.controlStyle") === "sliders" ? "sliders" : "dials");
 export const saveControlStyle = (v: ControlStyle) => set("stomp.controlStyle", v);
 
 /** Sidebar visibility is remembered per device (by its name). Defaults to shown. */
@@ -19,3 +19,55 @@ export const saveSidebar = (device: string, open: boolean) => set(`stomp.sidebar
 export type TunerStyle = "needle" | "strobe";
 export const loadTunerStyle = (): TunerStyle => (get("stomp.tunerStyle") === "strobe" ? "strobe" : "needle");
 export const saveTunerStyle = (v: TunerStyle) => set("stomp.tunerStyle", v);
+
+export type Theme = "dark" | "light" | "system";
+export const THEMES: Theme[] = ["dark", "light", "system"];
+export const DEFAULT_ACCENT = "#0A84FF";
+export const ACCENTS: { hex: string; label: string }[] = [
+  { hex: "#0A84FF", label: "Blue" }, { hex: "#30D158", label: "Green" }, { hex: "#FF9F0A", label: "Orange" },
+  { hex: "#BF5AF2", label: "Purple" }, { hex: "#FF375F", label: "Pink" }, { hex: "#40C8E0", label: "Teal" },
+];
+
+export const loadTheme = (): Theme => { const v = get("stomp.theme"); return THEMES.includes(v as Theme) ? (v as Theme) : "dark"; };
+export const saveTheme = (v: Theme) => set("stomp.theme", v);
+
+const parseHex = (hex: string): [number, number, number] | null => {
+  const m = /^#([0-9a-f]{6})$/i.exec(hex.trim());
+  if (!m) return null;
+  const n = parseInt(m[1], 16);
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+};
+const toHex = (c: number[]) => "#" + c.map((x) => Math.round(x).toString(16).padStart(2, "0")).join("").toUpperCase();
+const lum = (c: number[]) => {
+  const f = (v: number) => { const x = v / 255; return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; };
+  return 0.2126 * f(c[0]) + 0.7152 * f(c[1]) + 0.0722 * f(c[2]);
+};
+/** WCAG contrast ratio of white text on this colour (1 to 21); 0 if not a #RRGGBB colour. */
+export function contrastWithWhite(hex: string): number {
+  const c = parseHex(hex);
+  return c ? 1.05 / (lum(c) + 0.05) : 0;
+}
+/**
+ * A colour white text stays legible on (at least 3:1): too-light colours are darkened until they pass.
+ * Anything that is not a #RRGGBB colour, or cannot be made to pass, gives the default accent.
+ */
+export function legibleAccent(hex: string): string {
+  const parsed = parseHex(hex);
+  if (!parsed) return DEFAULT_ACCENT;
+  let c: number[] = parsed;
+  for (let i = 0; i < 40 && contrastWithWhite(toHex(c)) < 3; i++) c = c.map((x) => x * 0.94);
+  const out = toHex(c);
+  return contrastWithWhite(out) >= 3 ? out : DEFAULT_ACCENT;
+}
+const isPreset = (hex: string) => ACCENTS.some((a) => a.hex.toLowerCase() === hex.toLowerCase());
+/** The design's own swatches are used as they are; only a custom colour is checked for legibility. */
+export const checkedAccent = (hex: string) => (isPreset(hex) ? ACCENTS.find((a) => a.hex.toLowerCase() === hex.toLowerCase())!.hex : legibleAccent(hex));
+export const loadAccent = (): string => { const v = get("stomp.accent"); return v ? checkedAccent(v) : DEFAULT_ACCENT; };
+export const saveAccent = (v: string) => set("stomp.accent", v);
+
+/** Put the theme and accent on the page. Called before the first paint (see index.html and main.ts). */
+export function applyAppearance(theme: Theme, accent: string) {
+  const root = document.documentElement;
+  root.dataset.theme = theme;
+  root.style.setProperty("--color-accent", accent);
+}

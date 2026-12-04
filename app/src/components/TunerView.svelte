@@ -115,7 +115,7 @@
 
 <style>
   .tuner { height: 100%; display: flex; flex-direction: column; background: var(--color-bg); }
-  header { flex: none; height: var(--size-toolbar); display: flex; align-items: center; padding: 0 16px; background: var(--color-toolbar); border-bottom: 1px solid var(--color-black); }
+  header { flex: none; height: var(--size-toolbar); display: flex; align-items: center; padding: 0 16px; background: var(--color-toolbar); border-bottom: 1px solid var(--hairline); }
   .side { width: 380px; } .side.end { display: flex; justify-content: flex-end; align-items: center; gap: 12px; }
   .mid { flex: 1; display: flex; justify-content: center; } .mid :global(*) { max-width: 220px; }
   main { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 28px; padding: 24px 40px; }

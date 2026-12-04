@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Settings: Theme</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+button{font-family:inherit;color:inherit;cursor:pointer}
+button:focus-visible{outline:3px solid {{accent}}66;outline-offset:1px}
+</style>
+</helmet>
+<div style="width:1360px;height:880px;display:flex;flex-direction:column;background:#1C1C1E;color:#F5F5F7;font-family:-apple-system,BlinkMacSystemFont,'SF Pro Text','Helvetica Neue',sans-serif;font-size:13px;letter-spacing:-.01em;overflow:hidden;border-radius:12px">
+<header style="height:52px;flex:none;display:flex;align-items:center;padding:0 16px;background:#2A2A2C;border-bottom:1px solid #000">
+  <div style="width:240px;display:flex;align-items:center;gap:8px"><span style="width:12px;height:12px;border-radius:50%;background:#FF5F57"></span><span style="width:12px;height:12px;border-radius:50%;background:#FEBC2E"></span><span style="width:12px;height:12px;border-radius:50%;background:#28C840"></span></div>
+  <div style="flex:1;text-align:center;font-size:15px;font-weight:600">Settings</div>
+  <div style="width:240px;display:flex;justify-content:flex-end"><button type="button" style="height:32px;padding:0 16px;border:0;border-radius:8px;background:{{accent}};color:#fff;font-size:13px;font-weight:500">Done</button></div>
+</header>
+<div style="flex:1;display:flex;min-height:0">
+  <nav aria-label="Settings sections" style="width:240px;flex:none;background:#242426;border-right:1px solid #000;padding:12px 8px">
+    <sc-for list="{{nav}}" as="n" hint-placeholder-count="8"><button type="button" aria-current="{{n.cur}}" style="{{n.style}}"><span>{{n.label}}</span></button></sc-for>
+  </nav>
+  <main style="flex:1;min-width:0;padding:28px 40px;overflow:hidden;display:flex;flex-direction:column;gap:22px">
+    <h1 style="margin:0;font-size:28px;font-weight:700;letter-spacing:-.02em">Theme</h1>
+    <div style="display:flex;gap:40px;min-height:0">
+      <div style="width:600px;flex:none;display:flex;flex-direction:column;gap:22px">
+        <div>
+          <div style="font-size:11px;font-weight:600;color:#98989D;margin:0 0 8px 14px">Theme</div>
+          <div role="radiogroup" aria-label="Theme" style="display:flex;gap:14px">
+            <sc-for list="{{themes}}" as="t" hint-placeholder-count="3"><button type="button" role="radio" aria-checked="{{t.checked}}" style="{{t.cardStyle}}">
+              <span style="{{t.thumb}}"><span style="{{t.bar}}"></span><span style="{{t.tileA}}"></span><span style="{{t.tileB}}"></span></span>
+              <span style="font-size:13px;font-weight:{{t.weight}}">{{t.label}}</span></button></sc-for>
+          </div>
+        </div>
+        <div>
+          <div style="font-size:11px;font-weight:600;color:#98989D;margin:0 0 8px 14px">Accent colour</div>
+          <div role="radiogroup" aria-label="Accent colour" style="display:flex;gap:14px;align-items:center;padding:12px 14px;background:#2C2C2E;border-radius:12px">
+            <sc-for list="{{swatches}}" as="w" hint-placeholder-count="6"><button type="button" role="radio" aria-checked="{{w.checked}}" aria-label="{{w.label}}" style="{{w.style}}"><sc-if value="{{w.on}}" hint-placeholder-val="{{ false }}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5L20 7"/></svg></sc-if></button></sc-for>
+            <span style="width:1px;height:28px;background:#3A3A3C"></span>
+            <button type="button" aria-label="Custom colour" style="width:44px;height:44px;border:0;background:transparent;padding:0;display:grid;place-items:center"><span style="width:32px;height:32px;border-radius:50%;background:conic-gradient(#FF453A,#FF9F0A,#30D158,#40C8E0,#0A84FF,#BF5AF2,#FF375F,#FF453A);display:block"></span></button>
+            <span style="font-size:12px;color:#98989D">Custom</span>
+          </div>
+          <div style="margin:6px 14px 0;font-size:11px;color:#636366">Used for selected blocks, sliders, dials and the Save button. Status colours (on, warning, error) don't change.</div>
+        </div>
+        <div>
+          <div style="font-size:11px;font-weight:600;color:#98989D;margin:0 0 6px 14px">Controls</div>
+          <div style="background:#2C2C2E;border-radius:12px;overflow:hidden">
+            <div style="min-height:52px;padding:0 14px;display:flex;align-items:center;gap:12px;border-bottom:1px solid #3A3A3C"><span style="flex:1">Control style</span><div role="group" aria-label="Control style" style="display:flex;padding:2px;border-radius:9px;background:rgba(118,118,128,.24);width:180px"><sc-for list="{{segCtl}}" as="m" hint-placeholder-count="2"><button type="button" aria-pressed="{{m.pressed}}" style="{{m.style}}">{{m.label}}</button></sc-for></div></div>
+            <sc-for list="{{opts}}" as="r" hint-placeholder-count="2"><div style="{{r.rowStyle}}"><span style="flex:1">{{r.label}}</span><button type="button" role="switch" aria-checked="{{r.on}}" aria-label="{{r.label}}" style="width:60px;height:44px;margin:-6px -8px -6px 0;border:0;background:transparent;padding:0;display:grid;place-items:center"><span style="{{r.track}}"><span style="{{r.knob}}"></span></span></button></div></sc-for>
+          </div>
+        </div>
+      </div>
+      <div style="flex:1;min-width:0">
+        <div style="font-size:11px;font-weight:600;color:#98989D;margin:0 0 8px 14px">Preview</div>
+        <div role="img" aria-label="Preview of the selected theme and accent colour" style="{{pvFrame}}">
+          <div style="{{pvBar}}"><span style="font-weight:600;font-size:13px">Standard Clean Stereo - CR</span><span style="{{pvSave}}">Save</span></div>
+          <div style="display:flex;gap:8px;padding:14px">
+            <sc-for list="{{pvTiles}}" as="p" hint-placeholder-count="5"><span style="{{p.style}}"><span style="{{p.led}}"></span><span style="font-size:11px;font-weight:600">{{p.name}}</span></span></sc-for>
+          </div>
+          <div style="padding:0 14px 14px"><div style="{{pvCard}}">
+            <sc-for list="{{pvRows}}" as="r" hint-placeholder-count="3"><div style="{{r.row}}"><span style="width:70px">{{r.label}}</span><span style="flex:1;height:44px;position:relative"><i style="position:absolute;left:0;right:0;top:20px;height:4px;border-radius:2px;background:{{r.track}}"></i><i style="position:absolute;left:0;top:20px;height:4px;border-radius:2px;background:{{accent}};width:{{r.pct}}"></i><i style="position:absolute;top:8px;left:{{r.pct}};margin-left:-14px;width:28px;height:28px;border-radius:50%;background:#FFFFFF;box-shadow:0 1px 4px rgba(0,0,0,.45)"></i></span></div></sc-for>
+          </div></div>
+        </div>
+      </div>
+    </div>
+  </main>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"accent":{"editor":"color","default":"#0A84FF","options":["#0A84FF","#30D158","#FF9F0A","#BF5AF2","#FF375F","#40C8E0"]},"theme":{"editor":"select","default":"dark","options":["dark","light","system"]},"$preview":{"width":1360,"height":880}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const accent = this.props.accent ?? '#0A84FF';
+    const base = (last) => 'min-height:52px;padding:0 14px;display:flex;align-items:center;gap:12px;' + (last ? '' : 'border-bottom:1px solid #3A3A3C');
+    const val = (label, v, last) => ({ label, val: v, isValue: true, isSlider: false, isSwitch: false, labelColor: '#F5F5F7', rowStyle: base(last) });
+    const sl = (label, v, p, last) => ({ label, val: v, pct: (p * 100).toFixed(0) + '%', isValue: false, isSlider: true, isSwitch: false, labelColor: '#F5F5F7', rowStyle: base(last) });
+    const sw = (label, on, last) => ({ label, isValue: false, isSlider: false, isSwitch: true, on: String(on), labelColor: '#F5F5F7', rowStyle: base(last),
+      track: 'width:51px;height:31px;border-radius:16px;position:relative;display:block;background:' + (on ? '#30D158' : '#48484A'),
+      knob: 'position:absolute;top:2px;width:27px;height:27px;border-radius:50%;background:#fff;box-shadow:0 2px 4px rgba(0,0,0,.3);' + (on ? 'right:2px' : 'left:2px') });
+    const act = (label, last, red) => ({ label, labelColor: red ? '#FF453A' : accent, rowStyle: base(last) });
+    const theme = this.props.theme ?? 'dark';
+    const P = { dark: { bg: '#1C1C1E', bar: '#2A2A2C', surf: '#2C2C2E', sep: '#3A3A3C', track: '#48484A', text: '#F5F5F7', sub: '#98989D' }, light: { bg: '#E3E3E8', bar: '#EBEBF0', surf: '#F0F0F5', sep: '#C7C7CC', track: '#B0B0B6', text: '#1C1C1E', sub: '#5F5F64' } };
+    const eff = theme === 'light' ? P.light : P.dark;
+    const items = ['Input and output', 'Controllers', 'MIDI', 'Tuner', 'Chain', 'Device', 'Theme', 'About'];
+    const cards = [['dark', 'Dark'], ['light', 'Light'], ['system', 'Match system']];
+    const thumbBg = (k) => k === 'system' ? 'linear-gradient(115deg,' + P.dark.bg + ' 50%,' + P.light.bg + ' 50%)' : P[k].bg;
+    const swatchList = [['#0A84FF', 'Blue'], ['#30D158', 'Green'], ['#FF9F0A', 'Orange'], ['#BF5AF2', 'Purple'], ['#FF375F', 'Pink'], ['#40C8E0', 'Teal']];
+    const toggle = (label, on, last) => ({ label, on: String(on), rowStyle: 'min-height:52px;padding:0 14px;display:flex;align-items:center;gap:12px;' + (last ? '' : 'border-bottom:1px solid #3A3A3C'),
+      track: 'width:51px;height:31px;border-radius:16px;position:relative;display:block;background:' + (on ? '#30D158' : '#48484A'),
+      knob: 'position:absolute;top:2px;width:27px;height:27px;border-radius:50%;background:#fff;box-shadow:0 2px 4px rgba(0,0,0,.3);' + (on ? 'right:2px' : 'left:2px') });
+    const seg = (labels, on) => labels.map((label, i) => ({ label, pressed: i === on ? 'true' : 'false', style: 'flex:1;height:32px;border:0;border-radius:7px;font-size:13px;font-weight:' + (i === on ? 600 : 400) + ';background:' + (i === on ? '#636366' : 'transparent') + ';color:#F5F5F7' }));
+    const tiles = [['Gate', 0], ['Comp', 1], ['Drive', 1], ['Amp', 1, 1], ['Chorus', 1]];
+    return {
+      accent,
+      nav: items.map((label, i) => ({ label, cur: String(i === 6), style: 'width:100%;height:40px;display:flex;align-items:center;padding:0 12px;border:0;border-radius:8px;text-align:left;font-size:14px;background:' + (i === 6 ? accent : 'transparent') + ';color:' + (i === 6 ? '#fff' : '#F5F5F7') })),
+      themes: cards.map(([k, label]) => { const on = k === theme; return { label, checked: String(on), weight: on ? 600 : 400,
+        cardStyle: 'width:184px;padding:10px;border:0;border-radius:14px;background:#2C2C2E;display:flex;flex-direction:column;align-items:center;gap:10px;box-shadow:' + (on ? '0 0 0 2px ' + accent : 'none'),
+        thumb: 'width:100%;height:92px;border-radius:8px;position:relative;overflow:hidden;display:block;background:' + thumbBg(k),
+        bar: 'position:absolute;left:0;right:0;top:0;height:14px;background:' + (k === 'light' ? P.light.bar : P.dark.bar) + (k === 'system' ? ';opacity:.6' : ''),
+        tileA: 'position:absolute;left:10px;top:26px;width:30px;height:26px;border-radius:5px;background:' + accent,
+        tileB: 'position:absolute;left:46px;top:26px;width:30px;height:26px;border-radius:5px;background:' + (k === 'light' ? P.light.surf : P.dark.surf) + (k === 'system' ? ';box-shadow:0 0 0 1px rgba(118,118,128,.5)' : '') }; }),
+      swatches: swatchList.map(([hex, label]) => { const on = hex === accent; return { label, checked: String(on), on,
+        style: 'width:44px;height:44px;border:0;background:transparent;padding:0;display:grid;place-items:center;border-radius:50%' }; }).map((w, i) => ({ ...w, style: w.style + ';position:relative', hex: swatchList[i][0] })).map((w) => ({ ...w, style: 'width:44px;height:44px;border:0;padding:0;display:grid;place-items:center;border-radius:50%;background:radial-gradient(circle,' + w.hex + ' 0 15px,transparent 16px)' + (w.on ? ',radial-gradient(circle,transparent 0 17px,' + w.hex + ' 18px 20px,transparent 21px)' : '') })),
+      segCtl: seg(['Sliders', 'Dials'], 1),
+      opts: [toggle('Colour blocks by type', false), toggle('Larger touch targets', false, true)],
+      pvFrame: 'border-radius:14px;overflow:hidden;background:' + eff.bg + ';color:' + eff.text + ';border:1px solid #3A3A3C',
+      pvBar: 'height:40px;padding:0 14px;display:flex;align-items:center;justify-content:space-between;background:' + eff.bar + ';border-bottom:1px solid ' + eff.sep,
+      pvSave: 'height:24px;padding:0 10px;border-radius:7px;background:' + accent + ';color:#fff;font-size:12px;font-weight:500;display:flex;align-items:center',
+      pvTiles: tiles.map(([name, on, sel]) => ({ name, led: 'width:6px;height:6px;border-radius:50%;background:' + (on ? '#30D158' : '#636366'),
+        style: 'flex:1;height:64px;border-radius:10px;display:flex;flex-direction:column;justify-content:space-between;padding:8px;box-sizing:border-box;background:' + (sel ? accent : eff.surf) + ';color:' + (sel ? '#fff' : eff.text) })),
+      pvCard: 'border-radius:12px;overflow:hidden;background:' + eff.surf,
+      pvRows: [['Rate', '30%'], ['Depth', '55%'], ['Mix', '20%']].map(([label, pct], i) => ({ label, pct, track: eff.track, row: 'height:52px;padding:0 14px;display:flex;align-items:center;gap:12px;color:' + eff.text + (i < 2 ? ';border-bottom:1px solid ' + eff.sep : '') }))
+    };
+  }
+}
+</script>
+</body>
+</html>

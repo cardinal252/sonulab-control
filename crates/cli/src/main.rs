@@ -13,7 +13,7 @@ fn usage() -> ! {
          tree [PATH]               print the node tree (default root\\app)\n  \
          read PATH                 read one node's value\n  \
          browse PATH               raw browse output\n  \
-         write PATH JSON           write a value (needs --allow-write)\n\n\
+         write PATH JSON           write a verified value (needs --allow-write; no chain, sys or settings)\n\n\
          --ble connects over Bluetooth LE instead of USB (the terminal needs Bluetooth permission)."
     );
     std::process::exit(2);
@@ -101,6 +101,15 @@ fn run() -> stomp_core::Result<()> {
                 eprintln!("refusing to write: pass --allow-write to change the device");
                 std::process::exit(3);
             }
+            // Same hardware policy as the app: the CLI only ever talks to a real pedal.
+            if let Err(why) = stomp_core::hardware_write_allowed(
+                if ble { "ble" } else { "usb" },
+                stomp_core::WriteKind::Value,
+                p,
+            ) {
+                eprintln!("refusing to write {p}: {why}");
+                std::process::exit(3);
+            }
             let v: Value = serde_json::from_str(json)?;
             // Same validation as the app: only the target node's metadata is needed.
             let mut t = c.browse(p)?;
@@ -130,8 +139,9 @@ fn trunc(s: &str, n: usize) -> String {
 }
 /// Don't print the whole device id by default.
 fn mask(id: &str) -> String {
-    if id.len() > 8 {
-        format!("{}…", &id[..4])
+    let n = id.chars().count();
+    if n > 4 {
+        format!("…{}", id.chars().skip(n - 4).collect::<String>())
     } else {
         id.to_string()
     }

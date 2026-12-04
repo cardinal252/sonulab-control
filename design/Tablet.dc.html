@@ -40,7 +40,7 @@ button:focus-visible,input:focus-visible{outline:3px solid {{accent}}66;outline-
     </div></sc-if>
     <sc-if value="{{showToggle}}" hint-placeholder-val="{{ true }}"><span style="display:flex;align-items:center;gap:6px;font-size:12px;color:#98989D"><span style="width:7px;height:7px;border-radius:50%;background:#30D158"></span>PRO</span></sc-if>
     <button type="button" aria-pressed="false" aria-label="Editing locked. Unlock to change parameters" style="width:44px;height:44px;border:0;border-radius:8px;background:transparent;color:#98989D;display:grid;place-items:center;padding:0"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2.5"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg></button>
-    <button type="button" aria-label="Settings" style="width:44px;height:44px;border:0;border-radius:8px;background:transparent;color:#98989D;display:grid;place-items:center;padding:0"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M18.7 5.3l-2.1 2.1M7.4 16.6l-2.1 2.1"/></svg></button>
+    <button type="button" aria-label="Settings" style="width:44px;height:44px;border:0;border-radius:8px;background:transparent;color:#98989D;display:grid;place-items:center;padding:0"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.2 4.6 L10.6 1.9 L13.4 1.9 L13.8 4.6 L16.0 5.5 L18.2 3.9 L20.1 5.8 L18.5 8.0 L19.4 10.2 L22.1 10.6 L22.1 13.4 L19.4 13.8 L18.5 16.0 L20.1 18.2 L18.2 20.1 L16.0 18.5 L13.8 19.4 L13.4 22.1 L10.6 22.1 L10.2 19.4 L8.0 18.5 L5.8 20.1 L3.9 18.2 L5.5 16.0 L4.6 13.8 L1.9 13.4 L1.9 10.6 L4.6 10.2 L5.5 8.0 L3.9 5.8 L5.8 3.9 L8.0 5.5Z"/><circle cx="12" cy="12" r="3"/></svg></button>
     <button type="button" aria-label="Open tuner" style="height:32px;padding:0 12px;border:0;border-radius:8px;background:rgba(118,118,128,.24);font-size:13px;display:flex;align-items:center;gap:6px"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M3 18a9 9 0 0 1 18 0M12 18l4-7"/></svg>Tuner</button>
     <button type="button" style="height:32px;padding:0 14px;border:0;border-radius:8px;background:{{accent}};color:#fff;font-size:13px;font-weight:500">Save</button>
   </div>
@@ -64,13 +64,18 @@ button:focus-visible,input:focus-visible{outline:3px solid {{accent}}66;outline-
     <button type="button" style="flex:1;height:44px;border:0;border-radius:8px;background:rgba(118,118,128,.24);font-size:13px">Export</button>
   </div>
 </aside></sc-if>
-<div role="dialog" aria-label="Add effect" style="position:absolute;left:{{pickLeft}}px;top:150px;width:340px;padding:12px;border-radius:14px;background:#3A3A3CF2;border:1px solid #48484A;box-shadow:0 14px 40px rgba(0,0,0,.6);z-index:6">
-  <div style="font-size:13px;font-weight:600;margin:0 2px 8px">Add effect to slot 10</div>
-  <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;max-height:300px;overflow-y:auto">
-    <sc-for list="{{pick}}" as="e" hint-placeholder-count="12"><button type="button" style="height:64px;border:0;border-radius:10px;background:rgba(118,118,128,.24);color:{{e.dis}};display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding:0"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{e.icon}}"/></svg><span style="font-size:11px">{{e.name}}</span><span style="font-size:9px;color:#98989D;height:10px;white-space:nowrap">{{e.tag}}</span></button></sc-for>
+<div role="dialog" aria-label="Add effect" style="position:absolute;left:{{pickLeft}}px;top:96px;width:{{pickW}}px;padding:16px;border-radius:16px;background:#3A3A3C;border:1px solid #48484A;box-shadow:0 14px 40px rgba(0,0,0,.6);z-index:6">
+  <div style="display:flex;align-items:center;margin:0 2px 12px"><span style="flex:1;font-size:17px;font-weight:700">Add effect to slot 10</span><button type="button" aria-label="Close" style="width:32px;height:32px;border:0;border-radius:50%;background:rgba(118,118,128,.24);color:#98989D;display:grid;place-items:center;padding:0"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M5 5l14 14M19 5L5 19"/></svg></button></div>
+  <label style="display:block;margin-bottom:12px"><span style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)">Search effects</span><input type="search" placeholder="Search effects" style="width:100%;box-sizing:border-box;height:40px;padding:0 14px;border-radius:10px;border:0;background:rgba(118,118,128,.24);color:#F5F5F7;font:inherit;font-size:15px"></label>
+  <div role="group" aria-label="Filter by type" style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px"><sc-for list="{{chips}}" as="f" hint-placeholder-count="10"><button type="button" aria-pressed="{{f.pressed}}" style="{{f.style}}">{{f.label}}</button></sc-for></div>
+  <div style="display:grid;grid-template-columns:repeat({{pickCols}},1fr);gap:10px;max-height:{{pickMax}}px;overflow-y:auto">
+    <sc-for list="{{pick}}" as="e" hint-placeholder-count="20">
+      <sc-if value="{{e.head}}" hint-placeholder-val="{{ false }}"><div style="grid-column:1/-1;display:flex;align-items:center;gap:8px;margin:6px 2px 0;font-size:12px;font-weight:700;color:#98989D"><i style="width:8px;height:8px;border-radius:50%;background:{{e.color}}"></i>{{e.title}}</div></sc-if>
+      <sc-if value="{{e.tile}}" hint-placeholder-val="{{ true }}"><button type="button" aria-disabled="{{e.off}}" style="{{e.style}}"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="{{e.color}}" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{e.icon}}"/></svg><span style="font-size:14px;font-weight:600;line-height:1.15;text-align:center">{{e.name}}</span><span style="font-size:12px;color:#98989D;white-space:nowrap">{{e.tag}}</span></button></sc-if>
+    </sc-for>
   </div>
 </div>
-<div role="menu" aria-label="Preset actions" style="position:absolute;left:150px;top:270px;width:210px;padding:5px;border-radius:10px;background:#3A3A3CF2;border:1px solid #48484A;box-shadow:0 10px 30px rgba(0,0,0,.55);z-index:5;font-size:13px">
+<div role="menu" aria-label="Preset actions" style="position:absolute;left:150px;top:270px;width:210px;padding:5px;border-radius:10px;background:#3A3A3C;border:1px solid #48484A;box-shadow:0 10px 30px rgba(0,0,0,.55);z-index:5;font-size:13px">
   <sc-for list="{{menu}}" as="m" hint-placeholder-count="6"><div role="menuitem" style="{{m.style}}"><span>{{m.label}}</span><span style="color:{{m.keyColor}}">{{m.key}}</span></div></sc-for>
 </div>
 
@@ -100,7 +105,6 @@ button:focus-visible,input:focus-visible{outline:3px solid {{accent}}66;outline-
     <div style="display:flex;align-items:center;gap:14px;flex:none">
       <h1 style="margin:0;font-size:28px;font-weight:700;letter-spacing:-.02em">Chorus</h1>
       <span style="flex:1"></span>
-      <div role="group" aria-label="Control style" style="display:flex;padding:2px;border-radius:9px;background:rgba(118,118,128,.24);width:150px"><sc-for list="{{segCtl}}" as="m" hint-placeholder-count="2"><button type="button" aria-pressed="{{m.pressed}}" style="{{m.style}}">{{m.label}}</button></sc-for></div>
       <button type="button" style="height:32px;padding:0 14px;border:0;border-radius:8px;background:rgba(118,118,128,.24);font-size:13px;color:{{accent}}">Reset block</button>
       <button type="button" role="switch" aria-checked="true" aria-label="Chorus enabled" style="width:60px;height:44px;border:0;background:transparent;padding:0;display:grid;place-items:center"><span style="width:51px;height:31px;border-radius:16px;background:#30D158;position:relative;display:block"><span style="position:absolute;top:2px;right:2px;width:27px;height:27px;border-radius:50%;background:#fff;box-shadow:0 2px 4px rgba(0,0,0,.3)"></span></span></button>
     </div>
@@ -175,7 +179,7 @@ button:focus-visible,input:focus-visible{outline:3px solid {{accent}}66;outline-
 <sc-if value="{{showHome}}" hint-placeholder-val="{{ false }}"><div style="height:22px;flex:none;display:grid;place-items:center;background:#2A2A2C"><span style="width:{{homeW}}px;height:5px;border-radius:3px;background:#F5F5F7aa"></span></div></sc-if>
 </div>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props='{"control":{"editor":"select","default":"slider","options":["slider","rotary"]},"platform":{"editor":"select","default":"mac","options":["mac","windows","linux","ipad","android"]},"accent":{"editor":"color","default":"#0A84FF","options":["#0A84FF","#30D158","#FF9F0A","#BF5AF2"]},"sidebar":{"editor":"select","default":"shown","options":["shown","hidden"]},"bp":{"editor":"select","default":"medium","options":["wide","medium","narrow"]},"$preview":{"width":900,"height":880}}'>
+<script type="text/x-dc" data-dc-script data-props='{"control":{"editor":"select","default":"rotary","options":["slider","rotary"]},"platform":{"editor":"select","default":"mac","options":["mac","windows","linux","ipad","android"]},"accent":{"editor":"color","default":"#0A84FF","options":["#0A84FF","#30D158","#FF9F0A","#BF5AF2"]},"sidebar":{"editor":"select","default":"shown","options":["shown","hidden"]},"bp":{"editor":"select","default":"medium","options":["wide","medium","narrow"]},"$preview":{"width":900,"height":880}}'>
 class Component extends DCLogic {
   renderVals() {
     const accent = this.props.accent ?? '#0A84FF';
@@ -224,7 +228,16 @@ class Component extends DCLogic {
       'Reverb': 'M8 8a6 6 0 010 8M12 5a10 10 0 010 14M16 3a14 14 0 010 18'
     };
     const pool = [['Noise Gate', 0, 1], ['Compressor', 0, 1], ['Dynamic Comp', 1, 1], ['Expression', 0, 1], ['Wah', 0, 1], ['Overdrive', 0, 1], ['Virtual Capo', 0, 1], ['Dual Detune', 0, 1], ['Classic Pitch', 1, 1], ['Chorus', 0, 2], ['Flanger', 0, 2], ['Phaser', 0, 2], ['Tremolo', 0, 2], ['Vintage Chorus', 1, 1], ['Vintage Flanger', 1, 1], ['Detune Chorus', 1, 1], ['Rotary', 1, 1], ['Amp', 0, 1], ['Cab IR', 0, 1], ['EQ', 1, 2], ['Parametric EQ', 1, 1], ['Crossover', 1, 1], ['Delay', 1, 2], ['Reverb', 1, 2], ['Pickup Sim', 1, 1]];
-    const pick = pool.map(([name, a, t]) => ({ name, icon: icons[name] || icons['Chorus'], dis: a === 0 ? '#636366' : '#F5F5F7', tag: 'Available ' + a + '/' + t }));
+    const groups = [['Dynamics', '#FFD60A', ['Noise Gate', 'Compressor', 'Dynamic Comp']], ['Pedals', '#A8E05F', ['Expression', 'Wah']], ['Pitch', '#FF6482', ['Virtual Capo', 'Dual Detune', 'Classic Pitch']], ['Modulation', '#64D2FF', ['Chorus', 'Flanger', 'Phaser', 'Tremolo', 'Vintage Chorus', 'Vintage Flanger', 'Detune Chorus', 'Rotary']], ['Drive', '#FF7A1A', ['Overdrive']], ['Amp and cab', '#FF453A', ['Amp', 'Cab IR']], ['EQ and filter', '#FFC857', ['EQ', 'Parametric EQ', 'Crossover']], ['Delay', '#30D158', ['Delay']], ['Reverb', '#D86CFF', ['Reverb']], ['Utility', '#AEAEB2', ['Pickup Sim']]];
+    const pick = [];
+    groups.forEach(([title, color, names]) => {
+      pick.push({ head: true, tile: false, title, color });
+      names.forEach((name) => { const p = pool.find((q) => q[0] === name); if (!p) return; const [, a, t] = p;
+        pick.push({ head: false, tile: true, name, color: a === 0 ? '#636366' : color, icon: icons[name] || icons['Chorus'], off: String(a === 0), tag: a === 0 ? 'All in use' : 'Available ' + a + ' of ' + t,
+          style: 'height:96px;border:0;border-radius:14px;background:rgba(118,118,128,.24);color:' + (a === 0 ? '#636366' : '#F5F5F7') + ';display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;padding:0 6px' }); });
+    });
+    const chips = ['All', 'Dynamics', 'Pedals', 'Pitch', 'Modulation', 'Drive', 'Amp and cab', 'EQ and filter', 'Delay', 'Reverb', 'Utility'].map((label, i) => ({ label, pressed: String(i === 0),
+      style: 'height:32px;padding:0 14px;border:0;border-radius:16px;font-size:13px;font-weight:600;background:' + (i === 0 ? accent : 'rgba(118,118,128,.24)') + ';color:' + (i === 0 ? '#fff' : '#F5F5F7') }));
     const chain = slots.map((s) => {
       if (!s) return { empty: true, block: false };
       const [name, on, fixed, sel, drag] = s;
@@ -251,7 +264,7 @@ class Component extends DCLogic {
       showStatus: touch, statusLeft: plat === 'ipad' ? '9:41   Fri 4 Dec' : '9:41',
       showHome: touch, homeW: plat === 'ipad' ? 140 : 110,
       showWc: wcs.length > 0, wc: wcs, wcWrap: plat === 'windows' ? 'display:flex;margin:0 -16px 0 8px' : 'display:flex;gap:10px;margin-left:12px',
-      pick, pickLeft: wide ? 760 : (narrow ? 12 : 440), accent, presets, chain, menu, gridStyle: rot ? 'display:grid;grid-template-columns:repeat(' + (bp === 'narrow' ? 2 : 4) + ',1fr)' : '',
+      pick, pickLeft: wide ? 740 : (narrow ? 12 : 300), pickW: narrow ? 366 : 580, pickCols: narrow ? 3 : 4, pickMax: narrow ? 430 : 470, chips, accent, presets, chain, menu, gridStyle: rot ? 'display:grid;grid-template-columns:repeat(' + (bp === 'narrow' ? 2 : 4) + ',1fr)' : '',
       segCtl: seg(['Sliders', 'Dials'], rot ? 1 : 0),
       levels: (wide ? [] : [{ label: 'Global volume', val: '-1.1 dB', pct: '98%' }]).concat([{ label: 'Preset level', val: '0.0 dB', pct: '75%' }]),
       modes: seg(['Chorus', 'Flanger', 'Phaser'], 0),

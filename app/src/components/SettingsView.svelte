@@ -4,12 +4,29 @@
   import type { Node } from "../lib/model";
   import SettingsRow from "./SettingsRow.svelte";
   import EditToggle from "./EditToggle.svelte";
+  import { onMount } from "svelte";
+  import { ACCENTS, THEMES, type Theme } from "../lib/prefs";
   import Segmented from "./Segmented.svelte";
 
   const sections = $derived(store.tree ? settingsSections(store.tree) : []);
   const section = $derived(sections[store.settingsSection] ?? sections[0]);
   const sys = (n: string) => { void store.rev; return String(store.tree?.get(`root\\sys\\${n}`)?.value ?? "–"); };
   const deviceId = $derived.by(() => { void store.rev; return maskId(store.tree?.get("root\\sys\\_id")?.value); });
+
+  // "Match system" follows the OS live (the page itself does so through CSS; this is for the preview).
+  let osLight = $state(typeof matchMedia === "function" ? matchMedia("(prefers-color-scheme: light)").matches : false);
+  onMount(() => {
+    if (typeof matchMedia !== "function") return;
+    const mq = matchMedia("(prefers-color-scheme: light)");
+    const on = () => (osLight = mq.matches);
+    mq.addEventListener?.("change", on);
+    return () => mq.removeEventListener?.("change", on);
+  });
+  const THEME_LABEL: Record<Theme, string> = { dark: "Dark", light: "Light", system: "Match system" };
+  const previewTheme = $derived(store.theme === "system" ? (osLight ? "light" : "dark") : store.theme);
+  const customOn = $derived(!ACCENTS.some((a) => a.hex.toLowerCase() === store.accent.toLowerCase()));
+  const PV_TILES = [["Gate", false, false], ["Comp", true, false], ["Drive", true, false], ["Amp", true, true], ["Chorus", true, false]] as const;
+  const PV_ROWS = [["Rate", 30], ["Depth", 55], ["Mix", 20]] as const;
 
   let pending = $state<{ node: Node; danger: boolean } | null>(null);
   let typed = $state("");
@@ -66,12 +83,72 @@
             <div class="row"><span class="lbl">Author</span><span class="val">{sys("_author")}</span></div>
           </div></div>
         {:else if store.settingsSection === 6}
-          <div><h3>Defaults</h3><div class="card">
-            <div class="row"><span class="lbl">Parameter controls</span>
-              <div class="seg"><Segmented options={["Sliders", "Dials"]} value={store.controlStyle === "dials" ? "Dials" : "Sliders"} label="Default control style"
-                onpick={(o) => store.setControlStyle(o === "Dials" ? "dials" : "sliders")} /></div></div>
-            <div class="row"><span class="lbl">Appearance</span><span class="val" data-testid="appearance">Dark</span></div>
-          </div><p class="note">These are kept on this computer only; nothing is sent to the pedal.</p></div>
+          <div class="appearance">
+            <div class="left">
+              <div>
+                <h3>Theme</h3>
+                <div class="themes" role="radiogroup" aria-label="Theme">
+                  {#each THEMES as t (t)}
+                    <button type="button" role="radio" class="tcard" class:on={store.theme === t} aria-checked={store.theme === t} data-testid="theme-{t}" onclick={() => store.setTheme(t)}>
+                      <span class="thumb">
+                        {#if t === "system"}
+                          <span class="half" data-preview="dark"><i class="tbar"></i></span><span class="half r" data-preview="light"><i class="tbar"></i></span>
+                          <span class="ta"></span>
+                        {:else}
+                          <span class="full" data-preview={t}><i class="tbar"></i><span class="ta"></span><span class="tb"></span></span>
+                        {/if}
+                      </span>
+                      <span class="tl">{THEME_LABEL[t]}</span>
+                    </button>
+                  {/each}
+                </div>
+              </div>
+              <div>
+                <h3>Accent colour</h3>
+                <div class="card swatches" role="radiogroup" aria-label="Accent colour">
+                  {#each ACCENTS as a (a.hex)}
+                    <button type="button" role="radio" class="sw" class:on={store.accent.toLowerCase() === a.hex.toLowerCase()} aria-checked={store.accent.toLowerCase() === a.hex.toLowerCase()} aria-label={a.label} data-testid="accent-{a.label.toLowerCase()}"
+                      style="--sw: {a.hex}" onclick={() => store.setAccent(a.hex)}>
+                      {#if store.accent.toLowerCase() === a.hex.toLowerCase()}<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--color-white)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5L20 7"/></svg>{/if}
+                    </button>
+                  {/each}
+                  <span class="vr"></span>
+                  <label class="custom" class:on={customOn}>
+                    <span class="well" style={customOn ? `background: ${store.accent}` : ""}></span>
+                    <input type="color" aria-label="Custom colour" data-testid="accent-custom" value={store.accent} onchange={(e) => store.setAccent((e.currentTarget as HTMLInputElement).value)} />
+                    <span class="cl">Custom</span>
+                  </label>
+                </div>
+                <p class="note">Used for selected blocks, sliders, dials, focus rings and the Save button. Status colours (on, warning, error) don't change. Colours too light for white text are darkened.</p>
+              </div>
+              <div>
+                <h3>Controls</h3>
+                <div class="card">
+                  <div class="row"><span class="lbl">Control style</span>
+                    <div class="seg"><Segmented options={["Sliders", "Dials"]} value={store.controlStyle === "sliders" ? "Sliders" : "Dials"} label="Default control style"
+                      onpick={(o) => store.setControlStyle(o === "Dials" ? "dials" : "sliders")} /></div></div>
+                </div>
+                <p class="note">These are kept on this computer only; nothing is sent to the pedal.</p>
+              </div>
+            </div>
+            <div class="right">
+              <h3>Preview</h3>
+              <div class="pv" role="img" aria-label="Preview of the selected theme and accent colour" data-preview={previewTheme} data-testid="appearance-preview">
+                <div class="pvbar"><span class="pvname">Standard Clean Stereo - CR</span><span class="pvsave">Save</span></div>
+                <div class="pvtiles">
+                  {#each PV_TILES as [name, onl, sel] (name)}
+                    <span class="pvt" class:sel><i class="pvled" class:on={onl}></i><span>{name}</span></span>
+                  {/each}
+                </div>
+                <div class="pvcard">
+                  {#each PV_ROWS as [lb, pct] (lb)}
+                    <div class="pvrow"><span class="pvlb">{lb}</span><span class="pvtrack"><i class="pvfill" style="width: {pct}%"></i><i class="pvthumb" style="left: {pct}%"></i></span></div>
+                  {/each}
+                </div>
+              </div>
+              <span class="sr-only" data-testid="appearance">{THEME_LABEL[store.theme]}</span>
+            </div>
+          </div>
         {:else if store.settingsSection === 7}
           <div><h3>About</h3><div class="card" data-testid="about">
             <div class="row"><span class="lbl">Device</span><span class="val">{sys("_name")}</span></div>
@@ -108,11 +185,11 @@
 
 <style>
   .settings { height: 100%; display: flex; flex-direction: column; position: relative; background: var(--color-bg); }
-  header { flex: none; height: var(--size-toolbar); display: flex; align-items: center; padding: 0 16px; background: var(--color-toolbar); border-bottom: 1px solid var(--color-black); }
-  .side { width: 240px; } .side.end { display: flex; justify-content: flex-end; }
+  header { flex: none; height: var(--size-toolbar); display: flex; align-items: center; padding: 0 16px; background: var(--color-toolbar); border-bottom: 1px solid var(--hairline); }
+  .side { width: 240px; } .side.end { display: flex; justify-content: flex-end; align-items: center; gap: 8px; }
   .ttl { flex: 1; text-align: center; font-size: 15px; font-weight: 600; }
   .body { flex: 1; display: flex; min-height: 0; }
-  nav { width: 240px; flex: none; background: var(--color-sidebar); border-right: 1px solid var(--color-black); padding: 12px 8px; overflow: auto; }
+  nav { width: 240px; flex: none; background: var(--color-sidebar); border-right: 1px solid var(--hairline); padding: 12px 8px; overflow: auto; }
   nav button { width: 100%; min-height: var(--size-touch); display: flex; align-items: center; padding: 0 12px; border-radius: var(--radius-control); text-align: left; font-size: 14px; }
   nav button.cur { background: var(--color-accent); color: var(--color-white); }
   main { flex: 1; min-width: 0; padding: 28px 40px; overflow: auto; display: flex; flex-direction: column; gap: 22px; }
@@ -127,6 +204,46 @@
   .note { margin: 6px 14px 0; font-size: 11px; color: var(--color-text-tertiary); }
   .row { min-height: 52px; padding: 0 14px; display: flex; align-items: center; gap: 12px; border-bottom: 1px solid var(--color-separator); }
   .row:last-child { border-bottom: 0; }
+  .appearance { display: flex; gap: 40px; max-width: 1040px; }
+  .left { width: 600px; flex: none; display: flex; flex-direction: column; gap: 22px; }
+  .right { flex: 1; min-width: 260px; }
+  .themes { display: flex; gap: 14px; }
+  .tcard { width: 184px; padding: 10px; border-radius: 14px; background: var(--color-surface); display: flex; flex-direction: column; align-items: center; gap: 10px; }
+  .tcard.on { box-shadow: 0 0 0 2px var(--color-accent); }
+  .tcard.on .tl { font-weight: 600; }
+  .thumb { width: 100%; height: 92px; border-radius: 8px; position: relative; overflow: hidden; display: block; }
+  .full, .half { position: absolute; top: 0; bottom: 0; background: var(--color-bg); }
+  .full { left: 0; right: 0; } .half { left: 0; width: 50%; } .half.r { left: 50%; width: 50%; }
+  .tbar { position: absolute; left: 0; right: 0; top: 0; height: 14px; background: var(--color-toolbar); }
+  .ta, .tb { position: absolute; top: 26px; width: 30px; height: 26px; border-radius: 5px; }
+  .ta { left: 10px; background: var(--color-accent); z-index: 1; }
+  .tb { left: 46px; background: var(--color-surface); }
+  .swatches { display: flex; gap: 14px; align-items: center; padding: 12px 14px; }
+  .sw { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; background: radial-gradient(circle, var(--sw) 0 15px, transparent 16px); }
+  .sw.on { background: radial-gradient(circle, var(--sw) 0 15px, transparent 16px), radial-gradient(circle, transparent 0 17px, var(--sw) 18px 20px, transparent 21px); }
+  .vr { width: 1px; height: 28px; background: var(--color-separator); }
+  .custom { position: relative; display: flex; align-items: center; gap: 8px; cursor: pointer; }
+  .well { width: 32px; height: 32px; border-radius: 50%; display: block; background: conic-gradient(var(--color-danger), var(--color-warning), var(--color-success), var(--color-accent-teal), var(--color-accent), var(--color-accent-purple), var(--color-accent-pink), var(--color-danger)); }
+  .custom.on .well { box-shadow: 0 0 0 2px var(--color-surface), 0 0 0 4px var(--color-accent); }
+  .custom input { position: absolute; left: 0; top: 0; width: 32px; height: 32px; opacity: 0; cursor: pointer; }
+  .cl { font-size: 12px; color: var(--muted); }
+  .pv { border-radius: 14px; overflow: hidden; background: var(--color-bg); color: var(--color-text); border: 1px solid var(--color-separator); }
+  .pvbar { height: 40px; padding: 0 14px; display: flex; align-items: center; justify-content: space-between; background: var(--color-toolbar); border-bottom: 1px solid var(--color-separator); }
+  .pvname { font-weight: 600; }
+  .pvsave { height: 24px; padding: 0 10px; border-radius: 7px; background: var(--color-accent); color: var(--color-white); font-size: 12px; font-weight: 500; display: flex; align-items: center; }
+  .pvtiles { display: flex; gap: 8px; padding: 14px; }
+  .pvt { flex: 1; height: 64px; border-radius: 10px; display: flex; flex-direction: column; justify-content: space-between; padding: 8px; background: var(--color-surface); font-size: 11px; font-weight: 600; }
+  .pvt.sel { background: var(--color-accent); color: var(--color-white); }
+  .pvled { width: 6px; height: 6px; border-radius: 50%; background: var(--color-text-tertiary); }
+  .pvled.on { background: var(--color-success); }
+  .pvcard { margin: 0 14px 14px; border-radius: 12px; overflow: hidden; background: var(--color-surface); }
+  .pvrow { height: 52px; padding: 0 14px; display: flex; align-items: center; gap: 12px; border-bottom: 1px solid var(--color-separator); }
+  .pvrow:last-child { border-bottom: 0; }
+  .pvlb { width: 70px; }
+  .pvtrack { flex: 1; height: 44px; position: relative; }
+  .pvtrack::before { content: ""; position: absolute; left: 0; right: 0; top: 20px; height: 4px; border-radius: 2px; background: var(--color-track); }
+  .pvfill { position: absolute; left: 0; top: 20px; height: 4px; border-radius: 2px; background: var(--color-accent); }
+  .pvthumb { position: absolute; top: 8px; margin-left: -14px; width: 28px; height: 28px; border-radius: 50%; background: var(--color-white); box-shadow: 0 1px 4px rgba(0, 0, 0, 0.45); }
   .lbl { flex: 1; } .val { color: var(--muted); } .seg { width: 150px; display: flex; }
   .scrim { position: absolute; inset: 0; background: rgba(0, 0, 0, 0.5); z-index: 20; display: grid; place-items: center; }
   .dlg { width: min(400px, 92vw); padding: 22px 22px 16px; border-radius: 14px; background: var(--color-surface); border: 1px solid var(--color-track); box-shadow: 0 20px 60px rgba(0, 0, 0, 0.65); }

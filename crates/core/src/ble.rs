@@ -54,7 +54,6 @@ struct Job {
 pub struct BleTransport {
     jobs: Option<mpsc::Sender<Job>>,
     worker: Option<std::thread::JoinHandle<()>>,
-    name: String,
 }
 
 impl BleTransport {
@@ -78,19 +77,14 @@ impl BleTransport {
                 rt.block_on(worker(jobs_rx, ready_tx));
             })
             .map_err(Error::Io)?;
-        let name = ready_rx
+        // The advertised name is only needed to decide what to connect to; wait for "ready".
+        let _name = ready_rx
             .recv()
             .map_err(|_| Error::Protocol("bluetooth thread stopped".into()))??;
         Ok(Self {
             jobs: Some(jobs_tx),
             worker: Some(worker),
-            name,
         })
-    }
-
-    /// Advertised name of the connected pedal.
-    pub fn device_name(&self) -> &str {
-        &self.name
     }
 }
 
@@ -194,7 +188,7 @@ async fn exchange(
             Err(_) => return Err(Error::Timeout),
             Ok(None) => return Err(Error::Protocol("bluetooth connection lost".into())),
             Ok(Some(n)) if n.uuid == NUS_TX => {
-                if let Some(frame) = reader.push(&n.value).into_iter().next() {
+                if let Some(frame) = reader.push(&n.value)?.into_iter().next() {
                     return Ok(frame);
                 }
             }

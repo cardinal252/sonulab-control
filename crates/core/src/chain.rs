@@ -28,6 +28,9 @@ pub struct Chain {
 
 /// The token every capture has; anything else is unknown routing and read-only.
 pub const DEFAULT_LINK: &str = "s";
+/// The parallel-link token. UNCONFIRMED: only "s" has ever been seen on a real pedal, "p" is a guess.
+/// It is accepted by the simulator only; the app refuses every chain write to real hardware.
+pub const PARALLEL_LINK: &str = "p";
 
 fn rej<T>(msg: impl Into<String>) -> Result<T> {
     Err(Error::Rejected(msg.into()))
@@ -102,7 +105,9 @@ impl Chain {
 
     /// True when any link token is not the usual "s": routing this app does not understand.
     pub fn has_special_routing(&self) -> bool {
-        self.links[..SLOTS - 1].iter().any(|l| l != DEFAULT_LINK)
+        self.links[..SLOTS - 1]
+            .iter()
+            .any(|l| l != DEFAULT_LINK && l != PARALLEL_LINK)
     }
 
     fn check_slot(&self, i: usize) -> Result<()> {
@@ -212,11 +217,11 @@ impl Tree {
         // device did not already have.
         let mut known: Vec<&String> = current.links[..SLOTS - 1]
             .iter()
-            .filter(|l| *l != DEFAULT_LINK)
+            .filter(|l| *l != DEFAULT_LINK && *l != PARALLEL_LINK)
             .collect();
         for l in proposed.links[..SLOTS - 1]
             .iter()
-            .filter(|l| *l != DEFAULT_LINK)
+            .filter(|l| *l != DEFAULT_LINK && *l != PARALLEL_LINK)
         {
             match known.iter().position(|k| *k == l) {
                 Some(i) => {
@@ -330,6 +335,17 @@ mod tests {
                 .collect::<Vec<_>>()
         );
         assert_eq!(moved.slots[6], p("amp")); // locked amp kept its index
+    }
+
+    #[test]
+    fn the_parallel_token_is_accepted_but_other_unknown_tokens_still_are_not() {
+        let t = tree();
+        let mut c = Chain::from_tree(&t).unwrap();
+        c.links[2] = PARALLEL_LINK.to_string();
+        assert!(!c.has_special_routing());
+        assert!(t.validate_router_write(&c.to_value()).is_ok());
+        c.links[2] = "x".to_string();
+        assert!(t.validate_router_write(&c.to_value()).is_err());
     }
 
     #[test]

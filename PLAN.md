@@ -50,7 +50,7 @@ UI (Svelte)  ──typed commands/events──▶  Tauri shell
 ## 4. Phases
 
 ### Phase 0 — Protocol discovery (gate; ~1–2 weeks)
-Goal: a written spec plus protobuf `.proto` files, and a replayable trace corpus.
+Goal: a written spec and a replayable trace corpus. **Done**: the wire protocol is text (NUL-terminated frames, CRLF lines), not protobuf; see docs/protocol.md.
 1. Ask Sonulab/Celo support for a protocol spec (cheap and may save weeks).
 2. Capture traffic between VoidX and your own unit: BLE with Apple PacketLogger (Additional Tools for Xcode) or a nRF Sniffer; serial with a serial monitor; network with Wireshark/`tcpdump` and Bonjour browsing.
 3. Decode the captured stream (likely text/line-based `browse`, subscribe, set and notification messages), then infer semantics by changing one control at a time and diffing. Note: Apple Silicon Macs expose no USB capture interface, so capture on Windows (USBPcap + Wireshark, VoidX has a Windows build), a Linux box with `usbmon`, or via BLE. Cross-check against names in the VoidX Dart snapshot (strings are readable; a Dart AOT decompiler such as blutter can recover class and field names).

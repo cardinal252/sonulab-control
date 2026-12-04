@@ -293,11 +293,6 @@ impl Tree {
         }
         Ok(changed)
     }
-
-    /// Like [`Tree::apply_values_changes`] but only returns how many nodes changed.
-    pub fn apply_values(&mut self, frame: &str) -> Result<usize> {
-        Ok(self.apply_values_changes(frame)?.len())
-    }
 }
 
 /// `item_type`s that hold a plain value and may be written (outside the protected paths).

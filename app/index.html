@@ -3,7 +3,15 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <meta name="color-scheme" content="dark" />
+    <meta name="color-scheme" content="dark light" />
+    <script>
+      // Apply the saved theme and accent before anything paints (the app re-applies them on start).
+      try {
+        var t = localStorage.getItem("stomp.theme"), a = localStorage.getItem("stomp.accent");
+        document.documentElement.dataset.theme = t === "light" || t === "system" ? t : "dark";
+        if (a && /^#[0-9a-fA-F]{6}$/.test(a)) document.documentElement.style.setProperty("--color-accent", a);
+      } catch (e) {}
+    </script>
     <title>StompStation Control</title>
   </head>
   <body>

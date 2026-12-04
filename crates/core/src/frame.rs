@@ -15,6 +15,10 @@ pub fn encode<S: AsRef<str>>(lines: &[S]) -> Vec<u8> {
     out
 }
 
+/// A frame (the whole tree is ~96 KB) never legitimately reaches this size; a stream that does is
+/// garbage or hostile, so the reader gives up instead of growing without bound.
+pub const MAX_FRAME: usize = 4 * 1024 * 1024;
+
 /// Incremental reader: feed bytes as they arrive, get complete frames back.
 #[derive(Default)]
 pub struct FrameReader {
@@ -26,17 +30,24 @@ impl FrameReader {
         Self::default()
     }
 
-    /// Push received bytes; returns every frame completed by them (NUL removed).
-    pub fn push(&mut self, data: &[u8]) -> Vec<String> {
+    /// Push received bytes; returns every frame completed by them (NUL removed). Fails (and
+    /// discards the partial frame) if a frame grows past [`MAX_FRAME`].
+    pub fn push(&mut self, data: &[u8]) -> crate::error::Result<Vec<String>> {
         let mut frames = Vec::new();
         for &b in data {
             if b == 0 {
                 frames.push(String::from_utf8_lossy(&std::mem::take(&mut self.buf)).into_owned());
             } else {
+                if self.buf.len() >= MAX_FRAME {
+                    self.buf = Vec::new();
+                    return Err(crate::error::Error::Protocol(format!(
+                        "frame larger than {MAX_FRAME} bytes"
+                    )));
+                }
                 self.buf.push(b);
             }
         }
-        frames
+        Ok(frames)
     }
 
     /// Bytes received for a frame that has not been terminated yet.
@@ -117,14 +128,26 @@ mod tests {
     #[test]
     fn reader_handles_split_and_multiple_frames() {
         let mut r = FrameReader::new();
-        assert!(r.push(b"root:{\"v").is_empty());
+        assert!(r.push(b"root:{\"v").unwrap().is_empty());
         assert_eq!(r.pending(), 8);
-        let f = r.push(b"alue\":1}\0second\0par");
+        let f = r.push(b"alue\":1}\0second\0par").unwrap();
         assert_eq!(
             f,
             vec!["root:{\"value\":1}".to_string(), "second".to_string()]
         );
         assert_eq!(r.pending(), 3);
+    }
+
+    #[test]
+    fn reader_refuses_an_endless_frame() {
+        let mut r = FrameReader::new();
+        let chunk = vec![b'x'; 1024 * 1024];
+        for _ in 0..4 {
+            assert!(r.push(&chunk).unwrap().is_empty());
+        }
+        assert!(r.push(b"x").is_err());
+        assert_eq!(r.pending(), 0);
+        assert_eq!(r.push(b"ok\0").unwrap(), vec!["ok".to_string()]);
     }
 
     #[test]

@@ -9,8 +9,71 @@ export const SLOTS = 14;
 export interface Chain { slots: string[]; fixed: boolean[]; links: string[] }
 
 export const DEFAULT_LINK = "s";
-/** True when a link token is not the usual "s": routing this app does not understand and never edits. */
-export const hasSpecialRouting = (c: Chain): boolean => c.links.slice(0, SLOTS - 1).some((l) => l !== DEFAULT_LINK);
+/**
+ * The token for a Parallel link. UNCONFIRMED: every capture only ever shows "s" (Series). Per the
+ * manual a link between two adjacent blocks is Series or Parallel, but the parallel token has not been
+ * captured, so "p" is a guess: it is only ever used in the simulator and never sent to a real pedal.
+ */
+export const PARALLEL_LINK = "p";
+/** True when a link token is neither "s" nor the (guessed) "p": routing this app does not understand and never edits. */
+export const hasSpecialRouting = (c: Chain): boolean => c.links.slice(0, SLOTS - 1).some((l) => l !== DEFAULT_LINK && l !== PARALLEL_LINK);
+
+/** The next / previous occupied slot after / before `i`, or -1. */
+export const nextOccupied = (c: Chain, i: number): number => { for (let j = i + 1; j < SLOTS; j++) if (c.slots[j]) return j; return -1; };
+export const prevOccupied = (c: Chain, i: number): number => { for (let j = i - 1; j >= 0; j--) if (c.slots[j]) return j; return -1; };
+
+/**
+ * How the chain is laid out: every slot is an item, except that blocks joined by Parallel links form one
+ * group (A || B || C), which is one item (empty slots between its members are not shown). A link sits
+ * after the lower of the two blocks it joins and means "the next block runs in parallel with this one".
+ */
+export function chainItems(c: Chain): { slots: number[] }[] {
+  const items: { slots: number[] }[] = [];
+  for (let i = 0; i < SLOTS; i++) {
+    if (!c.slots[i]) { items.push({ slots: [i] }); continue; }
+    const g = [i];
+    for (;;) {
+      const last = g[g.length - 1];
+      const j = nextOccupied(c, last);
+      if (j < 0 || c.links[last] !== PARALLEL_LINK) break;
+      g.push(j);
+    }
+    items.push({ slots: g });
+    i = g[g.length - 1];
+  }
+  return items;
+}
+
+/** Parallel groups only (two or more blocks). */
+export const parallelGroups = (c: Chain): number[][] => chainItems(c).filter((it) => it.slots.length > 1).map((it) => it.slots);
+
+/** Series -> parallel (or back) for the link after the block in slot `a`. Both blocks must exist; special tokens are never touched. */
+export function withLink(c: Chain, a: number, parallel: boolean): Chain {
+  slotOk(a);
+  if (!c.slots[a]) fail("nothing in that slot");
+  if (nextOccupied(c, a) < 0) fail("there is no block after it to link to");
+  const cur = c.links[a];
+  if (cur !== DEFAULT_LINK && cur !== PARALLEL_LINK) fail("this link uses routing the app does not understand");
+  const links = [...c.links];
+  links[a] = parallel ? PARALLEL_LINK : DEFAULT_LINK;
+  return { ...c, links };
+}
+
+/** Every link inside a group back to Series. */
+export function seriesGroup(c: Chain, group: number[]): Chain {
+  const links = [...c.links];
+  for (const i of group.slice(0, -1)) if (links[i] === PARALLEL_LINK) links[i] = DEFAULT_LINK;
+  return { ...c, links };
+}
+
+/** A block leaving (or arriving at) a place must not drag its neighbours into a parallel group by accident: its parallel links go back to Series. */
+function breakParallel(c: Chain, slot: number): Chain {
+  const links = [...c.links];
+  const p = prevOccupied(c, slot);
+  if (p >= 0 && links[p] === PARALLEL_LINK) links[p] = DEFAULT_LINK;
+  if (slot < SLOTS - 1 && links[slot] === PARALLEL_LINK) links[slot] = DEFAULT_LINK;
+  return { ...c, links };
+}
 
 const fail = (msg: string): never => { throw new Error(msg); };
 
@@ -52,6 +115,7 @@ export function moved(c: Chain, from: number, to: number): Chain {
   slotOk(from); slotOk(to);
   if (c.fixed[from] || c.fixed[to]) fail("locked slots cannot be moved");
   if (!c.slots[from]) fail("nothing to move in an empty slot");
+  c = breakParallel(c, from);
   const lo = Math.min(from, to), hi = Math.max(from, to);
   const pos: number[] = [];
   for (let i = lo; i <= hi; i++) if (!c.fixed[i]) pos.push(i);
@@ -62,7 +126,7 @@ export function moved(c: Chain, from: number, to: number): Chain {
   const slots = [...c.slots];
   const links = [...c.links];
   pos.forEach((i, k) => { slots[i] = contents[k][0]; if (i < SLOTS - 1) links[i] = contents[k][1]; });
-  return { ...c, slots, links };
+  return breakParallel({ ...c, slots, links }, to);
 }
 
 export function inserted(c: Chain, slot: number, path: string, tree: Tree): Chain {
@@ -73,13 +137,14 @@ export function inserted(c: Chain, slot: number, path: string, tree: Tree): Chai
   if (c.slots.includes(path)) fail(`${path} is already in the chain`);
   const slots = [...c.slots];
   slots[slot] = path;
-  return { ...c, slots };
+  return breakParallel({ ...c, slots }, slot);
 }
 
 export function removed(c: Chain, slot: number): Chain {
   slotOk(slot);
   if (c.fixed[slot]) fail("locked slots cannot be removed");
   if (!c.slots[slot]) fail("slot is already empty");
+  c = breakParallel(c, slot);
   const slots = [...c.slots];
   slots[slot] = "";
   return { ...c, slots };
@@ -91,8 +156,9 @@ export function validateRouter(tree: Tree, value: unknown): unknown {
   const next = chainFromValue(value, cur.fixed.flatMap((f, i) => (i ? [false, f] : [f])));
   const seen = new Set<string>();
   // Link tokens are read-only: the proposal may not contain a special token the device did not have.
-  const known = cur.links.slice(0, SLOTS - 1).filter((l) => l !== DEFAULT_LINK);
-  for (const l of next.links.slice(0, SLOTS - 1).filter((l) => l !== DEFAULT_LINK)) {
+  const special = (l: string) => l !== DEFAULT_LINK && l !== PARALLEL_LINK;
+  const known = cur.links.slice(0, SLOTS - 1).filter(special);
+  for (const l of next.links.slice(0, SLOTS - 1).filter(special)) {
     const k = known.indexOf(l);
     if (k < 0) fail(`unknown routing token "${l}"`);
     known.splice(k, 1);
@@ -112,4 +178,84 @@ export function validateRouter(tree: Tree, value: unknown): unknown {
 export function neighbourSlot(c: Chain, from: number, dir: -1 | 1): number | null {
   for (let i = from + dir; i >= 0 && i < SLOTS; i += dir) if (!c.fixed[i]) return i;
   return null;
+}
+
+/**
+ * Insert `path` on the wire before slot `wire` (0 = start, 14 = end): the block takes that slot and
+ * the blocks from there on shift one place towards the next empty slot, skipping fixed slots (which
+ * never move). If the slot itself is fixed, or there is no empty slot to shift into, it is refused.
+ */
+export function insertedAt(c: Chain, wire: number, path: string, tree: Tree): Chain {
+  if (!Number.isInteger(wire) || wire < 0 || wire > SLOTS) fail(`wire ${wire} does not exist`);
+  if (!isBlock(tree, path)) fail(`${path} is not a block`);
+  if (c.slots.includes(path)) fail(`${path} is already in the chain`);
+  const slots = [...c.slots];
+  const links = [...c.links];
+  // To the right of the wire: the new block takes slot `wire`.
+  if (wire < SLOTS) {
+    if (c.fixed[wire]) fail(LOCKED_NOTICE);
+    const end = slots.findIndex((s, i) => i >= wire && !s && !c.fixed[i]);
+    if (end >= 0) {
+      const pos: number[] = [];
+      for (let i = wire; i <= end; i++) if (!c.fixed[i]) pos.push(i);
+      for (let k = pos.length - 1; k > 0; k--) {
+        slots[pos[k]] = slots[pos[k - 1]];
+        if (pos[k] < SLOTS - 1) links[pos[k]] = c.links[pos[k - 1]];
+      }
+      slots[wire] = path;
+      if (wire < SLOTS - 1 && pos.length > 1) links[wire] = DEFAULT_LINK;
+      return breakParallel({ ...c, slots, links }, wire);
+    }
+  }
+  // Otherwise the new block takes the slot just before the wire and earlier blocks shift left.
+  const take = wire - 1;
+  if (take < 0) fail("No free slot to shift into.");
+  if (c.fixed[take]) fail(LOCKED_NOTICE);
+  let start = -1;
+  for (let i = take; i >= 0; i--) if (!slots[i] && !c.fixed[i]) { start = i; break; }
+  if (start < 0) fail("No free slot to shift into.");
+  const pos: number[] = [];
+  for (let i = start; i <= take; i++) if (!c.fixed[i]) pos.push(i);
+  for (let k = 0; k < pos.length - 1; k++) {
+    slots[pos[k]] = slots[pos[k + 1]];
+    if (pos[k] < SLOTS - 1) links[pos[k]] = c.links[pos[k + 1]] || DEFAULT_LINK;
+  }
+  slots[pos[pos.length - 1]] = path;
+  if (pos[pos.length - 1] < SLOTS - 1) links[pos[pos.length - 1]] = DEFAULT_LINK;
+  return breakParallel({ ...c, slots, links }, pos[pos.length - 1]);
+}
+
+export const LOCKED_NOTICE = "This block is locked in place.";
+
+/** Slot indices per line when the chain wraps every `perLine` slots (the last line may be shorter). */
+export function chainLines(perLine: number): number[][] {
+  const lines: number[][] = [];
+  for (let i = 0; i < SLOTS; i += perLine) lines.push(Array.from({ length: Math.min(perLine, SLOTS - i) }, (_, k) => i + k));
+  return lines;
+}
+
+/**
+ * Run the block in slot `from` in parallel with the block in slot `target`. Only ADJACENT blocks can be
+ * linked, so a non-adjacent one is first moved next to the target (on the side it came from). Fixed
+ * blocks stay where they are, but may be the target or sit on either side of a link.
+ */
+export function parallelWith(c: Chain, from: number, target: number): Chain {
+  slotOk(from); slotOk(target);
+  if (from === target) fail("pick a different block");
+  if (!c.slots[from] || !c.slots[target]) fail("both slots need a block");
+  if (c.fixed[from]) fail(LOCKED_NOTICE);
+  const target_ = c.slots[target], from_ = c.slots[from];
+  let cur = c;
+  const adjacent = (x: Chain) => { const a = x.slots.indexOf(from_), b = x.slots.indexOf(target_); const lo = Math.min(a, b); return nextOccupied(x, lo) === Math.max(a, b); };
+  if (!adjacent(cur)) {
+    const t = cur.slots.indexOf(target_);
+    const dir = from < target ? -1 : 1; // land on the side the block came from
+    let s = t + dir;
+    while (s >= 0 && s < SLOTS && cur.fixed[s]) s += dir;
+    if (s < 0 || s >= SLOTS) fail("No room next to that block.");
+    cur = moved(cur, cur.slots.indexOf(from_), s);
+    if (!adjacent(cur)) fail("A locked block is in the way. Move the block next to it first.");
+  }
+  const lo = Math.min(cur.slots.indexOf(from_), cur.slots.indexOf(target_));
+  return withLink(cur, lo, true);
 }
