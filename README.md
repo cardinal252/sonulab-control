@@ -39,3 +39,12 @@ Captured from the built-in demo (`pnpm dev`), which runs against the simulated u
 | Tablet / iPad | Phone |
 |---|---|
 | ![Tablet layout](docs/screenshots/tablet.png) | <img src="docs/screenshots/phone.png" alt="Phone layout" width="260"> |
+
+### Tuner
+
+The tuner reads the pedal's pitch detector (about 30 readings a second) and shows it as a needle or as strobe stripes.
+These two were captured from the demo with a simulated A2 reading 12 cents flat, since the demo has no audio input.
+
+| Needle | Strobe |
+|---|---|
+| ![Tuner, needle display](docs/screenshots/tuner.png) | ![Tuner, strobe display](docs/screenshots/tuner-strobe.png) |
