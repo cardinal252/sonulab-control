@@ -1,6 +1,7 @@
 {
   "name": "stompstation-control-ui",
   "private": true,
+  "packageManager": "pnpm@11.7.0",
   "version": "0.1.0",
   "type": "module",
   "scripts": {
