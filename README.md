@@ -4,6 +4,32 @@ An open, cross-platform replacement for VoidX-Control for the Sonulab StompStati
 Targets: macOS, Windows, Linux, iPad. See [PLAN.md](PLAN.md) for the roadmap and
 [docs/protocol.md](docs/protocol.md) for the wire protocol (verified on hardware).
 
+## Install
+
+Download the latest build from the [Releases page](https://github.com/cardinal252/sonulab-control/releases/latest)
+and pick the file for your system:
+
+| System | File |
+|---|---|
+| macOS (Apple silicon and Intel) | `…_universal.dmg`: open it and drag the app to Applications |
+| Windows | `…_x64-setup.exe` (installer) or `…_x64_en-US.msi` |
+| Linux (Debian/Ubuntu) | `…_amd64.deb` or `…_arm64.deb` |
+| Linux (Fedora/RHEL) | `….x86_64.rpm` or `….aarch64.rpm` |
+| Linux (any distro) | `…_amd64.AppImage` or `…_aarch64.AppImage`: `chmod +x` it and run it |
+
+Releases are currently marked pre-release, and the builds may not be code-signed. If macOS says the app can't be
+opened, right-click it and choose **Open**; on Windows, choose **More info → Run anyway** in SmartScreen.
+
+## Connect your pedal
+
+1. Quit VoidX-Control first if it is talking to the pedal; the pedal accepts one connection at a time.
+2. Connect over **USB** (desktop only) or **Bluetooth** (the app asks for Bluetooth permission the first time).
+   There is also a built-in **demo** that needs no pedal.
+3. The app starts read-only. Switch on **Enable editing** in the header to change parameters or rearrange the
+   signal chain. See [Development](docs/development.md#writing-parameters-safety-rules) for what is and isn't written to the device.
+
+Building from source, running the tests and the command-line tool are covered in [docs/development.md](docs/development.md).
+
 ## Screenshots
 
 Captured from the built-in demo (`pnpm dev`), which runs against the simulated unit.
@@ -13,54 +39,3 @@ Captured from the built-in demo (`pnpm dev`), which runs against the simulated u
 | Tablet / iPad | Phone |
 |---|---|
 | ![Tablet layout](docs/screenshots/tablet.png) | <img src="docs/screenshots/phone.png" alt="Phone layout" width="260"> |
-
-## Status
-- `crates/core` — protocol framing, node tree, client, USB serial transport, and a
-  built-in simulated unit used by all automated tests (no hardware needed).
-- `crates/cli` — `stompctl` (`--ble` for Bluetooth), read-only by default; writes need `--allow-write` and pass the same validation as the app.
-- `app/` — Tauri 2 + Svelte 5 UI (read-only until you switch on “Enable editing” in the header): preset list, signal chain, parameter panels,
-  live value polling. Runs against the pedal over USB or a built-in demo.
-
-## Try it
-```bash
-cargo test --workspace                    # simulator-backed tests
-cargo run -p stompctl -- info             # needs the pedal on USB
-cargo run -p stompctl -- presets
-cargo run -p stompctl -- tree 'root\app\gate'
-```
-Quit VoidX-Control first if it is talking to the pedal.
-
-### Run the app
-```bash
-cd app && pnpm install
-pnpm test && pnpm check        # UI + model tests, type-check
-pnpm dev                       # browser preview with demo data at http://localhost:1420
-pnpm tauri dev                 # desktop app; connects to the pedal over USB
-```
-Everything except the physical pedal is covered by automated tests (`cargo test --workspace`, `pnpm test`).
-
-## Test fixtures
-`tests/fixtures/pro_tree.txt` is a capture of the unit's 612-node tree with the device id
-and licence key removed. Raw captures go in `traces/` (git-ignored).
-
-## Writing parameters (safety rules)
-
-Writes are opt-in: the app starts read-only; the header's **Enable editing** switch (never remembered, off again after disconnect) turns floats into sliders, enums into segmented controls/selects and the block on/off into a switch. Edits show immediately, are sent at most ~20/s per control (the final value is always sent) and are replaced by the device's reply; a failed write reverts and shows a dismissible error. In the browser demo, writes go to an in-memory simulator.
-
-Every write (app, `stompctl write`, simulator) goes through `Tree::validate_write` in `stomp-core`, which rejects: unknown or read-only (`_name`) nodes; anything under `root\sys` or `root\presets`; list/plist/action/router/ctrl/array nodes; floats that are non-finite or outside `min..max`; enum values not in `options`. Preset slot data (`dread`/`dwrite`) and firmware (`upd`/`supd`) are never sent. Rejected writes never reach the device.
-
-## Presets and chain editing
-
-With **Enable editing** on (the backend keeps its own lock too and refuses every write while it is off): click a preset (or use the title-bar arrows) to switch (`write root\app\preset` by name; `root\app` is then re-read), drag a chain tile to reorder (HTML drag, or focus it and press ←/→; Delete removes), drop it on the trash zone to remove it, click an empty slot's **+** to add an effect. Locked blocks (amp, delay, reverb positions) refuse all of this. Every chain change is one `write root\app\router` of the whole list, validated by `stomp_core::Chain` first; the UI updates optimistically, one preset/chain write is in flight at a time, and a failure rolls back with an error message.
-
-**Simulator only:** Save (`write root\app\preset` with `"save":"save"`, reply unconfirmed) and preset reorder (`dmove`, reply is an unconfirmed guess) are refused by the backend when a real USB device is connected. Preset rename is not built.
-
-**Model pickers (simulator only):** any `plist` whose `ref` is a list (Amp, Dual-amp, Drive, IR 1/2) is a "Model" row that opens a searchable list (empty slots hidden). The write (`write <path>:{"value":"<name>"}`) is assumed from the preset behaviour and unconfirmed, so the backend refuses it on USB.
-
-## iPad
-The app builds for iPadOS from the same code (USB serial is desktop-only; on iPad use the built-in demo until a BLE/network transport exists). The Xcode project is in `app/src-tauri/gen/apple`.
-```bash
-rustup target add aarch64-apple-ios aarch64-apple-ios-sim
-cd app && pnpm tauri ios dev       # simulator / connected iPad
-pnpm tauri ios build               # needs APPLE_DEVELOPMENT_TEAM and signing set up
-```
