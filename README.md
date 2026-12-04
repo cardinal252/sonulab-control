@@ -52,3 +52,9 @@ These two were captured from the demo with a simulated A2 reading 12 cents flat,
 | Needle | Strobe |
 |---|---|
 | ![Tuner, needle display](docs/screenshots/tuner.png) | ![Tuner, strobe display](docs/screenshots/tuner-strobe.png) |
+
+## License
+
+Licensed under the [Apache License, Version 2.0](LICENSE).
+
+This is an unofficial, independent project. It is not affiliated with or endorsed by Sonulab; "StompStation" and "Sonulab" belong to their owners.
