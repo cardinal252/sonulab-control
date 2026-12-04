@@ -34,9 +34,15 @@ Building from source, running the tests and the command-line tool are covered in
 
 Captured from the built-in demo (`pnpm dev`), which runs against the simulated unit.
 
+### Editor
+
+Presets are listed on the left (search at the top) and the signal chain fills the main area. Click a block to open its editor; double-click it to switch it on or off. Click a `+` on a wire to insert a block there, or drag a block to move it. Blocks the pedal fixes in place (Amp, Delay, Reverb) are marked with a padlock.
+
+Nothing is sent to the pedal until you unlock editing with the padlock in the toolbar. While it is locked you can browse and look, but not change anything. Changes are written as you drag a control, and **Save** stores them in the preset on the pedal.
+
 ![Desktop with dial controls: the Amp block](docs/screenshots/dials.png)
 
-The same screen with sliders instead of dials (choose the default control style on the Theme page in Settings):
+Parameters can be shown as dials, as above, or as sliders (choose the default control style on the Theme page in Settings):
 
 ![Desktop: preset list, signal chain and parameter sliders](docs/screenshots/main.png)
 
@@ -44,40 +50,22 @@ The same screen with sliders instead of dials (choose the default control style 
 |---|---|
 | ![Tablet layout](docs/screenshots/tablet.png) | <img src="docs/screenshots/phone.png" alt="Phone layout" width="260"> |
 
+### Live mode
+
+A full-screen view for use on stage, opened from the toolbar. It shows the current preset name in large type with its bank and letter, and the tempo. The previous / next arrows step through presets, and the A / B / C footswitch buttons switch to the presets on the current bank with a tap.
+
+The four dials mirror the pedal's F1 to F4 encoders and refresh about five times a second; by default they control the amp's Low, Mid, Treble and Gain. The row at the bottom shows the signal chain with each block's on / off state. Editing is locked while you are in Live mode so nothing can be changed by accident, and the screen is kept awake where the platform allows it. **Done** or Esc returns to the editor with your previous lock setting restored, and **Tuner** opens the tuner from here.
+
+![Live mode: preset, footswitches, F1 to F4 dials and signal chain](docs/screenshots/live.png)
+
 ### Tuner
 
-The tuner reads the pedal's pitch detector (about 30 readings a second) and shows it as a needle or as strobe stripes.
+The tuner reads the pedal's pitch detector (about 30 readings a second) and shows the note, how many cents sharp or flat it is, the detected frequency and the input level, as a needle or as strobe stripes. The reference pitch (A4) can be changed, and the tuner can be switched on or off on the pedal itself.
 These two were captured from the demo with a simulated A2 reading 12 cents flat, since the demo has no audio input.
 
 | Needle | Strobe |
 |---|---|
 | ![Tuner, needle display](docs/screenshots/tuner.png) | ![Tuner, strobe display](docs/screenshots/tuner-strobe.png) |
-
-## Supported platforms
-
-An unofficial companion app for the StompStation PRO (not affiliated with Sonulab).
-
-| Platform | Status |
-|---|---|
-| macOS (USB and Bluetooth) | Used and tested with a real pedal |
-| iPad (Bluetooth) | **Untested** on hardware |
-| Windows | **Untested** (built in CI) |
-| Linux | **Untested** (built in CI) |
-| Bluetooth on any platform | Lightly tested; USB is the better-tested link |
-
-## Known limits (0.2.0)
-
-- **Writes to a real pedal are limited** to block parameters and on/off, global volume and tempo, preset select, and the
-  tuner's power and reference.
-- **Simulator only for now** (refused on a real pedal, with a message): chain edits (move, insert, remove blocks),
-  amp/drive/IR model select, saving a preset, reordering presets, Settings actions (clear chain, load default, factory
-  reset) and any write to `root\sys` or `root\settings` other than the tuner.
-- **Parallel routing is not supported**; only a series chain is drawn. Unknown routing in a preset is kept as read.
-- The Live view's F1-F4 dials show the amp's Low, Mid, Treble and Gain by default; per-preset assignments made on the pedal
-  are not decoded yet.
-- Preset rename, import/export and firmware update are not built.
-
-See [CHANGELOG.md](CHANGELOG.md) and the [release checklist](docs/release-checklist.md).
 
 ## License
 
