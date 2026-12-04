@@ -34,6 +34,10 @@ Building from source, running the tests and the command-line tool are covered in
 
 Captured from the built-in demo (`pnpm dev`), which runs against the simulated unit.
 
+![Desktop with dial controls: the Amp block](docs/screenshots/dials.png)
+
+The same screen with sliders instead of dials (switch with the Sliders / Dials control on any block):
+
 ![Desktop: preset list, signal chain and parameter sliders](docs/screenshots/main.png)
 
 | Tablet / iPad | Phone |
