@@ -29,7 +29,23 @@ describe("connect screen", () => {
     render(App);
     expect((screen.getByTestId("connect-usb") as HTMLButtonElement).disabled).toBe(true);
     expect((screen.getByTestId("connect-ble") as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByTestId("connect-wifi") as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByTestId("wifi-address") as HTMLInputElement).disabled).toBe(true);
     expect(screen.getByTestId("connect-demo")).toBeTruthy();
+  });
+  it("shows a spinner on the button being used and says what is happening while connecting", async () => {
+    render(App);
+    expect(screen.getByTestId("connect-status").textContent?.trim()).toBe("");
+    store.status = "connecting";
+    store.connectingSource = "ble";
+    await waitFor(() => expect(screen.getByTestId("connect-ble").getAttribute("aria-busy")).toBe("true"));
+    expect(screen.getByTestId("connect-ble").textContent).toContain("Connecting…");
+    expect(screen.getByTestId("connect-usb").textContent).toContain("Connect via USB"); // only the used button changes
+    expect(screen.getByTestId("connect-status").textContent).toContain("Connecting over Bluetooth");
+    expect((screen.getByTestId("connect-demo") as HTMLButtonElement).disabled).toBe(true);
+    store.status = "idle";
+    store.connectingSource = null;
+    await waitFor(() => expect(screen.getByTestId("connect-status").textContent?.trim()).toBe(""));
   });
   it("shows a readable error if demo data cannot load", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => new Response("", { status: 404 })));
@@ -447,6 +463,20 @@ describe("chain editing (phase 2)", () => {
     await fireEvent.contextMenu(tileAt(0)!);
     await fireEvent.click(screen.getByTestId("menu-remove"));
     await waitFor(() => expect(slotEl(0).querySelector("[data-testid=empty-slot]")).toBeTruthy());
+  });
+  it("Replace… swaps a block for another in place, and fixed blocks cannot be replaced", async () => {
+    await editing();
+    await fireEvent.contextMenu(tileAt(10)!); // the mod block (Chorus)
+    expect(tileAt(10)!.getAttribute("aria-label")).toBe("Chorus");
+    await fireEvent.click(screen.getByTestId("menu-replace"));
+    const dlg = screen.getByRole("dialog");
+    expect(dlg.getAttribute("aria-label")).toBe("Replace effect");
+    const flanger = within(dlg).getAllByTestId("picker-item").find((i) => i.textContent?.trim().startsWith("Flanger")) as HTMLButtonElement;
+    await fireEvent.click(flanger);
+    await waitFor(() => expect(tileAt(10)!.getAttribute("aria-label")).toBe("Flanger"));
+    expect(screen.getAllByTestId("empty-slot")).toHaveLength(2); // nothing else moved
+    await fireEvent.contextMenu(tileAt(6)!); // Amp is fixed
+    expect((screen.getByTestId("menu-replace") as HTMLButtonElement).disabled).toBe(true);
   });
   it("right-click on an empty slot offers Add effect", async () => {
     await editing();
@@ -1012,16 +1042,13 @@ describe("unsaved changes", () => {
     await fireEvent.click(screen.getByTestId("unsaved-discard"));
     expect(await p).toBe(true);
   });
-  it("on USB only Discard and Cancel are offered, with a note, and Cancel is focused", async () => {
+  it("on USB Save is offered like in the simulator (saving the preset is allowed on the pedal)", async () => {
     await dirtyIt();
     (store as any).source = "usb";
     void store.confirmDiscard("switch", "Other");
     await screen.findByRole("alertdialog");
-    expect(screen.queryByTestId("unsaved-save")).toBeNull();
-    expect(screen.getByTestId("unsaved-note").textContent).toContain("Saving to the pedal isn't enabled yet");
-    await waitFor(() => expect(document.activeElement).toBe(screen.getByTestId("unsaved-cancel")));
-    store.answerPrompt("save"); // ignored
-    expect(store.prompt).not.toBeNull();
+    expect(screen.getByTestId("unsaved-save")).toBeTruthy();
+    expect(screen.queryByTestId("unsaved-note")).toBeNull();
     store.answerPrompt("cancel");
   });
 });
@@ -1092,6 +1119,20 @@ describe("settings view", () => {
     await fireEvent.click(screen.getByTestId("settings-done"));
     await screen.findByTestId("chain");
     expect(store.view).toBe("main");
+  });
+  it("MIDI lists what the pedal receives; CC numbers are editable only with Development features on", async () => {
+    await open();
+    await nav("MIDI");
+    expect(screen.getByTestId("midi-map")).toBeTruthy();
+    expect(screen.getAllByTestId("midi-cc").length).toBeGreaterThan(0);
+    expect(screen.queryAllByTestId("midi-cc-input")).toHaveLength(0);
+    await nav("About");
+    expect(store.devMode).toBe(false);
+    await fireEvent.click(screen.getByTestId("dev-switch"));
+    expect(store.devMode).toBe(true);
+    await nav("MIDI");
+    expect(screen.getAllByTestId("midi-cc-input").length).toBeGreaterThan(0);
+    store.setDevMode(false);
   });
   it("input and output rows come from the tree; connected rows are read-only status", async () => {
     await open();
@@ -1354,14 +1395,11 @@ describe("tuner view", () => {
 });
 
 describe("hardware write gate in the store", () => {
-  it("model, save and reorder are refused with an explanation on a USB connection, and nothing is sent", async () => {
+  it("model and settings actions are refused with an explanation on a USB connection, and nothing is sent", async () => {
     await openDemo();
     store.source = "usb";
     store.notice = "";
     await store.selectModel("root\\app\\amp\\model", "CR - Cali");
-    expect(store.notice).toMatch(/simulator only/);
-    store.notice = "";
-    expect(await store.savePreset()).toBe(false);
     expect(store.notice).toMatch(/simulator only/);
     store.notice = "";
     expect(store.runAction("root\\settings\\misc\\clear")).toBe(false);

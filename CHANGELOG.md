@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+### Added
+- **Wi-Fi / Ethernet connection**: "Connect via Wi-Fi" finds the pedal on the local network (mDNS) or connects to a
+  `host:port` you type. Same write rules as USB and Bluetooth. `stompctl` gains `--wifi [HOST:PORT]` and `scan`.
+  Tested against the simulator over loopback only; not yet confirmed on a real pedal.
+- iOS/macOS Local Network permission text and Bonjour service declaration.
+
 ## 0.2.1
 
 ### Added

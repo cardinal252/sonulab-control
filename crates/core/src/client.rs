@@ -134,18 +134,30 @@ impl<T: Transport> Client<T> {
         Ok(vec![(crate::chain::ROUTER.to_string(), held)])
     }
 
-    /// Store the current state in the selected preset slot: `write root\app\preset` with
-    /// `"save":"save"`. The reply is not confirmed against hardware.
+    /// Store the current state in the selected preset slot: `write root\app\preset` with the
+    /// preset's own name and `"save":"save"` (the shape VoidX builds: `{"value":"<name>","save":"save"}`).
+    /// The pedal's reply is not proof, so the preset is read back and must still be the same one.
     pub fn save_preset(&mut self, tree: &Tree) -> Result<()> {
         let current = tree
             .get("root\\app\\preset")
             .map(|n| n.value.clone())
             .unwrap_or(Value::Null);
-        if current.as_str().is_none_or(str::is_empty) {
-            return Err(Error::Rejected("no preset is selected".into()));
+        let name = current
+            .as_str()
+            .filter(|n| !n.is_empty())
+            .ok_or_else(|| Error::Rejected("no preset is selected".into()))?;
+        let line = format!(
+            "write root\\app\\preset:{}",
+            serde_json::json!({ "value": name, "save": "save" })
+        );
+        self.transport.request(&[line])?;
+        let held = self.read_value("root\\app\\preset")?;
+        if held.as_str() != Some(name) {
+            return Err(Error::Rejected(format!(
+                "the pedal now reports preset {held}, not {name:?}: check the pedal before saving again"
+            )));
         }
-        let line = "write root\\app\\preset:{\"value\":\"\",\"save\":\"save\"}".to_string();
-        self.transport.request(&[line]).map(|_| ())
+        Ok(())
     }
 
     /// Reorder presets: `dmove root\presets:{"index":i,"index2":j}`.

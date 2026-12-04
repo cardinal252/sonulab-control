@@ -71,3 +71,7 @@ export function applyAppearance(theme: Theme, accent: string) {
   root.dataset.theme = theme;
   root.style.setProperty("--color-accent", accent);
 }
+
+/** Development features: unconfirmed or unfinished things stay hidden unless this is on. */
+export const loadDevMode = (): boolean => get("stomp.dev") === "on";
+export const saveDevMode = (v: boolean) => set("stomp.dev", v ? "on" : "off");

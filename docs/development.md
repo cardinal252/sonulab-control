@@ -35,7 +35,7 @@ and licence key removed. Raw captures go in `traces/` (git-ignored).
 
 Writes are gated twice. The header padlock (editing starts **unlocked**, by choice; it locks again after disconnect, and Live mode locks it while open) turns floats into sliders, enums into segmented controls/selects and the block on/off into a switch. Edits show immediately, are sent at most ~20/s per control (the final value is always sent) and are replaced by the device's reply; a failed write reverts and shows a dismissible error. In the browser demo, writes go to an in-memory simulator.
 
-**Hardware write gate.** Over USB/Bluetooth only block parameters and on/off (`root\app\…`, including global volume and tempo), preset select, the tuner power and reference, and series chain edits (move, remove, add; parallel link tokens are refused) are sent. Everything else is simulator-only until confirmed on the pedal: model select, preset save and reorder, Settings actions, and anything under `root\sys` or `root\settings` other than the tuner. One function decides (`stomp_core::policy::hardware_write_allowed`), mirrored in the UI (`app/src/lib/policy.ts`). The snapshot sent to the web view never contains `key`, `pwd`, `_license` or `wifi` values, and the device id is masked.
+**Hardware write gate.** Over USB/Bluetooth/Wi-Fi only block parameters and on/off (`root\app\…`, including global volume and tempo), preset select, the tuner power and reference, and series chain edits (move, remove, add; parallel link tokens are refused) are sent. Everything else is simulator-only until confirmed on the pedal: model select, preset save and reorder, Settings actions, and anything under `root\sys` or `root\settings` other than the tuner. One function decides (`stomp_core::policy::hardware_write_allowed`), mirrored in the UI (`app/src/lib/policy.ts`). The snapshot sent to the web view never contains `key`, `pwd`, `_license` or `wifi` values, and the device id is masked.
 
 Every write (app, `stompctl write`, simulator) goes through `Tree::validate_write` in `stomp-core`, which rejects: unknown or read-only (`_name`) nodes; anything under `root\sys` or `root\presets`; list/plist/action/router/ctrl/array nodes; floats that are non-finite or outside `min..max`; enum values not in `options`. Preset slot data (`dread`/`dwrite`) and firmware (`upd`/`supd`) are never sent. Rejected writes never reach the device.
 
@@ -48,9 +48,15 @@ With **Enable editing** on (the backend keeps its own lock too and refuses every
 **Model pickers (simulator only, UNCONFIRMED):** any `plist` whose `ref` is a list (Amp, Dual-amp, Drive, IR 1/2) is a "Model" row that opens a searchable list (empty slots hidden). The write (`write <path>:{"value":"<name>"}`) is assumed from the preset behaviour and unconfirmed, so the backend refuses it on USB.
 
 ## iPad
-The app builds for iPadOS from the same code (USB serial is desktop-only; on iPad use the built-in demo until a BLE/network transport exists). The Xcode project is in `app/src-tauri/gen/apple`.
+The app builds for iPadOS from the same code (USB serial is desktop-only; on iPad use Bluetooth or Wi-Fi, or the built-in demo). The Xcode project is in `app/src-tauri/gen/apple`.
 ```bash
 rustup target add aarch64-apple-ios aarch64-apple-ios-sim
 cd app && pnpm tauri ios dev       # simulator / connected iPad
 pnpm tauri ios build               # needs APPLE_DEVELOPMENT_TEAM and signing set up
 ```
+
+## Android
+
+`release.yml` has an `android` job (every tag, or a manual run with the `android` box ticked). It installs the SDK and NDK 27, runs `pnpm tauri android init --ci` if `app/src-tauri/gen/android` is not committed, builds an APK for all four ABIs, signs it and attaches it to the draft release. With the `ANDROID_KEYSTORE`, `ANDROID_KEYSTORE_PASSWORD` and `ANDROID_KEY_ALIAS` secrets it signs with your key; without them it uses a throwaway key (fine for test installs, but later builds cannot update it).
+
+The Android app talks over Wi-Fi/Ethernet only: Bluetooth LE (btleplug) and USB serial are not built for Android. The Rust side checks clean for `aarch64-linux-android` (`cargo check --target aarch64-linux-android -p stompstation-control`); the APK itself has not been built yet.

@@ -1,8 +1,11 @@
 <script lang="ts">
   import { store } from "../lib/store.svelte";
+  import { sourceLabel } from "../lib/api";
   import { SECTION_LABELS, maskId, settingsSections, type SettingsGroup } from "../lib/settings";
   import type { Node } from "../lib/model";
   import SettingsRow from "./SettingsRow.svelte";
+  import MidiMap from "./MidiMap.svelte";
+  import Switch from "./Switch.svelte";
   import EditToggle from "./EditToggle.svelte";
   import { onMount } from "svelte";
   import { ACCENTS, THEMES, type Theme } from "../lib/prefs";
@@ -75,9 +78,11 @@
           </div>
         {/each}
 
+        {#if store.settingsSection === 2}<MidiMap />{/if}
+
         {#if store.settingsSection === 5}
           <div><h3>Connection</h3><div class="card">
-            <div class="row"><span class="lbl">Connected via</span><span class="val">{store.source === "usb" ? "USB" : store.source === "ble" ? "Bluetooth" : "Demo (simulator)"}</span></div>
+            <div class="row"><span class="lbl">Connected via</span><span class="val">{store.source === "sim" ? "Demo (simulator)" : sourceLabel(store.source)}</span></div>
             <div class="row"><span class="lbl">Name</span><span class="val">{sys("_name")}</span></div>
             <div class="row"><span class="lbl">Architecture</span><span class="val">{sys("_arch")}</span></div>
             <div class="row"><span class="lbl">Author</span><span class="val">{sys("_author")}</span></div>
@@ -155,6 +160,9 @@
             <div class="row"><span class="lbl">Firmware</span><span class="val">{sys("_ver")}</span></div>
             <div class="row"><span class="lbl">Device ID</span><span class="val" data-testid="device-id">{deviceId}</span></div>
           </div></div>
+          <div><h3>Development</h3><div class="card">
+            <div class="row" data-testid="dev-row"><span class="lbl">Development features</span><Switch on={store.devMode} label="Development features" testid="dev-switch" onchange={(v) => store.setDevMode(v)} /></div>
+          </div><p class="note">Shows features that aren't confirmed on the pedal yet, such as editing MIDI assignments. Writes the pedal doesn't allow are still refused on USB and Bluetooth.</p></div>
         {/if}
       </div>
     </main>

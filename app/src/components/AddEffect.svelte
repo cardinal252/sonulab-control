@@ -4,12 +4,12 @@
   import { parseChain } from "../lib/chain";
   import { viewport } from "../lib/viewport.svelte";
   import { GENERIC_ICON, PICKER, PICKER_GROUPS, availability, blockIcon, type PickerEntry } from "../lib/blocks";
-  let { slot, wire, onclose }: { slot: number; wire?: number; onclose: () => void } = $props();
+  let { slot, wire, replace = false, onclose }: { slot: number; wire?: number; replace?: boolean; onclose: () => void } = $props();
 
   const avail = $derived.by(() => {
     void store.rev;
     const tree = store.tree;
-    const placed = (tree && parseChain(tree)?.slots) || [];
+    const placed = ((tree && parseChain(tree)?.slots) || []).map((p, i) => (replace && i === slot ? "" : p));
     return new Map(PICKER.map((e) => [e.label, { e, av: tree ? availability(tree, placed, e) : null }]));
   });
 
@@ -27,7 +27,7 @@
   let search: HTMLInputElement;
   onMount(() => search.focus());
 
-  const title = $derived(wire === undefined ? `Add effect to slot ${slot + 1}` : wire === 0 ? "Add effect at the start of the chain" : wire >= 14 ? "Add effect at the end of the chain" : `Insert effect after slot ${wire}`);
+  const title = $derived(replace ? `Replace effect in slot ${slot + 1}` : wire === undefined ? `Add effect to slot ${slot + 1}` : wire === 0 ? "Add effect at the start of the chain" : wire >= 14 ? "Add effect at the end of the chain" : `Insert effect after slot ${wire}`);
   const tiles = () => [...dlg.querySelectorAll<HTMLButtonElement>("[data-testid=picker-item]")];
   const line = (n: number, total: number) => (n < 1 ? "All in use" : `Available ${n} of ${total}`);
 
@@ -35,8 +35,9 @@
     if (!enabled) return; // greyed: focusable (it says why) but does nothing
     const target = slot; // the dialog (and its props) go away on close
     const at = wire;
+    const swap = replace;
     onclose();
-    await store.addBlock(target, e, at);
+    await store.addBlock(target, e, at, swap);
   }
 
   function keydown(e: KeyboardEvent) {
@@ -60,7 +61,7 @@
 <svelte:window onkeydown={keydown} />
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
 <div class="backdrop" onclick={onclose}></div>
-<div class="dlg" class:narrow={viewport.narrow} role="dialog" aria-label="Add effect" bind:this={dlg}>
+<div class="dlg" class:narrow={viewport.narrow} role="dialog" aria-label={replace ? "Replace effect" : "Add effect"} bind:this={dlg}>
   <div class="h"><h2>{title}</h2>
     <button type="button" class="x" aria-label="Close" data-testid="picker-close" onclick={onclose}>
       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M5 5l14 14M19 5L5 19" /></svg>

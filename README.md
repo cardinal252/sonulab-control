@@ -23,9 +23,11 @@ opened, right-click it and choose **Open**; on Windows, choose **More info → R
 ## Connect your pedal
 
 1. Quit VoidX-Control first if it is talking to the pedal; the pedal accepts one connection at a time.
-2. Connect over **USB** (desktop only) or **Bluetooth** (the app asks for Bluetooth permission the first time).
+2. Connect over **USB** (desktop only), **Bluetooth** (the app asks for Bluetooth permission the first time) or **Wi-Fi**
+   (the pedal and your computer or iPad must be on the same network; the app finds the pedal automatically, or you can
+   type its address as `host:port`. iPadOS asks for Local Network permission the first time).
    There is also a built-in **demo** that needs no pedal.
-3. Editing starts unlocked; the padlock in the header locks it again. Over USB or Bluetooth the app only sends the
+3. Editing starts unlocked; the padlock in the header locks it again. Over USB, Bluetooth or Wi-Fi the app only sends the
    writes listed under *Known limits* below. See [Development](docs/development.md#writing-parameters-safety-rules).
 
 Building from source, running the tests and the command-line tool are covered in [docs/development.md](docs/development.md).

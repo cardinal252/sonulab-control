@@ -10,6 +10,7 @@ pub mod chain;
 pub mod client;
 pub mod error;
 pub mod frame;
+pub mod net;
 pub mod node;
 pub mod policy;
 #[cfg(feature = "serial")]

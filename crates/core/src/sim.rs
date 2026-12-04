@@ -99,8 +99,18 @@ impl SimDevice {
             }
         } else if path == PRESET {
             let save = parsed.as_ref().and_then(|v| v.get("save")).is_some();
+            let current = self
+                .tree
+                .get(PRESET)
+                .map(|n| n.value.clone())
+                .unwrap_or(Value::Null);
             match requested.as_ref().and_then(Value::as_str) {
-                Some("") if save => self.saves += 1,
+                // A save names the preset being saved (VoidX sends `{"value":"<name>","save":"save"}`); "" is
+                // accepted as "the current one".
+                Some(name) if save && (name.is_empty() || current.as_str() == Some(name)) => {
+                    self.saves += 1
+                }
+                Some(_) if save => {}
                 Some(name) if self.tree.validate_preset_select(name).is_ok() => {
                     self.load_preset(name)
                 }

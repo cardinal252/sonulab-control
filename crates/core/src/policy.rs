@@ -3,7 +3,7 @@
 //! Only writes already verified on hardware, or explicitly enabled by the user, are allowed:
 //! parameter and `on_off` writes on blocks (`root\app\…`), the global volume and tempo (also under
 //! `root\app\output`), preset select, the tuner's power and reference, and chain edits (series
-//! only: the app refuses parallel link tokens on hardware). Everything else (model select, preset save and reorder, Settings actions, any write under
+//! only: the app refuses parallel link tokens on hardware) and saving the current preset. Everything else (model select, preset save and reorder, Settings actions, any write under
 //! `root\sys` or `root\settings` other than the tuner) works in the simulator only until the user
 //! opts in per capability. One function decides, and the app, the UI mirror and the CLI all use it.
 
@@ -53,7 +53,7 @@ pub fn hardware_write_allowed(source: &str, kind: WriteKind, path: &str) -> Resu
         WriteKind::PresetSelect => Ok(()),
         WriteKind::Chain => Ok(()),
         WriteKind::Model => refuse("changing models"),
-        WriteKind::PresetSave => refuse("saving presets"),
+        WriteKind::PresetSave => Ok(()),
         WriteKind::PresetMove => refuse("reordering presets"),
         WriteKind::Action => refuse("settings actions"),
         WriteKind::Value => {
@@ -94,7 +94,7 @@ mod tests {
 
     #[test]
     fn hardware_allows_only_the_verified_writes() {
-        for src in ["usb", "ble"] {
+        for src in ["usb", "ble", "wifi"] {
             for p in [
                 "root\\app\\gate\\on_off",
                 "root\\app\\gate\\threshold",
@@ -110,12 +110,8 @@ mod tests {
             }
             assert!(hardware_write_allowed(src, WriteKind::PresetSelect, "").is_ok());
             assert!(hardware_write_allowed(src, WriteKind::Chain, "").is_ok());
-            for k in [
-                WriteKind::Model,
-                WriteKind::PresetSave,
-                WriteKind::PresetMove,
-                WriteKind::Action,
-            ] {
+            assert!(hardware_write_allowed(src, WriteKind::PresetSave, "").is_ok());
+            for k in [WriteKind::Model, WriteKind::PresetMove, WriteKind::Action] {
                 let e = hardware_write_allowed(src, k, "").unwrap_err();
                 assert!(e.contains("simulator"), "{k:?}: {e}");
             }

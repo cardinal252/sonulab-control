@@ -131,7 +131,7 @@ Only `write <path>:{"value":X}` is used, and only for float, enum and simple ite
 - One central at a time. After a disconnect the pedal takes ~10–25 s to advertise again, so reconnect scans need a ~30 s timeout. Disconnect cleanly before exiting.
 - macOS: the process needs Bluetooth permission (a shell without it aborts with SIGABRT); the Tauri app declares `NSBluetoothAlwaysUsageDescription` in `app/src-tauri/Info.plist`.
 - Implementation: `crates/core/src/ble.rs` (`stompctl --ble`, app source `ble`). Probe: `tools/ble_probe.py`.
-- Still untested: Windows/Linux/iPad BLE, and Wi-Fi.
+- Still untested on hardware: Windows/Linux/iPad BLE, and Wi-Fi. The app's Wi-Fi transport (`stomp_core::net`: TCP with the same frames, mDNS `_http._tcp` discovery filtered on instance `voidx…`/TXT `id=voidx`, port from the announcement) is covered by loopback tests against the simulator only.
 
 
 ## Tuner (verified on the pedal)

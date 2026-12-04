@@ -6,15 +6,17 @@ use stomp_core::{serial, Client, Kind, Transport};
 
 fn usage() -> ! {
     eprintln!(
-        "usage: stompctl [--port PATH | --ble] [--allow-write] <command>\n\n\
+        "usage: stompctl [--port PATH | --ble | --wifi [HOST:PORT]] [--allow-write] <command>\n\n\
          commands:\n  ports                     list StompStation USB serial ports\n  \
+         scan                      find pedals on the network (Wi-Fi / Ethernet)\n  \
          info                      name, firmware version, id\n  \
          presets                   list preset names\n  \
          tree [PATH]               print the node tree (default root\\app)\n  \
          read PATH                 read one node's value\n  \
          browse PATH               raw browse output\n  \
          write PATH JSON           write a verified value (needs --allow-write; no chain, sys or settings)\n\n\
-         --ble connects over Bluetooth LE instead of USB (the terminal needs Bluetooth permission)."
+         --ble connects over Bluetooth LE instead of USB (the terminal needs Bluetooth permission).\n\
+         --wifi connects over the network: give HOST:PORT, or omit it to use the first pedal `scan` finds."
     );
     std::process::exit(2);
 }
@@ -31,6 +33,7 @@ fn run() -> stomp_core::Result<()> {
     let allow_write = take_flag(&mut args, "--allow-write");
     let port = take_opt(&mut args, "--port");
     let ble = take_flag(&mut args, "--ble");
+    let wifi = take_opt_or_flag(&mut args, "--wifi");
     let Some(cmd) = args.first().cloned() else {
         usage()
     };
@@ -42,7 +45,26 @@ fn run() -> stomp_core::Result<()> {
         return Ok(());
     }
 
-    let transport: Box<dyn Transport> = if ble {
+    if cmd == "scan" {
+        for f in stomp_core::net::discover(std::time::Duration::from_secs(5))? {
+            println!("{}\t{}", f.address, f.name);
+        }
+        return Ok(());
+    }
+
+    let transport: Box<dyn Transport> = if let Some(addr) = &wifi {
+        let addr = match addr {
+            Some(a) => a.clone(),
+            None => {
+                stomp_core::net::discover(std::time::Duration::from_secs(5))?
+                    .into_iter()
+                    .next()
+                    .ok_or(stomp_core::Error::NoDevice)?
+                    .address
+            }
+        };
+        Box::new(stomp_core::net::TcpTransport::connect(&addr)?)
+    } else if ble {
         Box::new(BleTransport::connect_first()?)
     } else {
         match port {
@@ -103,7 +125,13 @@ fn run() -> stomp_core::Result<()> {
             }
             // Same hardware policy as the app: the CLI only ever talks to a real pedal.
             if let Err(why) = stomp_core::hardware_write_allowed(
-                if ble { "ble" } else { "usb" },
+                if wifi.is_some() {
+                    "wifi"
+                } else if ble {
+                    "ble"
+                } else {
+                    "usb"
+                },
                 stomp_core::WriteKind::Value,
                 p,
             ) {
@@ -118,6 +146,21 @@ fn run() -> stomp_core::Result<()> {
         _ => usage(),
     }
     Ok(())
+}
+
+/// `--wifi` alone is `Some(None)`; `--wifi HOST:PORT` is `Some(Some(..))` (a following word that
+/// looks like a command is left alone); absent is `None`.
+fn take_opt_or_flag(args: &mut Vec<String>, f: &str) -> Option<Option<String>> {
+    let i = args.iter().position(|a| a == f)?;
+    args.remove(i);
+    if args
+        .get(i)
+        .is_some_and(|a| a.contains(':') && !a.contains('\\'))
+    {
+        Some(Some(args.remove(i)))
+    } else {
+        Some(None)
+    }
 }
 
 fn take_flag(args: &mut Vec<String>, f: &str) -> bool {

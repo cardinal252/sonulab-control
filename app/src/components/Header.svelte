@@ -1,5 +1,6 @@
 <script lang="ts">
   import { store } from "../lib/store.svelte";
+  import { sourceLabel } from "../lib/api";
   import { viewport } from "../lib/viewport.svelte";
   import { currentPreset, presetLabel, presetList } from "../lib/model";
   import MasterCluster from "./MasterCluster.svelte";
@@ -34,7 +35,7 @@
   </div>
   <div class="right">
     {#if viewport.wide}<MasterCluster />{/if}
-    <span class="conn"><i></i>{viewport.wide ? "PRO" : store.name}<span class="badge">{store.source === "usb" ? "USB" : store.source === "ble" ? "Bluetooth" : "Demo"}</span></span>
+    <span class="conn"><i></i>{viewport.wide ? "PRO" : store.name}<span class="badge">{sourceLabel(store.source)}</span></span>
     <button type="button" class="icon" aria-label="Live mode" title="Live mode" data-testid="live" onclick={() => store.enterLive()}>
       <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="2.4" fill="currentColor" /><path d="M7.8 7.8a6 6 0 0 0 0 8.4M16.2 7.8a6 6 0 0 1 0 8.4M4.9 4.9a10 10 0 0 0 0 14.2M19.1 4.9a10 10 0 0 1 0 14.2" /></svg>
     </button>

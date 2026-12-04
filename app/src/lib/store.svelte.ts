@@ -3,7 +3,7 @@ import { TunerSmoother, type TunerSample } from "./tuner";
 import { Tree, chainSlots, currentPreset, isBlockOn, isEditable, validateWrite } from "./model";
 import { LOCKED_NOTICE, ROUTER, chainToValue, inserted, insertedAt, moved, parseChain, removed } from "./chain";
 import { availability, effectiveBlock, freeInstance, type PickerEntry } from "./blocks";
-import { applyAppearance, checkedAccent, loadAccent, loadControlStyle, loadSidebar, loadTheme, loadTunerStyle, saveAccent, saveControlStyle, saveSidebar, saveTheme, saveTunerStyle, type ControlStyle, type Theme, type TunerStyle } from "./prefs";
+import { applyAppearance, checkedAccent, loadAccent, loadControlStyle, loadDevMode, saveDevMode, loadSidebar, loadTheme, loadTunerStyle, saveAccent, saveControlStyle, saveSidebar, saveTheme, saveTunerStyle, type ControlStyle, type Theme, type TunerStyle } from "./prefs";
 import { hardwareBlock } from "./policy";
 import { liveParamPaths } from "./live";
 export { hardwareWritable } from "./policy";
@@ -62,6 +62,9 @@ class AppStore {
   /** Appearance: remembered on this computer, applied to the page straight away. */
   theme = $state<Theme>(loadTheme());
   accent = $state<string>(loadAccent());
+  /** Development features (e.g. editing MIDI assignments); off by default and remembered. */
+  devMode = $state<boolean>(loadDevMode());
+  setDevMode(on: boolean) { this.devMode = on; saveDevMode(on); }
   /** Sidebar visibility on wide/medium screens; remembered per device. */
   sidebarOpen = $state(true);
   /** Sidebar drawer on narrow screens; never remembered. */
@@ -98,11 +101,15 @@ class AppStore {
   /** When the last preset/chain/model operation finished; a poll that started earlier may be stale. */
   #lastExclusiveEnd = 0;
 
-  async connect(source: api.Source) {
+  /** Which kind of connection is being made, for the progress indicator. */
+  connectingSource = $state<api.Source | null>(null);
+
+  async connect(source: api.Source, address?: string) {
     this.status = "connecting";
+    this.connectingSource = source;
     this.error = "";
     try {
-      const snap = await api.connect(source);
+      const snap = await api.connect(source, address);
       const tree = new Tree(snap.nodes);
       this.source = snap.source;
       this.name = snap.name;
@@ -118,6 +125,8 @@ class AppStore {
     } catch (e) {
       this.status = "idle";
       this.error = e instanceof Error ? e.message : String(e);
+    } finally {
+      this.connectingSource = null;
     }
   }
 
@@ -141,9 +150,9 @@ class AppStore {
     this.selected = null;
   }
 
-  /** Saving to the device is simulator-only today; flip this when it is enabled for USB. */
+  /** Saving writes the current preset slot; allowed on every connection (the pedal is read back after). */
   get canSave() {
-    return this.source === "sim";
+    return this.source !== null;
   }
 
   /**
@@ -452,12 +461,14 @@ class AppStore {
    * Insert a picker entry into an empty slot (or, with `wire`, on that wire: later blocks shift along),
    * then apply its settings (mode, folder on/off).
    */
-  async addBlock(slot: number, entry: PickerEntry, wire?: number) {
-    if (!this.requireEditing("add effects")) return false;
+  async addBlock(slot: number, entry: PickerEntry, wire?: number, replace = false) {
+    if (!this.requireEditing(replace ? "replace effects" : "add effects")) return false;
     const tree = this.tree;
     const chain = tree && parseChain(tree);
     if (!tree || !chain) return false;
-    const placed = chain.slots;
+    if (replace && chain.fixed[slot]) { this.notice = LOCKED_NOTICE; return false; }
+    // Replacing swaps in one write: the old block's instance counts as free for the new one.
+    const placed = replace ? chain.slots.map((p, i) => (i === slot ? "" : p)) : chain.slots;
     const av = availability(tree, placed, entry);
     if (!av.enabled) return false;
     if (wire !== undefined) {
@@ -470,9 +481,10 @@ class AppStore {
     }
     let path: string | null = null;
     const ok = await this.#writeChain((c, t) => {
-      path = freeInstance(t, entry, c.slots);
+      const base = replace ? removed(c, slot) : c;
+      path = freeInstance(t, entry, base.slots);
       if (!path) throw new Error(`${entry.label} is already in the chain`);
-      return wire === undefined ? inserted(c, slot, path, t) : insertedAt(c, wire, path, t);
+      return wire === undefined ? inserted(base, slot, path, t) : insertedAt(base, wire, path, t);
     });
     if (ok && path) {
       this.selected = path;
@@ -534,7 +546,7 @@ class AppStore {
         await api.savePreset();
         this.dirty = false;
         ok = true;
-        this.notice = "Preset saved (simulator).";
+        this.notice = this.source === "sim" ? "Preset saved (simulator)." : "Preset saved on the pedal.";
       } catch (e) {
         this.writeError = e instanceof Error ? e.message : String(e);
       }

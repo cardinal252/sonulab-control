@@ -83,6 +83,7 @@
   let overBin = $state(false);
   let over = $state<number | null>(null);
   let picker = $state<number | null>(null);
+  let replacing = $state(false);
   const endDrag = () => { dragFrom = null; over = null; overWire = null; overBin = false; };
 
   function dragStart(e: DragEvent, i: number) {
@@ -177,13 +178,14 @@
   }
   const pressEnd = () => clearTimeout(pressTimer);
   const closeMenu = () => (menu = null);
-  function menuDo(act: "toggle" | "edit" | "remove" | "add" | "unlock") {
+  function menuDo(act: "toggle" | "edit" | "remove" | "add" | "replace" | "unlock") {
     const m = menu;
     menu = null;
     if (!m) return;
     const path = slots[m.slot]?.path;
     if (act === "unlock") store.setEditing(true);
-    else if (act === "add") openPicker(m.slot);
+    else if (act === "add") { replacing = false; openPicker(m.slot); }
+    else if (act === "replace") { replacing = true; openPicker(m.slot); }
     else if (!path) return;
     else if (act === "edit") store.select(path);
     else if (act === "toggle") store.toggleBlock(path);
@@ -272,6 +274,7 @@
     {/if}
     {#if mpath}
       <button type="button" role="menuitem" data-testid="menu-edit" onclick={() => menuDo("edit")}>Edit</button>
+      <button type="button" role="menuitem" data-testid="menu-replace" disabled={!store.editing || mlocked} onclick={() => menuDo("replace")}>Replace…</button>
       <button type="button" role="menuitem" data-testid="menu-toggle" disabled={!store.editing} onclick={() => menuDo("toggle")}>{on(mpath) === true ? "Turn off" : "Turn on"}</button>
       <button type="button" role="menuitem" data-testid="menu-remove" class="danger" disabled={!store.editing || mlocked} onclick={() => menuDo("remove")}>Remove</button>
       {#if mlocked}<p class="note">Locked in place</p>{/if}
@@ -280,7 +283,7 @@
     {/if}
   </div>
 {/if}
-{#if picker !== null}<AddEffect slot={picker} onclose={() => (picker = null)} />{/if}
+{#if picker !== null}<AddEffect slot={picker} replace={replacing} onclose={() => { picker = null; replacing = false; }} />{/if}
 {#if wirePicker !== null}<AddEffect slot={Math.min(wirePicker, 13)} wire={wirePicker} onclose={() => (wirePicker = null)} />{/if}
 
 <style>
@@ -320,7 +323,8 @@
   /* never drawn: while a block is dragged the wires are still invisible drop targets to insert between blocks */
   .plus { opacity: 0; }
   .plus:not(.dragging) { pointer-events: none; }
-  .plus.drop { opacity: 0; }
+  /* the insertion marker: a bar on the wire the dragged block would be inserted into */
+  .plus.drop { opacity: 1; width: 8px; height: 48px; margin-top: calc(var(--cy) - 24px); margin-right: -4px; border: 0; border-radius: 4px; background: var(--color-accent); transform: none; }
   .scrim { position: fixed; inset: 0; z-index: 40; }
   .menu { position: fixed; z-index: 41; min-width: 176px; padding: 6px; border-radius: 12px; background: var(--color-separator); border: 1px solid var(--color-track); box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45); display: flex; flex-direction: column; }
   .menu button { text-align: left; min-height: 40px; padding: 0 12px; border: 0; border-radius: 8px; background: transparent; color: inherit; font: inherit; font-size: 14px; }

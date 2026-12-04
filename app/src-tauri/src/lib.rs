@@ -8,6 +8,7 @@ use std::sync::Mutex;
 use std::time::{Duration, Instant};
 #[cfg(not(target_os = "android"))]
 use stomp_core::ble::BleTransport;
+use stomp_core::net::TcpTransport;
 use stomp_core::policy::{TUNER_ON, TUNER_REF};
 #[cfg(not(any(target_os = "ios", target_os = "android")))]
 use stomp_core::serial::SerialTransport;
@@ -22,7 +23,7 @@ type Boxed = Box<dyn Transport + Send>;
 struct Session {
     client: Client<Boxed>,
     tree: Tree,
-    /// "usb", "ble" or "sim". Unconfirmed protocol features (save, preset reorder) are sim-only.
+    /// "usb", "ble", "wifi" or "sim". Unconfirmed protocol features (save, preset reorder) are sim-only.
     source: String,
     /// Mirrors the UI's "Enable editing" lock; every write command refuses while it is off.
     editing: bool,
@@ -83,7 +84,26 @@ fn close_session(mut old: Option<Session>) {
     tuner_off_in(old.as_mut());
 }
 
-fn connect_blocking(app: &AppHandle, source: &str) -> Result<Snapshot, String> {
+/// How long to look for the pedal on the network before suggesting a manual address.
+const DISCOVERY_WAIT: Duration = Duration::from_secs(5);
+
+/// The address to use for Wi-Fi: the one the user typed, else the first pedal that announces itself.
+fn wifi_address(address: Option<&str>) -> Result<String, String> {
+    if let Some(a) = address.map(str::trim).filter(|a| !a.is_empty()) {
+        return Ok(a.to_string());
+    }
+    let found = stomp_core::net::discover(DISCOVERY_WAIT).map_err(err)?;
+    found.into_iter().next().map(|f| f.address).ok_or_else(|| {
+        "No pedal found on this network. Check that it is on the same Wi-Fi, or enter its address (like 192.168.1.20:5555)."
+            .to_string()
+    })
+}
+
+fn connect_blocking(
+    app: &AppHandle,
+    source: &str,
+    address: Option<&str>,
+) -> Result<Snapshot, String> {
     // Release any previous session first: the pedal (BLE) accepts only one connection.
     app.state::<TunerPoll>().0.fetch_add(1, Ordering::SeqCst);
     let old = app.state::<AppState>().0.lock().map_err(err)?.take();
@@ -98,6 +118,7 @@ fn connect_blocking(app: &AppHandle, source: &str) -> Result<Snapshot, String> {
         "ble" => Box::new(BleTransport::connect_first().map_err(err)?),
         #[cfg(target_os = "android")]
         "ble" => return Err("Bluetooth is not available on this platform".into()),
+        "wifi" => Box::new(TcpTransport::connect(&wifi_address(address)?).map_err(err)?),
         "sim" => Box::new(SimDevice::from_browse(SIM_TREE).map_err(err)?),
         other => return Err(format!("unknown source: {other}")),
     };
@@ -174,16 +195,21 @@ fn snapshot_nodes(tree: &Tree) -> Vec<NodeDto> {
         .collect()
 }
 
-/// Connect to the pedal over USB (`usb`), Bluetooth LE (`ble`) or to the built-in simulator (`sim`).
+/// Connect to the pedal over USB (`usb`), Bluetooth LE (`ble`), Wi-Fi (`wifi`, optionally at
+/// `address` as `host:port`, else discovered) or to the built-in simulator (`sim`).
 #[tauri::command]
-async fn connect(source: String, app: AppHandle) -> Result<Snapshot, String> {
+async fn connect(
+    source: String,
+    address: Option<String>,
+    app: AppHandle,
+) -> Result<Snapshot, String> {
     blocking(move || {
         // One connect at a time: two racing would fight over the single USB/BLE connection.
         let flag = &app.state::<TunerPoll>().1;
         if flag.swap(true, Ordering::SeqCst) {
             return Err("already connecting".to_string());
         }
-        let r = connect_blocking(&app, &source);
+        let r = connect_blocking(&app, &source, address.as_deref());
         app.state::<TunerPoll>().1.store(false, Ordering::SeqCst);
         r
     })
@@ -757,12 +783,9 @@ mod tests {
     }
 
     #[test]
-    fn save_and_preset_reorder_are_refused_on_real_hardware() {
+    fn preset_reorder_is_refused_on_real_hardware() {
         let mut s = session();
         s.source = "usb".into();
-        assert!(save_preset_in(Some(&mut s))
-            .unwrap_err()
-            .contains("simulator"));
         assert!(move_preset_in(Some(&mut s), 0, 1)
             .unwrap_err()
             .contains("simulator"));
@@ -772,7 +795,7 @@ mod tests {
 
     #[test]
     fn every_unproven_write_kind_is_refused_on_usb_and_ble_and_nothing_reaches_the_device() {
-        for src in ["usb", "ble"] {
+        for src in ["usb", "ble", "wifi"] {
             let mut s = session();
             s.source = src.into();
             let chain = s.tree.get("root\\app\\router").unwrap().value.clone();
@@ -789,8 +812,7 @@ mod tests {
                     .unwrap_err()
                     .contains("simulator")
             );
-            // preset save / reorder
-            assert!(save_preset_in(Some(&mut s)).is_err());
+            // preset reorder (saving is allowed on hardware)
             assert!(move_preset_in(Some(&mut s), 0, 1).is_err());
             // sys and settings values (other than the tuner)
             for p in [

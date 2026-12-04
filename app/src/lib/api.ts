@@ -3,7 +3,9 @@
 import { Tree, validateModel, validateWrite, type RawNode, type ValueChange } from "./model";
 import { ROUTER, chainToValue, parseChain, moved, validateRouter } from "./chain";
 
-export type Source = "usb" | "ble" | "sim";
+export type Source = "usb" | "ble" | "wifi" | "sim";
+export const sourceLabel = (s: Source | string | null) =>
+  s === "usb" ? "USB" : s === "ble" ? "Bluetooth" : s === "wifi" ? "Wi-Fi" : "Demo";
 export interface Snapshot { source: Source; name: string; version: string; nodes: RawNode[] }
 
 export const inTauri = () => typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
@@ -17,9 +19,10 @@ async function invoke<T>(cmd: string, args?: Record<string, unknown>): Promise<T
 let demo: Tree | null = null;
 let demoBase = new Map<string, unknown>();
 
-export async function connect(source: Source): Promise<Snapshot> {
-  if (inTauri()) return invoke<Snapshot>("connect", { source });
-  if (source === "usb" || source === "ble") throw new Error("USB and Bluetooth need the desktop app. Use the demo in the browser.");
+/** `address` (`host:port`) is only used for Wi-Fi; without it the pedal is found on the network. */
+export async function connect(source: Source, address?: string): Promise<Snapshot> {
+  if (inTauri()) return invoke<Snapshot>("connect", { source, address: address?.trim() || null });
+  if (source !== "sim") throw new Error("USB, Bluetooth and Wi-Fi need the desktop app. Use the demo in the browser.");
   const res = await fetch("/tree.json");
   if (!res.ok) throw new Error(`demo data not found (${res.status})`);
   const data = await res.json();
