@@ -169,6 +169,11 @@ impl Tree {
                 continue;
             }
             let n = Node::parse_line(line)?;
+            // A repeated path replaces the earlier node (last one wins) in place.
+            if let Some(&i) = t.index.get(&n.path) {
+                t.nodes[i] = n;
+                continue;
+            }
             let i = t.nodes.len();
             t.index.insert(n.path.clone(), i);
             if let Some(p) = n.parent_path() {
@@ -256,12 +261,16 @@ impl Tree {
                 Some(s) if options.iter().any(|o| o == s) => Ok(value.clone()),
                 _ => reject("not one of the allowed options"),
             },
-            Kind::Item { .. }
-                if matches!(value, Value::String(_) | Value::Number(_) | Value::Bool(_)) =>
-            {
-                Ok(value.clone())
+            // Only plain value items are writable. Structural items (blocks, folders, modules,
+            // assigns, the master/NAM pickers…) are never written by value.
+            Kind::Item { item_type } if WRITABLE_ITEM_TYPES.contains(&item_type.as_str()) => {
+                if matches!(value, Value::String(_) | Value::Number(_) | Value::Bool(_)) {
+                    Ok(value.clone())
+                } else {
+                    reject("unsupported value type")
+                }
             }
-            Kind::Item { .. } => reject("unsupported value type"),
+            Kind::Item { .. } => reject("this item type cannot be written"),
             _ => reject("this node type cannot be written"),
         }
     }
@@ -290,6 +299,9 @@ impl Tree {
         Ok(self.apply_values_changes(frame)?.len())
     }
 }
+
+/// `item_type`s that hold a plain value and may be written (outside the protected paths).
+const WRITABLE_ITEM_TYPES: [&str; 2] = ["string", "color"];
 
 /// The tuner level meter is read-only although its name has no underscore.
 pub const TUNER_LEVEL: &str = "root\\settings\\tuner\\tuner\\lvl";
@@ -406,6 +418,22 @@ mod tests {
             }
         }
         assert!(checked > 20);
+    }
+
+    #[test]
+    fn structural_items_are_not_writable_but_plain_ones_are() {
+        let t = tree();
+        for p in [
+            "root\\app\\gate",
+            "root\\app\\output",
+            "root\\app",
+            "root\\settings",
+        ] {
+            assert!(is_rejected(t.validate_write(p, &json!("x"))), "{p}");
+        }
+        assert!(t
+            .validate_write("root\\app\\output\\pst\\color", &json!("FF0000"))
+            .is_ok());
     }
 
     #[test]

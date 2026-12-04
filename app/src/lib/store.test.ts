@@ -114,4 +114,17 @@ describe("writes", () => {
     await vi.advanceTimersByTimeAsync(0);
     expect(val(GATE)).toBe(-20);
   });
+
+  it("a poll that started before a write finished cannot roll the write back", async () => {
+    vi.spyOn(api, "writeValue").mockImplementation(async (path, v) => ({ path, value: v }));
+    let reply!: () => void;
+    vi.spyOn(api, "refresh").mockImplementation(() => new Promise((r) => { reply = () => r([{ path: GATE, value: -60 }]); }));
+    await vi.advanceTimersByTimeAsync(1600); // poll starts and waits for the device
+    store.setValue(GATE, -20);
+    await vi.advanceTimersByTimeAsync(0); // write completes, no longer pending
+    expect(store.isPending(GATE)).toBe(false);
+    reply(); // the stale reply arrives afterwards
+    await vi.advanceTimersByTimeAsync(0);
+    expect(val(GATE)).toBe(-20);
+  });
 });

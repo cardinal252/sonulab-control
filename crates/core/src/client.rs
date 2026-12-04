@@ -22,6 +22,15 @@ pub struct DeviceInfo {
     pub id: String,
 }
 
+/// Paths go straight into a request line, so they must not contain line breaks or NUL
+/// (which would start a second command or end the frame early).
+fn check_path(path: &str) -> Result<()> {
+    if path.contains(['\r', '\n', '\0']) {
+        return Err(Error::Rejected("path contains control characters".into()));
+    }
+    Ok(())
+}
+
 pub struct Client<T: Transport> {
     transport: T,
 }
@@ -37,6 +46,7 @@ impl<T: Transport> Client<T> {
 
     /// Read a single node value.
     pub fn read_value(&mut self, path: &str) -> Result<Value> {
+        check_path(path)?;
         let resp = self.transport.request(&[format!("read {path}")])?;
         for line in split_lines(&resp) {
             let (p, json) = split_path_json(line);
@@ -59,6 +69,7 @@ impl<T: Transport> Client<T> {
 
     /// Fetch a node and all descendants with metadata.
     pub fn browse(&mut self, path: &str) -> Result<Tree> {
+        check_path(path)?;
         Tree::from_browse(&self.transport.request(&[format!("browse {path}")])?)
     }
 
@@ -69,6 +80,7 @@ impl<T: Transport> Client<T> {
 
     /// Like [`Client::refresh`] but returns every changed `(path, new value)`.
     pub fn refresh_changes(&mut self, tree: &mut Tree, path: &str) -> Result<Vec<(String, Value)>> {
+        check_path(path)?;
         let resp = self.transport.request(&[format!("read {path}")])?;
         tree.apply_values_changes(&resp)
     }
@@ -159,6 +171,7 @@ impl<T: Transport> Client<T> {
     /// Write a value without validation; returns the value the device reports afterwards.
     /// Prefer [`Client::write_checked`].
     pub fn write(&mut self, path: &str, value: &Value) -> Result<Value> {
+        check_path(path)?;
         let line = format!("write {path}:{}", serde_json::json!({ "value": value }));
         let resp = self.transport.request(&[line])?;
         for l in split_lines(&resp) {
@@ -172,5 +185,23 @@ impl<T: Transport> Client<T> {
             }
         }
         Err(Error::NotFound(path.to_string()))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::SimDevice;
+
+    #[test]
+    fn paths_with_control_characters_never_reach_the_transport() {
+        let fx = include_str!("../../../tests/fixtures/pro_tree.txt");
+        let mut c = Client::new(SimDevice::from_browse(fx).unwrap());
+        for p in ["root\r\nwrite root\\sys\\key", "root\0", "a\nb"] {
+            assert!(matches!(c.read_value(p), Err(Error::Rejected(_))));
+            assert!(matches!(c.browse(p), Err(Error::Rejected(_))));
+            assert!(matches!(c.write(p, &Value::Null), Err(Error::Rejected(_))));
+        }
+        assert_eq!(c.into_inner().frames_handled, 0);
     }
 }

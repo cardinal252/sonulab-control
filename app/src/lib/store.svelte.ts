@@ -81,6 +81,8 @@ class AppStore {
   #lastSent = new Map<string, number>();
   #timer: ReturnType<typeof setInterval> | undefined;
   #busy = false;
+  /** When the last preset/chain/model operation finished; a poll that started earlier may be stale. */
+  #lastExclusiveEnd = 0;
 
   async connect(source: api.Source) {
     this.status = "connecting";
@@ -244,6 +246,7 @@ class AppStore {
       await fn();
     } finally {
       this.busy = false;
+      this.#lastExclusiveEnd = Date.now();
     }
     return true;
   }
@@ -514,11 +517,17 @@ class AppStore {
     this.#timer = undefined;
   }
   async #poll() {
-    if (this.#busy || !this.tree) return;
+    // The tuner view polls the pedal itself; skip the big `root\\app` read so it can't delay it.
+    if (this.#busy || !this.tree || this.view === "tuner") return;
     this.#busy = true;
+    const started = Date.now();
     try {
-      const changes = (await api.refresh()).filter((c) => !this.#pending.has(c.path));
-      if (this.tree.apply(changes)) this.rev++;
+      const fetched = await api.refresh();
+      // The reply describes the device as of the request. Drop values for anything written since
+      // (they would roll a fresh edit back), and the whole batch if a preset/chain operation ran.
+      if (this.busy || this.#lastExclusiveEnd >= started) return;
+      const changes = fetched.filter((c) => !this.#pending.has(c.path) && (this.#lastSent.get(c.path) ?? 0) < started);
+      if (this.tree?.apply(changes)) this.rev++;
     } catch (e) {
       this.error = `Lost connection: ${e instanceof Error ? e.message : e}`;
       await this.disconnect();

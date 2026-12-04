@@ -32,8 +32,12 @@ pub fn find_ports() -> Result<Vec<String>> {
 pub struct SerialTransport {
     port: Box<dyn serialport::SerialPort>,
     reader: FrameReader,
+    /// Give up when no byte arrives for this long.
     timeout: Duration,
 }
+
+/// Hard cap for one reply, however steadily it trickles in (the tree is ~96 KB).
+const TOTAL_TIMEOUT: Duration = Duration::from_secs(90);
 
 impl SerialTransport {
     pub fn open(path: &str) -> Result<Self> {
@@ -64,14 +68,20 @@ impl SerialTransport {
 
 impl Transport for SerialTransport {
     fn request(&mut self, lines: &[String]) -> Result<String> {
+        // Forget anything left from an earlier (timed-out) request, so a late reply or a
+        // partial frame can never be mistaken for this request's answer.
+        self.reader = FrameReader::new();
+        let _ = self.port.clear(serialport::ClearBuffer::Input);
         self.port.write_all(&encode(lines))?;
         self.port.flush()?;
-        let deadline = Instant::now() + self.timeout;
+        let started = Instant::now();
+        let mut last_data = started;
         let mut buf = [0u8; 4096];
-        while Instant::now() < deadline {
+        while last_data.elapsed() < self.timeout && started.elapsed() < TOTAL_TIMEOUT {
             match self.port.read(&mut buf) {
                 Ok(0) => {}
                 Ok(n) => {
+                    last_data = Instant::now();
                     if let Some(frame) = self.reader.push(&buf[..n]).into_iter().next() {
                         return Ok(frame);
                     }

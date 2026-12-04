@@ -65,19 +65,40 @@ pub fn split_path_json(line: &str) -> (&str, Option<&str>) {
 /// Parse the device's JSON. The firmware sometimes emits an empty value
 /// (`"value":,` or `"value":}`) for unset nodes; treat that as `null`.
 pub fn lenient_json(json: &str) -> serde_json::Result<serde_json::Value> {
-    match serde_json::from_str(json) {
-        Ok(v) => Ok(v),
-        Err(e) => {
-            if json.contains("\"value\":,") || json.contains("\"value\":}") {
-                let fixed = json
-                    .replace("\"value\":,", "\"value\":null,")
-                    .replace("\"value\":}", "\"value\":null}");
-                serde_json::from_str(&fixed)
-            } else {
-                Err(e)
+    serde_json::from_str(json).or_else(|e| match fill_empty_values(json) {
+        Some(fixed) => serde_json::from_str(&fixed),
+        None => Err(e),
+    })
+}
+
+/// Insert `null` after any `:` that is directly followed by `,` or `}` outside a string.
+/// Returns `None` if nothing needed fixing.
+fn fill_empty_values(json: &str) -> Option<String> {
+    let mut out = String::with_capacity(json.len() + 8);
+    let (mut in_str, mut esc, mut after_colon, mut changed) = (false, false, false, false);
+    for c in json.chars() {
+        if in_str {
+            match (esc, c) {
+                (true, _) => esc = false,
+                (false, '\\') => esc = true,
+                (false, '"') => in_str = false,
+                _ => {}
             }
+        } else if c == '"' {
+            in_str = true;
+            after_colon = false;
+        } else if c == ',' || c == '}' {
+            if after_colon {
+                out.push_str("null");
+                changed = true;
+            }
+            after_colon = false;
+        } else if !c.is_whitespace() {
+            after_colon = c == ':';
         }
+        out.push(c);
     }
+    changed.then_some(out)
 }
 
 #[cfg(test)]
@@ -112,6 +133,10 @@ mod tests {
         assert!(v["value"].is_null());
         assert!(lenient_json("{\"value\":}").unwrap()["value"].is_null());
         assert!(lenient_json("{not json").is_err());
+        // text inside strings is left alone
+        let v = lenient_json("{\"d\":\"a\\\"value\\\":,b\",\"value\":}").unwrap();
+        assert_eq!(v["d"], "a\"value\":,b");
+        assert!(v["value"].is_null());
     }
 
     #[test]

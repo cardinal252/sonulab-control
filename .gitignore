@@ -11,3 +11,4 @@ dist/
 /app/src-tauri/gen/apple/Externals/
 /app/src-tauri/gen/apple/Pods/
 /app/src-tauri/gen/apple/DerivedData/
+.env
