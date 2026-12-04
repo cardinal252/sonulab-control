@@ -1,0 +1,258 @@
+name: release
+
+# Tag `vX.Y.Z` (must match app/src-tauri/tauri.conf.json "version") to build every platform
+# and attach the installers to a draft GitHub release. Run manually to get build artifacts
+# without publishing anything.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      ios:
+        description: Also build the iPad (iOS) app
+        type: boolean
+        default: false
+      testflight:
+        description: Upload the iPad build to TestFlight (needs the iOS secrets)
+        type: boolean
+        default: false
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  NODE_VERSION: 24
+
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+      is_tag: ${{ steps.v.outputs.is_tag }}
+      release_id: ${{ steps.release.outputs.id }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Read app version and check it against the tag
+        id: v
+        run: |
+          version=$(jq -r .version app/src-tauri/tauri.conf.json)
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            echo "is_tag=true" >> "$GITHUB_OUTPUT"
+            if [[ "$GITHUB_REF_NAME" != "v$version" ]]; then
+              echo "::error::Tag $GITHUB_REF_NAME does not match tauri.conf.json version $version"
+              exit 1
+            fi
+          else
+            echo "is_tag=false" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Create draft release
+        id: release
+        if: steps.v.outputs.is_tag == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          tag="$GITHUB_REF_NAME"
+          if ! gh release view "$tag" >/dev/null 2>&1; then
+            gh release create "$tag" --draft --title "StompStation Control $tag" \
+              --generate-notes
+          fi
+          echo "id=$(gh release view "$tag" --json databaseId -q .databaseId)" >> "$GITHUB_OUTPUT"
+
+  desktop:
+    needs: prepare
+    permissions:
+      contents: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: linux-x64
+            os: ubuntu-22.04
+            args: ""
+          - name: linux-arm64
+            os: ubuntu-22.04-arm
+            args: ""
+          - name: macos-universal
+            os: macos-latest
+            args: --target universal-apple-darwin
+            rust_targets: aarch64-apple-darwin,x86_64-apple-darwin
+          - name: windows-x64
+            os: windows-latest
+            args: ""
+    name: desktop (${{ matrix.name }})
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with: { package_json_file: app/package.json }
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+          cache-dependency-path: app/pnpm-lock.yaml
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.rust_targets }}
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.name }}
+      - name: Linux system libraries for Tauri
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev libudev-dev libdbus-1-dev pkg-config patchelf
+      - name: Install frontend dependencies
+        working-directory: app
+        run: pnpm install --frozen-lockfile
+      - name: Build (and publish to the draft release on a tag)
+        uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # macOS signing + notarisation. Skipped (unsigned build) while these secrets are unset.
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        with:
+          projectPath: app
+          tauriScript: pnpm tauri
+          args: ${{ matrix.args }}
+          releaseId: ${{ needs.prepare.outputs.release_id }}
+      - name: Upload bundles as workflow artifacts (untagged runs)
+        if: needs.prepare.outputs.is_tag != 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: desktop-${{ matrix.name }}
+          if-no-files-found: error
+          path: |
+            target/release/bundle/**/*.deb
+            target/release/bundle/**/*.rpm
+            target/release/bundle/**/*.AppImage
+            target/release/bundle/**/*.msi
+            target/release/bundle/**/*.exe
+            target/release/bundle/dmg/*.dmg
+            target/universal-apple-darwin/release/bundle/dmg/*.dmg
+
+  ios:
+    # iPad build. On tags it always runs; on manual runs only when the `ios` input is ticked.
+    if: github.event_name == 'push' || inputs.ios
+    needs: prepare
+    name: ipad (ios)
+    runs-on: macos-latest
+    permissions:
+      contents: write
+    env:
+      APPLE_DEVELOPMENT_TEAM: ${{ secrets.APPLE_TEAM_ID }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with: { package_json_file: app/package.json }
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+          cache-dependency-path: app/pnpm-lock.yaml
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-ios
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: ios
+      - name: Install frontend dependencies
+        working-directory: app
+        run: pnpm install --frozen-lockfile
+
+      - name: Check iOS signing secrets
+        id: signing
+        run: |
+          if [[ -n "$CERT" && -n "$PROFILE" && -n "$APPLE_DEVELOPMENT_TEAM" ]]; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::iOS signing secrets are not set; only compile-checking, no IPA."
+          fi
+        env:
+          CERT: ${{ secrets.IOS_CERTIFICATE }}
+          PROFILE: ${{ secrets.IOS_MOBILE_PROVISION }}
+
+      - name: Import signing certificate and provisioning profile
+        if: steps.signing.outputs.enabled == 'true'
+        env:
+          IOS_CERTIFICATE: ${{ secrets.IOS_CERTIFICATE }}
+          IOS_CERTIFICATE_PASSWORD: ${{ secrets.IOS_CERTIFICATE_PASSWORD }}
+          IOS_MOBILE_PROVISION: ${{ secrets.IOS_MOBILE_PROVISION }}
+        run: |
+          keychain="$RUNNER_TEMP/build.keychain-db"
+          keychain_pw=$(uuidgen)
+          security create-keychain -p "$keychain_pw" "$keychain"
+          security set-keychain-settings -lut 21600 "$keychain"
+          security unlock-keychain -p "$keychain_pw" "$keychain"
+          security list-keychains -d user -s "$keychain" login.keychain
+          echo "$IOS_CERTIFICATE" | base64 --decode > "$RUNNER_TEMP/cert.p12"
+          security import "$RUNNER_TEMP/cert.p12" -k "$keychain" -P "$IOS_CERTIFICATE_PASSWORD" -T /usr/bin/codesign -T /usr/bin/security
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$keychain_pw" "$keychain"
+          mkdir -p "$HOME/Library/MobileDevice/Provisioning Profiles"
+          echo "$IOS_MOBILE_PROVISION" | base64 --decode > "$RUNNER_TEMP/profile.mobileprovision"
+          uuid=$(grep -a -A1 UUID "$RUNNER_TEMP/profile.mobileprovision" | grep -io '[-A-F0-9]\{36\}' | head -n1)
+          cp "$RUNNER_TEMP/profile.mobileprovision" "$HOME/Library/MobileDevice/Provisioning Profiles/$uuid.mobileprovision"
+
+      - name: Generate the Xcode project if it is not committed
+        working-directory: app
+        run: |
+          if [[ ! -d src-tauri/gen/apple ]]; then
+            pnpm tauri ios init --ci
+          fi
+
+      - name: Build iPad app (signed IPA)
+        if: steps.signing.outputs.enabled == 'true'
+        working-directory: app
+        run: pnpm tauri ios build --export-method app-store-connect --ci
+
+      - name: Compile check for iOS (no signing secrets)
+        if: steps.signing.outputs.enabled != 'true'
+        run: cargo check --target aarch64-apple-ios -p stompstation-control
+
+      - name: Locate IPA
+        id: ipa
+        if: steps.signing.outputs.enabled == 'true'
+        run: |
+          ipa=$(find app/src-tauri/gen/apple/build -name '*.ipa' | head -n1)
+          test -n "$ipa"
+          echo "path=$ipa" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@v4
+        if: steps.signing.outputs.enabled == 'true'
+        with:
+          name: ios-ipa
+          path: ${{ steps.ipa.outputs.path }}
+          if-no-files-found: error
+
+      - name: Attach IPA to the draft release
+        if: steps.signing.outputs.enabled == 'true' && needs.prepare.outputs.is_tag == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release upload "$GITHUB_REF_NAME" "${{ steps.ipa.outputs.path }}" --clobber
+
+      - name: Upload to TestFlight
+        if: >-
+          steps.signing.outputs.enabled == 'true' &&
+          (needs.prepare.outputs.is_tag == 'true' || inputs.testflight)
+        env:
+          API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+          API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
+        run: |
+          if [[ -z "$API_KEY_ID" || -z "$API_ISSUER" || -z "$API_KEY_P8" ]]; then
+            echo "::warning::App Store Connect API secrets not set; skipping TestFlight upload."
+            exit 0
+          fi
+          mkdir -p "$HOME/.private_keys"
+          printf '%s' "$API_KEY_P8" > "$HOME/.private_keys/AuthKey_${API_KEY_ID}.p8"
+          xcrun altool --upload-app --type ios -f "${{ steps.ipa.outputs.path }}" \
+            --apiKey "$API_KEY_ID" --apiIssuer "$API_ISSUER"

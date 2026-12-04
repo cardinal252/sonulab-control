@@ -1,0 +1,268 @@
+//! Bluetooth LE transport over the Nordic UART Service.
+//!
+//! Same frames as USB (see `frame.rs`): requests are written to the RX characteristic in small
+//! chunks, replies arrive as notifications on the TX characteristic and are reassembled until
+//! the terminating NUL. btleplug is async, so all BLE work runs on one background thread with
+//! its own small runtime; [`BleTransport`] talks to it over channels and stays a plain blocking
+//! [`Transport`] that is safe to call from anywhere (including inside another async runtime).
+
+use crate::client::Transport;
+use crate::error::{Error, Result};
+use crate::frame::{encode, FrameReader};
+use btleplug::api::{Central, Manager as _, Peripheral as _, ScanFilter, WriteType};
+use btleplug::platform::{Manager, Peripheral};
+use futures::{FutureExt, StreamExt};
+use std::sync::mpsc;
+use std::time::Duration;
+use uuid::Uuid;
+
+/// Nordic UART Service.
+pub const NUS_SERVICE: Uuid = Uuid::from_u128(0x6E400001_B5A3_F393_E0A9_E50E24DCCA9E);
+/// Write here (client to device).
+pub const NUS_RX: Uuid = Uuid::from_u128(0x6E400002_B5A3_F393_E0A9_E50E24DCCA9E);
+/// Notifications come from here (device to client).
+pub const NUS_TX: Uuid = Uuid::from_u128(0x6E400003_B5A3_F393_E0A9_E50E24DCCA9E);
+
+/// Bytes per GATT write. Far below the negotiated MTU (515 on the PRO) so it works on every
+/// stack; requests are short, so this costs nothing noticeable.
+const WRITE_CHUNK: usize = 120;
+const SCAN_TIMEOUT: Duration = Duration::from_secs(30);
+/// A reply may take long in total (the tree is ~96 KB) but must keep making progress.
+const IDLE_TIMEOUT: Duration = Duration::from_secs(5);
+const TOTAL_TIMEOUT: Duration = Duration::from_secs(90);
+
+/// Does an advertised name look like a StompStation?
+pub fn is_stomp_name(name: &str) -> bool {
+    let n = name.to_lowercase();
+    n.contains("stompstation") || n.contains("sonulab")
+}
+
+/// Split `data` into pieces of at most `size` bytes.
+pub fn chunks(data: &[u8], size: usize) -> impl Iterator<Item = &[u8]> {
+    data.chunks(size.max(1))
+}
+
+fn ble_err<E: std::fmt::Display>(e: E) -> Error {
+    Error::Protocol(format!("bluetooth: {e}"))
+}
+
+struct Job {
+    frame: Vec<u8>,
+    reply: mpsc::Sender<Result<String>>,
+}
+
+pub struct BleTransport {
+    jobs: Option<mpsc::Sender<Job>>,
+    worker: Option<std::thread::JoinHandle<()>>,
+    name: String,
+}
+
+impl BleTransport {
+    /// Scan for the first StompStation (up to ~30 s), connect, and subscribe to replies.
+    pub fn connect_first() -> Result<Self> {
+        let (jobs_tx, jobs_rx) = mpsc::channel::<Job>();
+        let (ready_tx, ready_rx) = mpsc::channel::<Result<String>>();
+        let worker = std::thread::Builder::new()
+            .name("stomp-ble".into())
+            .spawn(move || {
+                let rt = match tokio::runtime::Builder::new_current_thread()
+                    .enable_all()
+                    .build()
+                {
+                    Ok(rt) => rt,
+                    Err(e) => {
+                        let _ = ready_tx.send(Err(ble_err(e)));
+                        return;
+                    }
+                };
+                rt.block_on(worker(jobs_rx, ready_tx));
+            })
+            .map_err(Error::Io)?;
+        let name = ready_rx
+            .recv()
+            .map_err(|_| Error::Protocol("bluetooth thread stopped".into()))??;
+        Ok(Self {
+            jobs: Some(jobs_tx),
+            worker: Some(worker),
+            name,
+        })
+    }
+
+    /// Advertised name of the connected pedal.
+    pub fn device_name(&self) -> &str {
+        &self.name
+    }
+}
+
+impl Drop for BleTransport {
+    fn drop(&mut self) {
+        // Closing the channel ends the worker, which disconnects the peripheral. Wait for that:
+        // the pedal takes one connection at a time and would stay busy if we exited mid-teardown.
+        self.jobs.take();
+        if let Some(w) = self.worker.take() {
+            let _ = w.join();
+        }
+    }
+}
+
+impl Transport for BleTransport {
+    fn request(&mut self, lines: &[String]) -> Result<String> {
+        let (tx, rx) = mpsc::channel();
+        self.jobs
+            .as_ref()
+            .ok_or_else(|| Error::Protocol("bluetooth closed".into()))?
+            .send(Job {
+                frame: encode(lines),
+                reply: tx,
+            })
+            .map_err(|_| Error::Protocol("bluetooth connection lost".into()))?;
+        rx.recv_timeout(TOTAL_TIMEOUT + Duration::from_secs(5))
+            .map_err(|_| Error::Timeout)?
+    }
+}
+
+async fn worker(jobs: mpsc::Receiver<Job>, ready: mpsc::Sender<Result<String>>) {
+    let (peripheral, name) = match open().await {
+        Ok(p) => p,
+        Err(e) => {
+            let _ = ready.send(Err(e));
+            return;
+        }
+    };
+    let mut notifications = match peripheral.notifications().await {
+        Ok(s) => s,
+        Err(e) => {
+            let _ = ready.send(Err(ble_err(e)));
+            return;
+        }
+    };
+    let chars = peripheral.characteristics();
+    let (Some(rx_char), Some(tx_char)) = (
+        chars.iter().find(|c| c.uuid == NUS_RX).cloned(),
+        chars.iter().find(|c| c.uuid == NUS_TX).cloned(),
+    ) else {
+        let _ = peripheral.disconnect().await;
+        let _ = ready.send(Err(Error::Protocol(
+            "device has no Nordic UART characteristics".into(),
+        )));
+        return;
+    };
+    if let Err(e) = peripheral.subscribe(&tx_char).await {
+        let _ = ready.send(Err(ble_err(e)));
+        return;
+    }
+    let _ = ready.send(Ok(name));
+
+    // `recv` blocks this thread, which is fine: it has no other work.
+    while let Ok(job) = jobs.recv() {
+        // Forget anything left over from an earlier, timed-out request.
+        while notifications.next().now_or_never().flatten().is_some() {}
+        let mut reader = FrameReader::new();
+        let result = exchange(
+            &peripheral,
+            &rx_char,
+            &mut notifications,
+            &mut reader,
+            &job.frame,
+        )
+        .await;
+        let _ = job.reply.send(result);
+    }
+    let _ = peripheral.disconnect().await;
+}
+
+async fn exchange(
+    peripheral: &Peripheral,
+    rx_char: &btleplug::api::Characteristic,
+    notifications: &mut (impl futures::Stream<Item = btleplug::api::ValueNotification> + Unpin),
+    reader: &mut FrameReader,
+    frame: &[u8],
+) -> Result<String> {
+    for piece in chunks(frame, WRITE_CHUNK) {
+        peripheral
+            .write(rx_char, piece, WriteType::WithoutResponse)
+            .await
+            .map_err(ble_err)?;
+    }
+    let started = tokio::time::Instant::now();
+    loop {
+        let left = TOTAL_TIMEOUT.saturating_sub(started.elapsed());
+        if left.is_zero() {
+            return Err(Error::Timeout);
+        }
+        match tokio::time::timeout(IDLE_TIMEOUT.min(left), notifications.next()).await {
+            Err(_) => return Err(Error::Timeout),
+            Ok(None) => return Err(Error::Protocol("bluetooth connection lost".into())),
+            Ok(Some(n)) if n.uuid == NUS_TX => {
+                if let Some(frame) = reader.push(&n.value).into_iter().next() {
+                    return Ok(frame);
+                }
+            }
+            Ok(Some(_)) => {}
+        }
+    }
+}
+
+/// Find and connect to the first StompStation, with services discovered.
+async fn open() -> Result<(Peripheral, String)> {
+    let manager = Manager::new().await.map_err(ble_err)?;
+    let adapter = manager
+        .adapters()
+        .await
+        .map_err(ble_err)?
+        .into_iter()
+        .next()
+        .ok_or_else(|| Error::Protocol("no Bluetooth adapter".into()))?;
+    // No service filter: the PRO does not put the UART service in its advertisement, only its name.
+    adapter
+        .start_scan(ScanFilter::default())
+        .await
+        .map_err(ble_err)?;
+    let deadline = tokio::time::Instant::now() + SCAN_TIMEOUT;
+    loop {
+        for p in adapter.peripherals().await.map_err(ble_err)? {
+            if let Ok(Some(props)) = p.properties().await {
+                let by_name = props.local_name.as_deref().is_some_and(is_stomp_name);
+                if by_name || props.services.contains(&NUS_SERVICE) {
+                    let name = props.local_name.unwrap_or_else(|| "StompStation".into());
+                    let _ = adapter.stop_scan().await;
+                    return connect_peripheral(p, name).await;
+                }
+            }
+        }
+        if tokio::time::Instant::now() >= deadline {
+            let _ = adapter.stop_scan().await;
+            return Err(Error::NoDevice);
+        }
+        tokio::time::sleep(Duration::from_millis(250)).await;
+    }
+}
+
+async fn connect_peripheral(p: Peripheral, name: String) -> Result<(Peripheral, String)> {
+    p.connect().await.map_err(ble_err)?;
+    p.discover_services().await.map_err(ble_err)?;
+    Ok((p, name))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn recognises_the_pedal_by_name() {
+        assert!(is_stomp_name("StompStation PRO"));
+        assert!(is_stomp_name("SONULAB StompStation"));
+        assert!(!is_stomp_name("P124 SkyQ LC103"));
+        assert!(!is_stomp_name(""));
+    }
+
+    #[test]
+    fn splits_writes_without_losing_bytes() {
+        let data: Vec<u8> = (0..=255).collect();
+        let parts: Vec<&[u8]> = chunks(&data, WRITE_CHUNK).collect();
+        assert!(parts.iter().all(|p| p.len() <= WRITE_CHUNK));
+        assert_eq!(parts.concat(), data);
+        assert_eq!(chunks(&[], 20).count(), 0);
+        assert_eq!(chunks(&[1, 2, 3], 0).count(), 3); // size 0 is treated as 1
+    }
+}

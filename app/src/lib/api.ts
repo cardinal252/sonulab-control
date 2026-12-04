@@ -1,0 +1,129 @@
+// Backend access. In the desktop app this calls Rust (Tauri commands); in a plain
+// browser it serves the bundled fixture, which is what the UI tests and previews use.
+import { Tree, validateModel, validateWrite, type RawNode, type ValueChange } from "./model";
+import { ROUTER, chainToValue, parseChain, moved, validateRouter } from "./chain";
+
+export type Source = "usb" | "ble" | "sim";
+export interface Snapshot { source: Source; name: string; version: string; nodes: RawNode[] }
+
+export const inTauri = () => typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
+
+async function invoke<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
+  const { invoke } = await import("@tauri-apps/api/core");
+  return invoke<T>(cmd, args);
+}
+
+/** Browser demo: an in-memory stand-in for the device so editing can be tried and tested. */
+let demo: Tree | null = null;
+let demoBase = new Map<string, unknown>();
+let demoSaves = 0;
+
+export async function connect(source: Source): Promise<Snapshot> {
+  if (inTauri()) return invoke<Snapshot>("connect", { source });
+  if (source === "usb" || source === "ble") throw new Error("USB and Bluetooth need the desktop app. Use the demo in the browser.");
+  const res = await fetch("/tree.json");
+  if (!res.ok) throw new Error(`demo data not found (${res.status})`);
+  const data = await res.json();
+  demo = new Tree(structuredClone(data.nodes));
+  demoBase = new Map(Array.from(demo.nodes, ([p, n]) => [p, structuredClone(n.value)] as [string, unknown]));
+  return { source, ...data };
+}
+
+export async function refresh(): Promise<ValueChange[]> {
+  return inTauri() ? invoke<ValueChange[]>("refresh") : [];
+}
+
+/**
+ * Live tuner samples. In the desktop app a Rust thread polls the pedal (~30 Hz, one read per tick)
+ * and pushes `tuner` events; the browser demo has no signal. Returns a function that stops it.
+ */
+export async function startTuner(onSample: (s: import("./tuner").TunerSample) => void, onError: (msg: string) => void): Promise<() => void> {
+  if (!inTauri()) return () => {};
+  const { listen } = await import("@tauri-apps/api/event");
+  const offs = [
+    await listen<import("./tuner").TunerSample>("tuner", (e) => onSample(e.payload)),
+    await listen<string>("tuner-error", (e) => onError(String(e.payload))),
+  ];
+  await invoke("start_tuner");
+  return () => {
+    offs.forEach((f) => f());
+    void invoke("stop_tuner").catch(() => {});
+  };
+}
+
+/** Write one parameter. Resolves to the value the device reports back; rejects with a message. */
+export async function writeValue(path: string, value: unknown): Promise<ValueChange> {
+  if (inTauri()) return invoke<ValueChange>("write_value", { path, value });
+  if (!demo) throw new Error("not connected");
+  const v = validateWrite(demo, path, value);
+  demo.apply([{ path, value: v }]);
+  return { path, value: demo.get(path)!.value };
+}
+
+const need = () => demo ?? (() => { throw new Error("not connected"); })();
+const PRESET = "root\\app\\preset";
+
+/** Tell the backend whether editing is unlocked; it refuses every write while locked. */
+export async function setEditing(on: boolean): Promise<void> {
+  if (inTauri()) await invoke("set_editing", { on });
+}
+
+/** Switch preset by name; resolves to every value that changed under root\app. */
+export async function selectPreset(name: string): Promise<ValueChange[]> {
+  if (inTauri()) return invoke<ValueChange[]>("select_preset", { name });
+  const t = need();
+  const list = t.get("root\\presets")?.value;
+  const idx = Array.isArray(list) ? list.indexOf(name) : -1;
+  if (!name || idx < 0) throw new Error(`unknown preset: ${name}`);
+  const before = new Map([...t.nodes.entries()].map(([p, n]) => [p, JSON.stringify(n.value)]));
+  // Same canned variants as the Rust simulator: reset to the capture, then tweak per preset.
+  for (const [p, v] of demoBase) if (p.startsWith("root\\app\\") && p !== PRESET) t.apply([{ path: p, value: structuredClone(v) }]);
+  t.apply([{ path: PRESET, value: name }]);
+  if (idx > 0) {
+    ["gate", "comp", "drive", "ir", "eq"].forEach((b, k) => t.apply([{ path: `root\\app\\${b}\\on_off`, value: (idx >> k) & 1 ? "ON" : "OFF" }]));
+    if (idx % 2 === 1) { const c = parseChain(t); if (c) t.apply([{ path: ROUTER, value: chainToValue(moved(c, 0, 3)) }]); }
+  }
+  return [...t.nodes.entries()].filter(([p, n]) => before.get(p) !== JSON.stringify(n.value)).map(([path, n]) => ({ path, value: n.value }));
+}
+
+/** Choose a NAM/IR/drive model by name. Simulator only: the real write is unconfirmed. */
+export async function selectModel(path: string, name: string): Promise<ValueChange[]> {
+  if (inTauri()) return invoke<ValueChange[]>("select_model", { path, name });
+  const t = need();
+  const v = validateModel(t, path, name);
+  t.apply([{ path, value: v }]);
+  return [{ path, value: v }];
+}
+
+/** Write a whole new chain list. */
+export async function setChain(value: unknown): Promise<ValueChange[]> {
+  if (inTauri()) return invoke<ValueChange[]>("set_chain", { value });
+  const t = need();
+  const v = validateRouter(t, value);
+  t.apply([{ path: ROUTER, value: v }]);
+  return [{ path: ROUTER, value: v }];
+}
+
+/** Save the current state into the selected preset. Simulator only for now. */
+export async function savePreset(): Promise<void> {
+  if (inTauri()) return invoke<void>("save_preset");
+  need();
+  demoSaves++;
+}
+export const demoSaveCount = () => demoSaves;
+
+/** Reorder presets (`dmove`). Simulator only: the real device's reply is unconfirmed. */
+export async function movePreset(from: number, to: number): Promise<ValueChange[]> {
+  if (inTauri()) return invoke<ValueChange[]>("move_preset", { from, to });
+  const t = need();
+  const list = [...(t.get("root\\presets")?.value as string[])];
+  if (!(from >= 0 && to >= 0 && from < list.length && to < list.length)) throw new Error("preset index out of range");
+  list.splice(to, 0, ...list.splice(from, 1));
+  t.apply([{ path: "root\\presets", value: list }]);
+  return [{ path: "root\\presets", value: list }];
+}
+
+export async function disconnect(): Promise<void> {
+  demo = null;
+  if (inTauri()) await invoke("disconnect");
+}

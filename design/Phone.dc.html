@@ -1,0 +1,267 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Narrow width: rows stack</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+button{font-family:inherit;color:inherit;cursor:pointer}
+{{narrowCss}}
+button:focus-visible,input:focus-visible{outline:3px solid {{accent}}66;outline-offset:1px}
+</style>
+</helmet>
+<div style="position:relative;width:{{W}}px;height:{{H}}px;display:flex;flex-direction:column;background:#1C1C1E;color:#F5F5F7;font-family:{{font}};font-size:13px;letter-spacing:-.01em;overflow:hidden;border-radius:{{radius}}px">
+
+<sc-if value="{{showStatus}}" hint-placeholder-val="{{ false }}"><div style="height:26px;flex:none;display:flex;justify-content:space-between;align-items:center;padding:0 24px;background:#2A2A2C;font-size:12px;font-weight:600"><span>{{statusLeft}}</span><span style="display:flex;align-items:center;gap:8px"><span style="font-weight:500;color:#98989D">100%</span><svg width="25" height="12" viewBox="0 0 25 12" aria-hidden="true"><rect x=".5" y=".5" width="21" height="11" rx="3.5" fill="none" stroke="#98989D"/><rect x="2" y="2" width="18" height="8" rx="2" fill="#F5F5F7"/><rect x="23" y="4" width="2" height="4" rx="1" fill="#98989D"/></svg></span></div></sc-if>
+<header style="height:52px;flex:none;display:flex;align-items:center;padding:0 16px;background:#2A2A2C;border-bottom:1px solid #000">
+  <div style="{{leftStyle}}">
+    <sc-if value="{{showMenuBtn}}" hint-placeholder-val="{{ false }}"><button type="button" aria-label="Show or hide presets sidebar" aria-pressed="{{sbOn}}" style="width:44px;height:44px;border:0;background:transparent;border-radius:8px;display:grid;place-items:center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#98989D" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M9.5 5v14"/></svg></button></sc-if>
+    <sc-if value="{{isMac}}" hint-placeholder-val="{{ true }}"><span style="width:12px;height:12px;border-radius:50%;background:#FF5F57"></span><span style="width:12px;height:12px;border-radius:50%;background:#FEBC2E"></span><span style="width:12px;height:12px;border-radius:50%;background:#28C840"></span></sc-if>
+    <sc-if value="{{hasAppTitle}}" hint-placeholder-val="{{ false }}"><svg width="18" height="18" viewBox="0 0 28 28" aria-hidden="true"><rect width="28" height="28" rx="7" fill="{{accent}}"/><path d="M9 7v14M14 7v14M19 7v14" stroke="#fff" stroke-width="2" stroke-linecap="round"/></svg><span style="font-size:12px;color:#98989D">StompStation Control</span></sc-if>
+  </div>
+  <div style="flex:1;display:flex;align-items:center;justify-content:center;gap:4px">
+    <button type="button" aria-label="Previous preset" style="width:44px;height:44px;border:0;background:transparent;border-radius:8px;display:grid;place-items:center"><svg width="12" height="18" viewBox="0 0 12 18" fill="none" stroke="#98989D" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 2L2 9l7 7"/></svg></button>
+    <div style="text-align:center;min-width:{{titleW}}px"><div style="font-size:15px;font-weight:600">Standard Clean Stereo - CR</div><div style="font-size:11px;color:#98989D">Preset 01A</div></div>
+    <button type="button" aria-label="Next preset" style="width:44px;height:44px;border:0;background:transparent;border-radius:8px;display:grid;place-items:center"><svg width="12" height="18" viewBox="0 0 12 18" fill="none" stroke="#98989D" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 2l7 7-7 7"/></svg></button>
+  </div>
+  <div style="{{rightStyle}}">
+    <sc-if value="{{showMaster}}" hint-placeholder-val="{{ true }}"><div role="group" aria-label="Master controls" style="display:flex;align-items:center;gap:10px;padding:0 12px;height:44px;border-radius:10px;background:rgba(118,118,128,.16)">
+      <span style="font-size:11px;font-weight:600;color:#98989D">MASTER</span>
+      <span style="font-size:12px;color:#98989D">Volume</span>
+      <div style="width:110px;height:44px;position:relative" role="img" aria-label="Global volume -1.1 dB"><div style="position:absolute;left:0;right:0;top:20px;height:4px;border-radius:2px;background:#48484A"></div><div style="position:absolute;left:0;top:20px;height:4px;border-radius:2px;background:#98989D;width:98%"></div><div style="position:absolute;top:8px;left:98%;margin-left:-14px;width:28px;height:28px;border-radius:50%;background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.45)"></div></div>
+      <span style="width:52px;font-size:12px;font-variant-numeric:tabular-nums">-1.1 dB</span>
+      <span style="font-size:12px;color:#98989D">Tempo</span><span style="font-size:12px;font-variant-numeric:tabular-nums">184.2</span>
+      <button type="button" style="height:32px;padding:0 12px;border:0;border-radius:8px;background:rgba(118,118,128,.24);font-size:13px">Tap</button>
+    </div></sc-if>
+    <sc-if value="{{showToggle}}" hint-placeholder-val="{{ true }}"><span style="display:flex;align-items:center;gap:6px;font-size:12px;color:#98989D"><span style="width:7px;height:7px;border-radius:50%;background:#30D158"></span>PRO</span></sc-if>
+    <button type="button" aria-pressed="false" aria-label="Editing locked. Unlock to change parameters" style="width:44px;height:44px;border:0;border-radius:8px;background:transparent;color:#98989D;display:grid;place-items:center;padding:0"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2.5"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg></button>
+    <button type="button" aria-label="Settings" style="width:44px;height:44px;border:0;border-radius:8px;background:transparent;color:#98989D;display:grid;place-items:center;padding:0"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M18.7 5.3l-2.1 2.1M7.4 16.6l-2.1 2.1"/></svg></button>
+    <button type="button" aria-label="Open tuner" style="height:32px;padding:0 12px;border:0;border-radius:8px;background:rgba(118,118,128,.24);font-size:13px;display:flex;align-items:center;gap:6px"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M3 18a9 9 0 0 1 18 0M12 18l4-7"/></svg>Tuner</button>
+    <button type="button" style="height:32px;padding:0 14px;border:0;border-radius:8px;background:{{accent}};color:#fff;font-size:13px;font-weight:500">Save</button>
+  </div>
+  <sc-if value="{{showWc}}" hint-placeholder-val="{{ false }}"><div style="{{wcWrap}}"><sc-for list="{{wc}}" as="w" hint-placeholder-count="3"><button type="button" aria-label="{{w.label}}" style="{{w.style}}"><svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1" stroke-linecap="round" aria-hidden="true"><path d="{{w.path}}"/></svg></button></sc-for></div></sc-if>
+</header>
+
+<div style="flex:1;display:flex;min-height:0">
+
+<sc-if value="{{showSidebar}}" hint-placeholder-val="{{ true }}"><aside style="width:{{sideW}}px;flex:none;background:#242426;border-right:1px solid #000;display:flex;flex-direction:column;min-height:0">
+  <div style="padding:14px 12px 8px">
+    <label style="display:block"><span style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)">Search presets</span><input type="search" placeholder="Search" style="width:100%;box-sizing:border-box;height:36px;padding:0 12px;border-radius:8px;border:0;background:rgba(118,118,128,.24);color:#F5F5F7;font:inherit"></label>
+  </div>
+  <div style="padding:6px 20px 4px;font-size:11px;font-weight:600;color:#98989D">Presets</div>
+  <ol style="list-style:none;margin:0;padding:0 8px;flex:1;overflow:hidden">
+    <sc-for list="{{presets}}" as="p" hint-placeholder-count="16">
+      <li style="{{p.liStyle}}"><sc-if value="{{p.bankStart}}" hint-placeholder-val="{{ false }}"><div style="padding:12px 10px 4px;display:flex;justify-content:space-between;align-items:center;font-size:11px;font-weight:600;color:#98989D"><span>Bank {{p.bank}}</span><span style="display:flex;gap:4px" aria-hidden="true"><i style="width:7px;height:7px;border-radius:50%;background:#48484A"></i><i style="width:7px;height:7px;border-radius:50%;background:#48484A"></i><i style="width:7px;height:7px;border-radius:50%;background:#48484A"></i></span></div></sc-if><button type="button" aria-label="{{p.name}}, drag to reorder" style="{{p.style}}"><svg width="8" height="14" viewBox="0 0 8 14" fill="{{p.grip}}" aria-hidden="true" style="flex:none"><circle cx="2" cy="2" r="1.2"/><circle cx="6" cy="2" r="1.2"/><circle cx="2" cy="7" r="1.2"/><circle cx="6" cy="7" r="1.2"/><circle cx="2" cy="12" r="1.2"/><circle cx="6" cy="12" r="1.2"/></svg><span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{p.name}}</span><span style="font-size:11px;color:{{p.labelColor}}">{{p.label}}</span></button></li>
+    </sc-for>
+  </ol>
+  <div style="display:flex;gap:8px;padding:10px 12px;border-top:1px solid #000">
+    <button type="button" style="flex:1;height:44px;border:0;border-radius:8px;background:rgba(118,118,128,.24);font-size:13px">Import</button>
+    <button type="button" style="flex:1;height:44px;border:0;border-radius:8px;background:rgba(118,118,128,.24);font-size:13px">Export</button>
+  </div>
+</aside></sc-if>
+<div role="dialog" aria-label="Add effect" style="position:absolute;left:{{pickLeft}}px;top:150px;width:340px;padding:12px;border-radius:14px;background:#3A3A3CF2;border:1px solid #48484A;box-shadow:0 14px 40px rgba(0,0,0,.6);z-index:6">
+  <div style="font-size:13px;font-weight:600;margin:0 2px 8px">Add effect to slot 10</div>
+  <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;max-height:300px;overflow-y:auto">
+    <sc-for list="{{pick}}" as="e" hint-placeholder-count="12"><button type="button" style="height:64px;border:0;border-radius:10px;background:rgba(118,118,128,.24);color:{{e.dis}};display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding:0"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{e.icon}}"/></svg><span style="font-size:11px">{{e.name}}</span><span style="font-size:9px;color:#98989D;height:10px;white-space:nowrap">{{e.tag}}</span></button></sc-for>
+  </div>
+</div>
+<div role="menu" aria-label="Preset actions" style="position:absolute;left:150px;top:270px;width:210px;padding:5px;border-radius:10px;background:#3A3A3CF2;border:1px solid #48484A;box-shadow:0 10px 30px rgba(0,0,0,.55);z-index:5;font-size:13px">
+  <sc-for list="{{menu}}" as="m" hint-placeholder-count="6"><div role="menuitem" style="{{m.style}}"><span>{{m.label}}</span><span style="color:{{m.keyColor}}">{{m.key}}</span></div></sc-for>
+</div>
+
+<main style="flex:1;min-width:0;display:flex;flex-direction:column;overflow:hidden">
+<div style="flex:1;min-height:0;padding:{{pad}};display:flex;flex-direction:column;gap:20px;overflow:hidden">
+
+  <section aria-label="Signal chain" style="flex:none">
+    <div style="font-size:11px;font-weight:600;color:#98989D;margin:0 0 8px 4px">Signal chain</div>
+    <div style="display:flex;align-items:center;gap:6px;overflow-x:auto;padding-bottom:6px">
+      <sc-for list="{{chain}}" as="b" hint-placeholder-count="14">
+        <sc-if value="{{b.empty}}" hint-placeholder-val="{{ false }}">
+          <button type="button" aria-label="Add a block to this empty slot" style="width:34px;height:84px;flex:none;padding:0;border-radius:10px;border:1.5px dashed #48484A;background:transparent;color:#98989D;font-size:18px">+</button>
+        </sc-if>
+        <sc-if value="{{b.block}}" hint-placeholder-val="{{ true }}">
+          <button type="button" aria-pressed="{{b.pressed}}" style="{{b.style}}">
+            <span style="width:100%;display:flex;justify-content:space-between;align-items:center"><span style="{{b.led}}"></span><sc-if value="{{b.fixed}}" hint-placeholder-val="{{ false }}"><svg width="10" height="10" viewBox="0 0 24 24" fill="#98989D" role="img" aria-label="Locked in place"><rect x="4" y="10" width="16" height="11" rx="2.5"/><path d="M8 10V8a4 4 0 0 1 8 0v2" fill="none" stroke="#98989D" stroke-width="3"/></svg></sc-if></span>
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{b.icon}}"/></svg>
+            <span style="font-size:11px;line-height:1.15;font-weight:500;text-align:center">{{b.name}}</span>
+          </button>
+        </sc-if>
+      </sc-for>
+    </div>
+    <div role="region" aria-label="Drop here to remove the block" style="margin-top:6px;height:44px;border-radius:10px;border:1.5px dashed #FF453A;background:rgba(255,69,58,.12);color:#FF453A;display:flex;align-items:center;justify-content:center;gap:8px;font-size:13px;font-weight:500"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>Drop here to remove from chain</div>
+  </section>
+
+  <section aria-label="Block parameters" style="flex:1;min-height:0;display:flex;flex-direction:column;gap:16px;{{secExtra}}">
+    <div style="display:flex;align-items:center;gap:14px;flex:none">
+      <h1 style="margin:0;font-size:28px;font-weight:700;letter-spacing:-.02em">Chorus</h1>
+      <span style="flex:1"></span>
+      <div role="group" aria-label="Control style" style="display:flex;padding:2px;border-radius:9px;background:rgba(118,118,128,.24);width:150px"><sc-for list="{{segCtl}}" as="m" hint-placeholder-count="2"><button type="button" aria-pressed="{{m.pressed}}" style="{{m.style}}">{{m.label}}</button></sc-for></div>
+      <button type="button" style="height:32px;padding:0 14px;border:0;border-radius:8px;background:rgba(118,118,128,.24);font-size:13px;color:{{accent}}">Reset block</button>
+      <button type="button" role="switch" aria-checked="true" aria-label="Chorus enabled" style="width:60px;height:44px;border:0;background:transparent;padding:0;display:grid;place-items:center"><span style="width:51px;height:31px;border-radius:16px;background:#30D158;position:relative;display:block"><span style="position:absolute;top:2px;right:2px;width:27px;height:27px;border-radius:50%;background:#fff;box-shadow:0 2px 4px rgba(0,0,0,.3)"></span></span></button>
+    </div>
+
+    <div style="{{colsStyle}}">
+      <div style="{{colStyle}};display:flex;flex-direction:column;gap:20px;min-width:0">
+        <div>
+          <div style="font-size:11px;font-weight:600;color:#98989D;margin:0 0 6px 14px">Modulation</div>
+          <div style="background:#2C2C2E;border-radius:12px;overflow:hidden">
+            <div class="prow" style="height:52px;padding:0 14px;display:flex;align-items:center;gap:16px;border-bottom:1px solid #3A3A3C"><span style="width:96px;flex:none">Effect</span>
+              <div role="group" aria-label="Effect" style="flex:1;display:flex;padding:2px;border-radius:9px;background:rgba(118,118,128,.24)">
+                <sc-for list="{{modes}}" as="m" hint-placeholder-count="3"><button type="button" aria-pressed="{{m.pressed}}" style="{{m.style}}">{{m.label}}</button></sc-for>
+              </div></div>
+            <div style="{{gridStyle}}"><sc-for list="{{mod}}" as="r" hint-placeholder-count="4">
+              <sc-if value="{{r.slider}}" hint-placeholder-val="{{ true }}"><div class="prow" style="{{r.rowStyle}}"><span style="width:96px;flex:none">{{r.label}}</span>
+                <div style="flex:1;height:44px;position:relative" role="img" aria-label="{{r.aria}}"><div style="position:absolute;left:0;right:0;top:20px;height:4px;border-radius:2px;background:#48484A"></div><div style="position:absolute;left:0;top:20px;height:4px;border-radius:2px;background:{{accent}};width:{{r.pct}}"></div><div style="position:absolute;top:8px;left:{{r.pct}};margin-left:-14px;width:28px;height:28px;border-radius:50%;background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.45)"></div></div>
+                <span style="width:72px;flex:none;text-align:right;color:#98989D;font-variant-numeric:tabular-nums">{{r.val}}</span></div></sc-if>
+            <sc-if value="{{r.rotary}}" hint-placeholder-val="{{ false }}"><div style="display:flex;flex-direction:column;align-items:center;gap:2px;padding:12px 0 10px">
+              <svg width="72" height="72" viewBox="0 0 84 84" role="img" aria-label="{{r.aria}}"><circle cx="42" cy="42" r="32" fill="none" stroke="#48484A" stroke-width="6" stroke-linecap="round" stroke-dasharray="150.8 201.1" transform="rotate(135 42 42)"/><circle cx="42" cy="42" r="32" fill="none" stroke="{{accent}}" stroke-width="6" stroke-linecap="round" stroke-dasharray="{{r.dash}}" transform="rotate(135 42 42)"/><circle cx="42" cy="42" r="21" fill="#3A3A3C"/><line x1="42" y1="42" x2="42" y2="28" stroke="#fff" stroke-width="3" stroke-linecap="round" transform="rotate({{r.rot}} 42 42)"/></svg>
+              <span style="font-variant-numeric:tabular-nums">{{r.val}}</span><span style="font-size:11px;color:#98989D">{{r.label}}</span></div></sc-if>
+            </sc-for></div>
+          </div>
+        </div>
+        <div>
+          <div style="font-size:11px;font-weight:600;color:#98989D;margin:0 0 6px 14px">Tone and character</div>
+          <div style="background:#2C2C2E;border-radius:12px;overflow:hidden">
+            <div style="{{gridStyle}}"><sc-for list="{{tone}}" as="r" hint-placeholder-count="4">
+              <sc-if value="{{r.slider}}" hint-placeholder-val="{{ true }}"><div class="prow" style="{{r.rowStyle}}"><span style="width:96px;flex:none">{{r.label}}</span>
+                <div style="flex:1;height:44px;position:relative" role="img" aria-label="{{r.aria}}"><div style="position:absolute;left:0;right:0;top:20px;height:4px;border-radius:2px;background:#48484A"></div><div style="position:absolute;left:0;top:20px;height:4px;border-radius:2px;background:{{accent}};width:{{r.pct}}"></div><div style="position:absolute;top:8px;left:{{r.pct}};margin-left:-14px;width:28px;height:28px;border-radius:50%;background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.45)"></div></div>
+                <span style="width:72px;flex:none;text-align:right;color:#98989D;font-variant-numeric:tabular-nums">{{r.val}}</span></div></sc-if>
+            <sc-if value="{{r.rotary}}" hint-placeholder-val="{{ false }}"><div style="display:flex;flex-direction:column;align-items:center;gap:2px;padding:12px 0 10px">
+              <svg width="72" height="72" viewBox="0 0 84 84" role="img" aria-label="{{r.aria}}"><circle cx="42" cy="42" r="32" fill="none" stroke="#48484A" stroke-width="6" stroke-linecap="round" stroke-dasharray="150.8 201.1" transform="rotate(135 42 42)"/><circle cx="42" cy="42" r="32" fill="none" stroke="{{accent}}" stroke-width="6" stroke-linecap="round" stroke-dasharray="{{r.dash}}" transform="rotate(135 42 42)"/><circle cx="42" cy="42" r="21" fill="#3A3A3C"/><line x1="42" y1="42" x2="42" y2="28" stroke="#fff" stroke-width="3" stroke-linecap="round" transform="rotate({{r.rot}} 42 42)"/></svg>
+              <span style="font-variant-numeric:tabular-nums">{{r.val}}</span><span style="font-size:11px;color:#98989D">{{r.label}}</span></div></sc-if>
+            </sc-for></div>
+            <div class="prow" style="height:52px;padding:0 14px;display:flex;align-items:center;gap:16px"><span style="width:96px;flex:none">Shape</span>
+              <div role="group" aria-label="Shape" style="flex:1;display:flex;padding:2px;border-radius:9px;background:rgba(118,118,128,.24)">
+                <sc-for list="{{shapes}}" as="m" hint-placeholder-count="3"><button type="button" aria-pressed="{{m.pressed}}" style="{{m.style}}">{{m.label}}</button></sc-for>
+              </div></div>
+          </div>
+        </div>
+      </div>
+
+      <div style="{{colStyle}};min-width:0">
+        <div style="font-size:11px;font-weight:600;color:#98989D;margin:0 0 6px 14px">Tremolo</div>
+        <div style="background:#2C2C2E;border-radius:12px;overflow:hidden">
+          <div style="height:52px;padding:0 8px 0 14px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #3A3A3C"><span>Enabled</span>
+            <button type="button" role="switch" aria-checked="true" aria-label="Tremolo enabled" style="width:60px;height:44px;border:0;background:transparent;padding:0;display:grid;place-items:center"><span style="width:51px;height:31px;border-radius:16px;background:#30D158;position:relative;display:block"><span style="position:absolute;top:2px;right:2px;width:27px;height:27px;border-radius:50%;background:#fff;box-shadow:0 2px 4px rgba(0,0,0,.3)"></span></span></button></div>
+          <div style="{{gridStyle}}"><sc-for list="{{trem}}" as="r" hint-placeholder-count="4">
+            <sc-if value="{{r.slider}}" hint-placeholder-val="{{ true }}"><div class="prow" style="{{r.rowStyle}}"><span style="width:96px;flex:none">{{r.label}}</span>
+              <div style="flex:1;height:44px;position:relative" role="img" aria-label="{{r.aria}}"><div style="position:absolute;left:0;right:0;top:20px;height:4px;border-radius:2px;background:#48484A"></div><div style="position:absolute;left:0;top:20px;height:4px;border-radius:2px;background:{{accent}};width:{{r.pct}}"></div><div style="position:absolute;top:8px;left:{{r.pct}};margin-left:-14px;width:28px;height:28px;border-radius:50%;background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.45)"></div></div>
+              <span style="width:72px;flex:none;text-align:right;color:#98989D;font-variant-numeric:tabular-nums">{{r.val}}</span></div></sc-if>
+            <sc-if value="{{r.rotary}}" hint-placeholder-val="{{ false }}"><div style="display:flex;flex-direction:column;align-items:center;gap:2px;padding:12px 0 10px">
+              <svg width="72" height="72" viewBox="0 0 84 84" role="img" aria-label="{{r.aria}}"><circle cx="42" cy="42" r="32" fill="none" stroke="#48484A" stroke-width="6" stroke-linecap="round" stroke-dasharray="150.8 201.1" transform="rotate(135 42 42)"/><circle cx="42" cy="42" r="32" fill="none" stroke="{{accent}}" stroke-width="6" stroke-linecap="round" stroke-dasharray="{{r.dash}}" transform="rotate(135 42 42)"/><circle cx="42" cy="42" r="21" fill="#3A3A3C"/><line x1="42" y1="42" x2="42" y2="28" stroke="#fff" stroke-width="3" stroke-linecap="round" transform="rotate({{r.rot}} 42 42)"/></svg>
+              <span style="font-variant-numeric:tabular-nums">{{r.val}}</span><span style="font-size:11px;color:#98989D">{{r.label}}</span></div></sc-if>
+          </sc-for></div>
+        </div>
+      </div>
+    </div>
+  </section>
+</div>
+
+<footer style="{{footStyle}};background:#2A2A2C;border-top:1px solid #000">
+  <sc-for list="{{levels}}" as="l" hint-placeholder-count="2">
+    <div class="lvl" style="display:flex;align-items:center;gap:12px;flex:1"><span style="color:#98989D;white-space:nowrap">{{l.label}}</span>
+      <div style="flex:1;height:44px;position:relative"><div style="position:absolute;left:0;right:0;top:20px;height:4px;border-radius:2px;background:#48484A"></div><div style="position:absolute;left:0;top:20px;height:4px;border-radius:2px;background:#98989D;width:{{l.pct}}"></div><div style="position:absolute;top:8px;left:{{l.pct}};margin-left:-14px;width:28px;height:28px;border-radius:50%;background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.45)"></div></div>
+      <span style="width:56px;text-align:right;font-variant-numeric:tabular-nums">{{l.val}}</span></div>
+  </sc-for>
+  <div style="display:flex;align-items:center;gap:10px"><span style="color:#98989D">{{tempoLabel}}</span><span style="font-variant-numeric:tabular-nums">{{tempoVal}}</span><sc-if value="{{showTap}}" hint-placeholder-val="{{ false }}"><button type="button" style="height:32px;padding:0 14px;border:0;border-radius:8px;background:rgba(118,118,128,.24);font-size:13px">Tap</button></sc-if></div>
+</footer>
+</main>
+</div>
+<sc-if value="{{showHome}}" hint-placeholder-val="{{ false }}"><div style="height:22px;flex:none;display:grid;place-items:center;background:#2A2A2C"><span style="width:{{homeW}}px;height:5px;border-radius:3px;background:#F5F5F7aa"></span></div></sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"control":{"editor":"select","default":"slider","options":["slider","rotary"]},"platform":{"editor":"select","default":"mac","options":["mac","windows","linux","ipad","android"]},"accent":{"editor":"color","default":"#0A84FF","options":["#0A84FF","#30D158","#FF9F0A","#BF5AF2"]},"sidebar":{"editor":"select","default":"shown","options":["shown","hidden"]},"bp":{"editor":"select","default":"narrow","options":["wide","medium","narrow"]},"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const accent = this.props.accent ?? '#0A84FF';
+    const bp = this.props.bp ?? 'wide';
+    const wide = bp === 'wide', narrow = bp === 'narrow';
+    const rot = this.props.control === 'rotary';
+    const plat = this.props.platform ?? 'mac';
+    const fonts = { mac: "-apple-system,BlinkMacSystemFont,'SF Pro Text','Helvetica Neue',sans-serif", ipad: "-apple-system,'SF Pro Text',sans-serif", windows: "'Segoe UI Variable Text','Segoe UI',sans-serif", linux: "Cantarell,'Adwaita Sans',Inter,sans-serif", android: "Roboto,'Google Sans',sans-serif" };
+    const touch = plat === 'ipad' || plat === 'android';
+    const wbtn = 'width:46px;height:52px;border:0;background:transparent;color:#F5F5F7;display:grid;place-items:center;padding:0';
+    const cbtn = 'width:28px;height:28px;border:0;border-radius:50%;background:rgba(255,255,255,.1);color:#F5F5F7;display:grid;place-items:center;padding:0';
+    const wcs = plat === 'windows' ? [{ label: 'Minimise', path: 'M0 5h10', style: wbtn }, { label: 'Maximise', path: 'M.5.5h9v9h-9z', style: wbtn }, { label: 'Close', path: 'M0 0l10 10M10 0L0 10', style: wbtn }]
+      : plat === 'linux' ? [{ label: 'Minimise', path: 'M1 8h8', style: cbtn }, { label: 'Maximise', path: 'M1.5 1.5h7v7h-7z', style: cbtn }, { label: 'Close', path: 'M1 1l8 8M9 1L1 9', style: cbtn }] : [];
+    const row = (label, val, p, last) => ({ slider: !rot, rotary: rot, dash: (150.8 * p).toFixed(1) + ' 201.1', rot: Math.round(-135 + 270 * p), label, val, aria: label + ' ' + val, pct: (p * 100).toFixed(0) + '%',
+      rowStyle: 'height:52px;padding:0 14px;display:flex;align-items:center;gap:16px;' + (last ? '' : 'border-bottom:1px solid #3A3A3C') });
+    const seg = (labels, on) => labels.map((label, i) => ({ label, pressed: i === on ? 'true' : 'false',
+      style: 'flex:1;height:32px;border:0;border-radius:7px;font-size:13px;font-weight:' + (i === on ? 600 : 400) + ';background:' + (i === on ? '#636366' : 'transparent') + ';color:#F5F5F7;box-shadow:' + (i === on ? '0 1px 3px rgba(0,0,0,.4)' : 'none') }));
+    const names = ["Standard Clean Stereo - CR", "Arena Rock Stereo - CR", "Brit Lead - HP42", "Ambient Clean - CR", "Blues Club - CR", "'80 Lead - CR", "Arena Lead Stereo - CR", "'90 Goth - CR", "Brit Crunch - HP42", "Country Tremolo - CR", "Da bASS - CR", "Death Works - CR", "Edge Delay - CR", "Love Clean - CR", "Funk Club - CR", "Hot For Ed - CR"];
+    const presets = names.slice(0, 15).map((name, i) => {
+      const cur = i === 0;
+      const drag = i === 3, line = i === 5;
+      return { liStyle: 'position:relative;border-radius:8px;' + (line ? 'box-shadow:0 2px 0 0 ' + accent + ';' : ''), grip: cur ? '#ffffffaa' : '#636366', name, bank: String(Math.floor(i / 3) + 1).padStart(2, '0'), bankStart: i % 3 === 0, label: 'ABC'[i % 3], labelColor: cur ? '#ffffffcc' : '#98989D',
+        style: 'width:100%;height:36px;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:0 10px 0 8px;border:0;border-radius:8px;text-align:left;font-size:13px;' + (drag ? 'box-shadow:0 6px 18px rgba(0,0,0,.55);transform:scale(1.02);' : '') + 'background:' + (cur ? accent : (drag ? '#48484A' : 'transparent')) + ';color:' + (cur ? '#fff' : '#F5F5F7') };
+    });
+    const slots = [['Noise Gate', 0], ['Virtual Capo', 0], ['Expression', 0, 0, 0, 1], ['Compressor', 1], ['Phaser', 0], ['Overdrive', 1], ['Amp', 1, 1], ['Cab IR', 1], ['EQ', 1], null, ['Chorus', 1, 0, 1], ['Delay', 0, 1], ['Reverb', 1, 1], null];
+    const icons = {
+      'Noise Gate': 'M4 17v-2M8 17v-6M12 17V6M16 17v-6M20 17v-2M3 20.5h18',
+      'Virtual Capo': 'M6 4v16M10 4v16M14 4v16M18 4v16M4 10h16',
+      'Dual Detune': 'M3 9c3-4 6-4 9 0M12 15c3 4 6 4 9 0M3 15h6M15 9h6',
+      'Expression': 'M4 17l14-8 2 4L6 21z',
+      'Classic Pitch': 'M8 19V5M5 8l3-3 3 3M16 5v14M13 16l3 3 3-3',
+      'Parametric EQ': 'M3 14c3 0 3-6 6-6s3 6 6 6 3-2 6-2',
+      'Crossover': 'M4 6l8 12M20 6l-8 12M4 18h4',
+      'Pickup Sim': 'M4 8h16v8H4zM8 8v8M12 8v8M16 8v8',
+      'Wah': 'M4 19h16M7 19l3-12h4l3 12M12 7v12',
+      'Compressor': 'M12 3v7M9 7l3 3 3-3M12 21v-7M9 17l3-3 3 3M4 12h16',
+      'Chorus': 'M2 12c2-8 4-8 6 0s4 8 6 0 4-8 6 0',
+      'Flanger': 'M2 8c2-5 4-5 6 0s4 5 6 0 4-5 6 0M2 16c2-5 4-5 6 0s4 5 6 0 4-5 6 0',
+      'Phaser': 'M4 12a8 8 0 1016 0 8 8 0 10-16 0M8 12a4 4 0 108 0',
+      'Tremolo': 'M3 12h2l2-6 3 12 3-12 3 12 2-6h3',
+      'Overdrive': 'M13 3L5 14h6l-1 7 8-11h-6z',
+      'Amp': 'M4 5h16v14H4zM4 10h16M8 7.5h.01M12 7.5h.01M16 7.5h.01M9 15.5a3 3 0 106 0 3 3 0 10-6 0',
+      'Cab IR': 'M5 3h14v18H5zM9 15.5a3 3 0 106 0 3 3 0 10-6 0M12 7h.01',
+      'EQ': 'M6 4v16M12 4v16M18 4v16M4 14h4M10 8h4M16 16h4',
+      'Delay': 'M4 8v8M9 6v12M14 9v6M19 11v2',
+      'Reverb': 'M8 8a6 6 0 010 8M12 5a10 10 0 010 14M16 3a14 14 0 010 18'
+    };
+    const pool = [['Noise Gate', 0, 1], ['Compressor', 0, 1], ['Dynamic Comp', 1, 1], ['Expression', 0, 1], ['Wah', 0, 1], ['Overdrive', 0, 1], ['Virtual Capo', 0, 1], ['Dual Detune', 0, 1], ['Classic Pitch', 1, 1], ['Chorus', 0, 2], ['Flanger', 0, 2], ['Phaser', 0, 2], ['Tremolo', 0, 2], ['Vintage Chorus', 1, 1], ['Vintage Flanger', 1, 1], ['Detune Chorus', 1, 1], ['Rotary', 1, 1], ['Amp', 0, 1], ['Cab IR', 0, 1], ['EQ', 1, 2], ['Parametric EQ', 1, 1], ['Crossover', 1, 1], ['Delay', 1, 2], ['Reverb', 1, 2], ['Pickup Sim', 1, 1]];
+    const pick = pool.map(([name, a, t]) => ({ name, icon: icons[name] || icons['Chorus'], dis: a === 0 ? '#636366' : '#F5F5F7', tag: 'Available ' + a + '/' + t }));
+    const chain = slots.map((s) => {
+      if (!s) return { empty: true, block: false };
+      const [name, on, fixed, sel, drag] = s;
+      return { empty: false, block: true, name, icon: icons[name], fixed: !!fixed, pressed: sel ? 'true' : 'false',
+        led: 'width:6px;height:6px;border-radius:50%;background:' + (on ? '#30D158' : '#636366'),
+        style: 'width:68px;height:84px;flex:none;box-sizing:border-box;padding:8px 5px 7px;border-radius:10px;display:flex;flex-direction:column;justify-content:space-between;align-items:center;border:0;background:' + (sel ? accent : '#2C2C2E') + ';color:' + (sel ? '#fff' : (on ? '#F5F5F7' : '#98989D')) + (drag ? ';transform:translateY(-6px) scale(1.06);box-shadow:0 10px 24px rgba(0,0,0,.6);outline:2px solid #FF453A;outline-offset:1px' : '') };
+    });
+    const mi = (label, key, o = {}) => ({ label, key, keyColor: o.sel ? '#ffffffbb' : '#98989D', style: 'height:30px;padding:0 10px;border-radius:6px;display:flex;justify-content:space-between;align-items:center;color:' + (o.red ? '#FF453A' : '#F5F5F7') + ';background:' + (o.sel ? accent : 'transparent') });
+    const menu = [mi('Copy', '⌘C', { sel: true }), mi('Paste', '⌘V'), mi('Duplicate', '⌘D'), mi('Rename', '↩'), mi('Export…', ''), mi('Delete', '⌫', { red: true })];
+    return {
+      W: { wide: 1360, medium: 900, narrow: 390 }[bp], H: narrow ? 844 : 880,
+      leftStyle: 'display:flex;align-items:center;gap:8px;width:' + (wide ? 190 : narrow ? 52 : 150) + 'px',
+      rightStyle: 'display:flex;align-items:center;justify-content:flex-end;gap:12px;width:' + (wide ? 780 : 200) + 'px',
+      showMenuBtn: true, sbOn: String(!narrow && this.props.sidebar !== 'hidden'), showToggle: wide, showMaster: wide, showTap: !wide, tempoLabel: wide ? 'Preset tempo' : 'Tempo', tempoVal: wide ? '120.0 BPM' : '184.2 BPM', showSidebar: !narrow && this.props.sidebar !== 'hidden', sideW: wide ? 260 : 200,
+      titleW: wide ? 280 : 0,
+      pad: narrow ? '16px 16px 0' : '22px 28px 0',
+      secExtra: wide ? '' : 'overflow-y:auto',
+      colsStyle: wide ? 'flex:1;min-height:0;display:flex;gap:20px' : 'display:flex;flex-direction:column;gap:20px;padding-bottom:16px',
+      colStyle: wide ? 'flex:1' : 'flex:none',
+      footStyle: narrow ? 'flex:none;display:flex;flex-direction:column;align-items:stretch;gap:0;padding:6px 16px;background:#2A2A2C;border-top:1px solid #000' : 'height:56px;flex:none;display:flex;align-items:center;gap:' + (wide ? 28 : 16) + 'px;padding:0 ' + (wide ? 28 : 16) + 'px;background:#2A2A2C;border-top:1px solid #000',
+      narrowCss: narrow ? '.prow{flex-wrap:wrap !important;height:auto !important;padding:8px 14px !important;gap:0 12px !important}.prow>span:first-child{flex:1 !important;width:auto !important}.prow>span:last-child{order:2;width:auto !important}.prow>div{order:3;flex:0 0 100% !important}.lvl{flex:none !important}' : '',
+      font: fonts[plat], radius: { mac: 12, windows: 8, linux: 12, ipad: 0, android: 0 }[plat],
+      isMac: plat === 'mac', hasAppTitle: plat === 'windows' || plat === 'linux',
+      showStatus: touch, statusLeft: plat === 'ipad' ? '9:41   Fri 4 Dec' : '9:41',
+      showHome: touch, homeW: plat === 'ipad' ? 140 : 110,
+      showWc: wcs.length > 0, wc: wcs, wcWrap: plat === 'windows' ? 'display:flex;margin:0 -16px 0 8px' : 'display:flex;gap:10px;margin-left:12px',
+      pick, pickLeft: wide ? 760 : (narrow ? 12 : 440), accent, presets, chain, menu, gridStyle: rot ? 'display:grid;grid-template-columns:repeat(' + (bp === 'narrow' ? 2 : 4) + ',1fr)' : '',
+      segCtl: seg(['Sliders', 'Dials'], rot ? 1 : 0),
+      levels: (wide ? [] : [{ label: 'Global volume', val: '-1.1 dB', pct: '98%' }]).concat([{ label: 'Preset level', val: '0.0 dB', pct: '75%' }]),
+      modes: seg(['Chorus', 'Flanger', 'Phaser'], 0),
+      shapes: seg(['Triangle', 'Sine', 'Square'], 0),
+      mod: [row('Rate', '0.27 Hz', 0.12), row('Depth', '50 %', 0.5), row('Dry-Wet', '18 %', 0.18), row('Level', '100 %', 1, true)],
+      tone: [row('Emphasis', '50 %', 0.5), row('Hi-Cut', '18000 Hz', 0.9), row('Lo-Cut', '20 Hz', 0.02), row('Stereo phase', '0 deg', 0)],
+      trem: [row('Rate', '4.00 Hz', 0.4), row('Depth', '25 %', 0.25), row('Waveform', '0 %', 0), row('Stereo phase', '0 deg', 0, true)]
+    };
+  }
+}
+</script>
+</body>
+</html>

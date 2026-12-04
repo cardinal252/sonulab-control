@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Settings</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+button{font-family:inherit;color:inherit;cursor:pointer}
+button:focus-visible{outline:3px solid {{accent}}66;outline-offset:1px}
+</style>
+</helmet>
+<div style="width:1360px;height:880px;display:flex;flex-direction:column;background:#1C1C1E;color:#F5F5F7;font-family:-apple-system,BlinkMacSystemFont,'SF Pro Text','Helvetica Neue',sans-serif;font-size:13px;letter-spacing:-.01em;overflow:hidden;border-radius:12px">
+<header style="height:52px;flex:none;display:flex;align-items:center;padding:0 16px;background:#2A2A2C;border-bottom:1px solid #000">
+  <div style="width:240px;display:flex;align-items:center;gap:8px"><span style="width:12px;height:12px;border-radius:50%;background:#FF5F57"></span><span style="width:12px;height:12px;border-radius:50%;background:#FEBC2E"></span><span style="width:12px;height:12px;border-radius:50%;background:#28C840"></span></div>
+  <div style="flex:1;text-align:center;font-size:15px;font-weight:600">Settings</div>
+  <div style="width:240px;display:flex;justify-content:flex-end"><button type="button" style="height:32px;padding:0 16px;border:0;border-radius:8px;background:{{accent}};color:#fff;font-size:13px;font-weight:500">Done</button></div>
+</header>
+<div style="flex:1;display:flex;min-height:0">
+  <nav aria-label="Settings sections" style="width:240px;flex:none;background:#242426;border-right:1px solid #000;padding:12px 8px">
+    <sc-for list="{{nav}}" as="n" hint-placeholder-count="8"><button type="button" aria-current="{{n.cur}}" style="{{n.style}}"><span>{{n.label}}</span></button></sc-for>
+  </nav>
+  <main style="flex:1;min-width:0;padding:28px 40px;overflow:hidden;display:flex;flex-direction:column;gap:22px">
+    <h1 style="margin:0;font-size:28px;font-weight:700;letter-spacing:-.02em">Input and output</h1>
+    <div style="max-width:700px;display:flex;flex-direction:column;gap:22px">
+      <div>
+        <div style="font-size:11px;font-weight:600;color:#98989D;margin:0 0 6px 14px">Input</div>
+        <div style="background:#2C2C2E;border-radius:12px;overflow:hidden"><sc-for list="{{gIn}}" as="r" hint-placeholder-count="4"><div style="{{r.rowStyle}}"><span style="flex:1;color:{{r.labelColor}}">{{r.label}}</span>
+          <sc-if value="{{r.isValue}}" hint-placeholder-val="{{ true }}"><span style="color:#98989D">{{r.val}}</span></sc-if>
+          <sc-if value="{{r.isSlider}}" hint-placeholder-val="{{ false }}"><div style="width:240px;height:44px;position:relative" role="img" aria-label="{{r.label}} {{r.val}}"><div style="position:absolute;left:0;right:0;top:20px;height:4px;border-radius:2px;background:#48484A"></div><div style="position:absolute;left:0;top:20px;height:4px;border-radius:2px;background:{{accent}};width:{{r.pct}}"></div><div style="position:absolute;top:8px;left:{{r.pct}};margin-left:-14px;width:28px;height:28px;border-radius:50%;background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.45)"></div></div><span style="width:64px;text-align:right;color:#98989D">{{r.val}}</span></sc-if>
+        </div></sc-for></div>
+      </div>
+      <div>
+        <div style="font-size:11px;font-weight:600;color:#98989D;margin:0 0 6px 14px">Output</div>
+        <div style="background:#2C2C2E;border-radius:12px;overflow:hidden"><sc-for list="{{gOut}}" as="r" hint-placeholder-count="3"><div style="{{r.rowStyle}}"><span style="flex:1;color:{{r.labelColor}}">{{r.label}}</span>
+          <sc-if value="{{r.isValue}}" hint-placeholder-val="{{ true }}"><span style="color:#98989D">{{r.val}}</span><svg width="8" height="14" viewBox="0 0 8 14" fill="none" stroke="#636366" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 1l6 6-6 6"/></svg></sc-if>
+          <sc-if value="{{r.isSwitch}}" hint-placeholder-val="{{ false }}"><button type="button" role="switch" aria-checked="{{r.on}}" aria-label="{{r.label}}" style="width:60px;height:44px;margin:-6px -8px -6px 0;border:0;background:transparent;padding:0;display:grid;place-items:center"><span style="{{r.track}}"><span style="{{r.knob}}"></span></span></button></sc-if>
+        </div></sc-for></div>
+      </div>
+      <div>
+        <div style="font-size:11px;font-weight:600;color:#98989D;margin:0 0 6px 14px">Chain</div>
+        <div style="background:#2C2C2E;border-radius:12px;overflow:hidden"><sc-for list="{{gChain}}" as="r" hint-placeholder-count="2"><div style="{{r.rowStyle}}"><button type="button" style="flex:1;height:44px;border:0;background:transparent;text-align:left;font-size:13px;color:{{r.labelColor}}">{{r.label}}</button></div></sc-for></div>
+        <div style="margin:6px 14px 0;font-size:11px;color:#636366">These ask for confirmation first. Clearing the chain doesn't touch saved presets until you save.</div>
+      </div>
+      <div>
+        <div style="font-size:11px;font-weight:600;color:#98989D;margin:0 0 6px 14px">Danger zone</div>
+        <div style="background:#2C2C2E;border-radius:12px;overflow:hidden"><div style="height:52px;padding:0 14px;display:flex;align-items:center"><button type="button" style="flex:1;height:44px;border:0;background:transparent;text-align:left;font-size:13px;color:#FF453A">Factory reset…</button></div></div>
+      </div>
+    </div>
+  </main>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"accent":{"editor":"color","default":"#0A84FF","options":["#0A84FF","#30D158","#FF9F0A","#BF5AF2"]},"$preview":{"width":1360,"height":880}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const accent = this.props.accent ?? '#0A84FF';
+    const base = (last) => 'min-height:52px;padding:0 14px;display:flex;align-items:center;gap:12px;' + (last ? '' : 'border-bottom:1px solid #3A3A3C');
+    const val = (label, v, last) => ({ label, val: v, isValue: true, isSlider: false, isSwitch: false, labelColor: '#F5F5F7', rowStyle: base(last) });
+    const sl = (label, v, p, last) => ({ label, val: v, pct: (p * 100).toFixed(0) + '%', isValue: false, isSlider: true, isSwitch: false, labelColor: '#F5F5F7', rowStyle: base(last) });
+    const sw = (label, on, last) => ({ label, isValue: false, isSlider: false, isSwitch: true, on: String(on), labelColor: '#F5F5F7', rowStyle: base(last),
+      track: 'width:51px;height:31px;border-radius:16px;position:relative;display:block;background:' + (on ? '#30D158' : '#48484A'),
+      knob: 'position:absolute;top:2px;width:27px;height:27px;border-radius:50%;background:#fff;box-shadow:0 2px 4px rgba(0,0,0,.3);' + (on ? 'right:2px' : 'left:2px') });
+    const act = (label, last, red) => ({ label, labelColor: red ? '#FF453A' : accent, rowStyle: base(last) });
+    const items = ['Input and output', 'Controllers', 'MIDI', 'Tuner', 'Chain', 'Device', 'App', 'About'];
+    return {
+      accent,
+      nav: items.map((label, i) => ({ label, cur: String(i === 0), style: 'width:100%;height:40px;display:flex;align-items:center;padding:0 12px;border:0;border-radius:8px;text-align:left;font-size:14px;background:' + (i === 0 ? accent : 'transparent') + ';color:' + (i === 0 ? '#fff' : '#F5F5F7') })),
+      gIn: [sl('In 1 digital gain', '0.0 dB', 0.5), sl('In 2 digital gain', '0.0 dB', 0.5), val('In 1 connected', 'No'), val('In 2 connected', 'No', true)],
+      gOut: [val('Headphones', 'Stereo'), sw('Ground lift', false), val('Encoder mode', 'Clockwise', true)],
+      gChain: [act('Clear chain…', false), act('Load default chain…', true)]
+    };
+  }
+}
+</script>
+</body>
+</html>

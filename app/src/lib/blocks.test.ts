@@ -1,0 +1,119 @@
+import { describe, expect, it } from "vitest";
+import fx from "../../public/tree.json";
+import { Tree, chainSlots } from "./model";
+import { ICONS, PICKER, availability, blockIcon, blockName, blockPool, isFixedBlock, effectiveBlock } from "./blocks";
+
+const tree = () => new Tree(fx.nodes as any);
+
+describe("block display names and icons", () => {
+  it("every block in the fixture's chain (and Master) has a display name with an icon", () => {
+    const t = tree();
+    const paths = [...chainSlots(t).map((s) => s.path).filter((p): p is string => !!p), "root\\app\\output"];
+    expect(paths.length).toBeGreaterThan(10);
+    for (const p of paths) {
+      const name = blockName(t, p);
+      expect(blockIcon(name), `${p} -> ${name}`).toBeTruthy();
+    }
+  });
+  it("names effects like the design, keeping device paths", () => {
+    const t = tree();
+    expect(blockName(t, "root\\app\\gate")).toBe("Noise Gate");
+    expect(blockName(t, "root\\app\\pitch")).toBe("Virtual Capo");
+    expect(blockName(t, "root\\app\\pitch_time")).toBe("Classic Pitch");
+    expect(blockName(t, "root\\app\\drive")).toBe("Overdrive");
+    expect(blockName(t, "root\\app\\ir")).toBe("Cab IR");
+    expect(blockName(t, "root\\app\\eq")).toBe("EQ");
+    expect(blockName(t, "root\\app\\mod")).toBe("Chorus"); // named after its mode
+    expect(isFixedBlock("root\\app\\amp")).toBe(true);
+    expect(isFixedBlock("root\\app\\gate")).toBe(false);
+  });
+  it("covers every icon the design boards define", () => {
+    const design = ["Noise Gate", "Virtual Capo", "Dual Detune", "Expression", "Wah", "Compressor", "Chorus", "Flanger", "Phaser", "Tremolo", "Overdrive", "Amp", "Cab IR", "EQ", "Delay", "Reverb"];
+    for (const n of design) expect(ICONS[n]).toBeTruthy();
+  });
+  it("the picker covers every block type, each effect with an icon, and lists Expression and Wah separately", () => {
+    const t = tree();
+    const blocks = [...t.nodes.values()].filter((n) => n.itemType === "block").map((n) => n.desc);
+    const covered = new Set(PICKER.map((e) => e.desc));
+    expect([...new Set(blocks)].filter((d) => !covered.has(d))).toEqual([]);
+    for (const e of PICKER) expect(blockIcon(e.label), e.label).toBeTruthy();
+    for (const l of ["Expression", "Wah", "Vintage Chorus", "Vintage Flanger", "Detune Chorus", "Rotary", "Chorus", "Flanger", "Phaser", "Tremolo"]) expect(PICKER.some((e) => e.label === l)).toBe(true);
+    expect(PICKER.some((e) => e.label === "Volume")).toBe(false);
+  });
+  it("every block instance has a named icon", () => {
+    const t = tree();
+    for (const n of t.nodes.values()) if (n.itemType === "block") {
+      expect(blockIcon(blockName(t, n.path)), n.path).toBeTruthy();
+    }
+  });
+});
+
+describe("picker availability (n/m by block type)", () => {
+  const t = tree();
+  const placed = chainSlots(t).map((s) => s.path).filter((p): p is string => !!p);
+  const av = (label: string, inChain = placed) => availability(t, inChain, PICKER.find((e) => e.label === label)!);
+  it("counts instances sharing a desc", () => {
+    expect(blockPool(t, "Mod Engine")).toHaveLength(2);
+    expect([av("Chorus").m, av("EQ").m, av("Delay").m, av("Reverb").m, av("Compressor").m]).toEqual([2, 2, 2, 2, 1]);
+  });
+  it("derives n from the router; unplaced types are available", () => {
+    expect(av("Dynamic Comp")).toMatchObject({ n: 1, m: 1, enabled: true, badge: "Available 1/1" });
+    expect(av("Vintage Chorus").badge).toBe("Available 1/1");
+    expect(av("Detune Chorus").enabled).toBe(true);
+    expect(av("Rotary").enabled).toBe(true);
+    expect(av("Classic Pitch").enabled).toBe(true);
+  });
+  it("greys out types fully in the chain, fixed-slot blocks included", () => {
+    for (const l of ["Noise Gate", "Compressor", "Overdrive", "Amp", "Cab IR", "Virtual Capo", "Dual Detune"]) expect(av(l), l).toMatchObject({ n: 0, enabled: false, badge: "Available 0/1" });
+    // Mod Engine: both instances placed -> 0/2 for all four mod effects
+    for (const l of ["Chorus", "Flanger", "Phaser", "Tremolo"]) expect(av(l)).toMatchObject({ n: 0, m: 2, enabled: false });
+    // Graphic EQ: one of two placed
+    expect(av("EQ")).toMatchObject({ n: 1, m: 2, badge: "Available 1/2" });
+    expect(av("Delay")).toMatchObject({ n: 1, m: 2 });
+    expect(av("Reverb")).toMatchObject({ n: 1, m: 2 });
+    // freeing one Mod Engine makes all four show 1/2
+    const less = placed.filter((p) => !p.endsWith("\\mod"));
+    for (const l of ["Chorus", "Phaser", "Tremolo"]) expect(av(l, less)).toMatchObject({ n: 1, m: 2, enabled: true });
+  });
+  it("Expression and Wah are two entries sharing the one exp instance: 1/1 until placed, then 0/1", () => {
+    for (const l of ["Expression", "Wah"]) {
+      expect(availability(t, [], PICKER.find((e) => e.label === l)!)).toMatchObject({ n: 1, m: 1, enabled: true, badge: "Available 1/1" });
+      expect(av(l)).toMatchObject({ n: 0, m: 1, enabled: false, badge: "Available 0/1" });
+    }
+  });
+  it("derives the exp block's type from its folders", () => {
+    const set = (v: string, w: string) => { const x = tree(); x.apply([{ path: "root\\app\\exp\\vfold\\on_off", value: v }, { path: "root\\app\\exp\\wfolder\\on_off", value: w }]); return x; };
+    const exp = "root\\app\\exp";
+    expect(blockName(set("OFF", "OFF"), exp)).toBe("Expression");
+    expect(blockName(set("ON", "OFF"), exp)).toBe("Expression");
+    expect(blockName(set("OFF", "ON"), exp)).toBe("Wah");
+    expect(blockName(set("ON", "ON"), exp)).toBe("Wah");
+    expect(effectiveBlock(set("ON", "ON"), exp)).toBe(exp + "\\wfolder");
+    expect(effectiveBlock(set("ON", "OFF"), exp)).toBe(exp + "\\vfold");
+    expect(effectiveBlock(set("ON", "ON"), "root\\app\\gate")).toBe("root\\app\\gate");
+  });
+});
+
+describe("Poly Pitch types (Virtual Capo / Dual Detune)", () => {
+  const set = (v2: string, mode = "Transpose") => {
+    const x = tree();
+    x.apply([{ path: "root\\app\\pitch\\v2folder\\on_off", value: v2 }, { path: "root\\app\\pitch\\mode", value: mode }]);
+    return x;
+  };
+  it("is named from the second-voice folder", () => {
+    expect(blockName(set("OFF"), "root\\app\\pitch")).toBe("Virtual Capo");
+    expect(blockName(set("ON"), "root\\app\\pitch")).toBe("Dual Detune");
+  });
+  it("picker has both entries (no Pitch Shifter), sharing the one pitch instance", () => {
+    const t = tree();
+    expect(PICKER.some((e) => e.label === "Pitch Shifter")).toBe(false);
+    for (const l of ["Virtual Capo", "Dual Detune"]) {
+      const e = PICKER.find((x) => x.label === l)!;
+      expect(availability(t, [], e)).toMatchObject({ n: 1, m: 1, badge: "Available 1/1" });
+      expect(availability(t, ["root\\app\\pitch"], e)).toMatchObject({ n: 0, enabled: false });
+    }
+    const dual = PICKER.find((e) => e.label === "Dual Detune")!;
+    expect(dual.sets).toEqual(expect.arrayContaining([["v2folder\\on_off", "ON"], ["detune", -10], ["v2folder\\detune", 10], ["pan", -100], ["v2folder\\pan", 100]]));
+    expect(PICKER.find((e) => e.label === "Virtual Capo")!.sets).toEqual([["v2folder\\on_off", "OFF"]]);
+  });
+});

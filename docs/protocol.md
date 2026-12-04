@@ -1,0 +1,134 @@
+# StompStation PRO protocol notes (work in progress)
+
+Status: **inferred from static inspection only; no wire traffic captured yet.** Everything below is a hypothesis until confirmed by a capture.
+
+## Device (observed via `ioreg`, 2026-12-04)
+- USB product "StompStation PRO", vendor "SONULAB", serial `STOMPPRO-…`
+- idVendor 0x1D6B (Linux Foundation), idProduct 0x0104 (multifunction composite gadget) → embedded Linux; may expose more than one USB function (serial, possibly network).
+- Serial node on macOS: `/dev/cu.usbmodemNNNN` (CDC-ACM). VoidX holds it open while running; do not open it concurrently.
+
+## Hints from the VoidX binary (strings only; Flutter package `dsp_nodes`)
+- Transports: USB serial (libserialport, baud rate is set but irrelevant for CDC), BLE (Nordic UART service `6E400001-B5A3-F393-E0A9-E50E24DCCA9E`, RX `…0002`, TX `…0003`, MTU negotiation), network (mDNS discovery, possible TLS socket).
+- Model: the device exposes a **node tree** ("NodesSystem"). Messages mentioned: `browse` (`browse root`), `browse_response`, per-node notification subscribe/unsubscribe, "SENDING: …" debug, "Unknown command '…'", a `DATA` command, `UPD` packets for firmware update, "Unsupported protocol version" (a version handshake exists).
+- The app builds the system "from string" → the tree description is probably text (JSON-like or custom) and the UI is generated from it, matching the data-driven UI design in PLAN.md.
+- Presets are exported as "preset bundles" (files with names and content, per preset list/slot).
+- Cloud (Firebase) features are separate from device control.
+
+## Open questions (to answer by capture)
+1. Framing on serial (newline, length prefix, COBS, SLIP?).
+2. Exact grammar of `browse`, `get`, `set`, subscribe and notifications.
+3. Version handshake and auth ("set password" exists in the UI).
+4. Preset bundle file format and the transfer (`DATA`) command.
+5. Whether the unit also offers a network API.
+
+## How to capture (Apple Silicon cannot sniff USB)
+- Windows: install VoidX for Windows + USBPcap + Wireshark; capture the StompStation USB device while changing one control at a time.
+- Linux host with the unit attached and VoidX in a Windows VM using USB passthrough, with `modprobe usbmon` + Wireshark on `usbmonN`.
+- BLE: Apple PacketLogger (Additional Tools for Xcode) with VoidX connected over Bluetooth.
+
+---
+## Update 2026-12-04: findings from the vendor's public repo
+Source: https://github.com/voidxdevteam/voidx-public-app (GPL-3.0; firmware for the sibling "Mini Stomp-X", ESP32). The engine (`libvoidx.a`) is closed, but headers are public. The same VoidX app drives these devices, so the node protocol is shared. (Also public: `stomp_pro_usb_win_driver` — the PRO's Windows USB audio driver, C++.)
+
+**Confirmed from headers (`Node.hpp` and friends)**
+- The device exposes a tree of `Node`s. Node types: `float`, `enum`, `item`, `action`, `list`, `plist` (parameter list / preset), `ctrl`, `array`. Item sub-types: `string`, `system`, `color`, `hfolder`, `sfolder`, `vfolder`, `vfolder_tc`, `module`. Action types: `smp`, `smp_cfm`; status `idle`/`run`.
+- Nodes serialise to **JSON** (`getJSON(description, recursive)`, incremental `getJSON_after(…, after, older, time, include_leaf)`) → the app can poll/subscribe for changes since a timestamp. Observed JSON keys: `value`, `action_type`, `style`, `type`, `desc`, `item_type`, `def`, `enc`, `unit`, `ref`, `src`, `options`, `index`, `save`, `shape`, `decimals`, `inverted`, `children`, `visible`, `parameter`, `display_name`.
+- Float nodes: `min`, `max`, `default`, `unit`, `shape` (0.49–0.51 linear, else log/antilog curve), `inverted`, `decimals`. Enum nodes: `options` + `value`. OnOff is an enum `ON`/`OFF`.
+- Lists (`NodeList`) = preset storage: fixed element count/size, 32-byte names, chunked read/write (`parseReadJSON`, `parseWriteJSON`, `writeStatusJSON`).
+- Request entry point: `ComInterface::processRequest(std::string) -> std::string` (so strictly request/response strings); packet size 10000, poll interval 10 ms. Same handler is used for UART (`Serial`), BLE (Nordic UART) and Wi-Fi (TCP/UDP on a port, mDNS). Keys seen near the parser: `path`, `recursive`, `after`, `older`, `time`, `hash`, `token`, `password`, `read`, `write`, `data`, `index`, `size`, `status`, `info`, `error`, `update`, `start`.
+- Auth: `Security` has `generateToken()`, `checkToken(token, hash)`, a default password and `hasPassword()` → a token handshake probably gates requests.
+- Firmware update: `Update::update_start(json)`, `Update::update_data(json)`.
+
+**Probing log (VoidX closed, port `/dev/cu.usbmodem2101`)**
+- Listening 5 s: nothing sent unsolicited.
+- Sent `\n`, `\r\n`, `browse root\n`, `browse\n`, `help\n`, `{}\n`, `{"cmd":"browse"}\n`: **no reply to any**. Likely the real request needs a specific JSON shape and/or a token/login first, or the control channel isn't this port's raw stream. Stop guessing; capture the real exchange.
+
+**Licensing note**: headers are GPL-3.0. Re-implement the protocol from observed behaviour; do not copy their code into a non-GPL project.
+
+**Next best options**
+1. Windows capture (USBPcap + Wireshark) of VoidX's real exchange: fastest path to exact request grammar and the token handshake.
+2. Disassemble `ComInterface::processRequest` in `libvoidx.a` (ELF objects with symbols; needs an Xtensa/RISC-V-capable tool such as Ghidra). Slower, but works offline with no hardware.
+
+---
+## Update 2026-12-04 (later): request grammar from `libvoidx.a` literals
+`llvm-ar x libvoidx.a` → `ComInterface.cpp.obj` (Xtensa ELF, ESP32). The `.rodata` string table of `ComInterface::processRequest(std::string)` (in order of appearance) is:
+
+`"\r\n"`, `"token "`, `" n\r\n"`, `" y\r\n"`, `"browse "`, `"dwrite "`, `"dread "`, `"list"`, `"read "`, `"write "`, `"supd "`, `"upd "`
+
+Interpretation (hypothesis, not yet confirmed on the wire):
+- **Framing: text lines terminated by CRLF** (not JSON-RPC, not binary).
+- **Verbs** (each followed by a space and arguments): `token <t>`, `browse <path>`, `read <path>`, `write <path> <value>`, `dread` / `dwrite` (data/chunked read & write, used for preset lists and files), `list`, `upd` / `supd` (firmware update start/data).
+- **Replies**: JSON bodies from `Node::getJSON` for browse/read; short acknowledgements ending ` y\r\n` (ok) or ` n\r\n` (rejected).
+- `token <t>` establishes a session token checked by `Security::checkToken(token, hash)`; the Dart side's `last_token`/`read_time` fields suggest a per-connection token and a timeout.
+
+**Probing on the PRO's CDC port after this (VoidX closed, DTR/RTS asserted, 115200 8N1)**: sent `token test\r\n`, `token \r\n`, `browse root\r\n`, `browse \r\n`, `list\r\n` → **still no bytes back**. So either (a) the PRO firmware differs from the Mini Stomp-X (the PRO's USB IDs are a Linux gadget, not ESP-IDF), (b) a handshake/token or different path syntax is required before it answers, or (c) VoidX uses another USB function/interface. Not resolved without seeing VoidX's real session.
+
+Xtensa disassembly of `processRequest` was not possible with the installed LLVM 22 (no Xtensa disassembler) and capstone 5 (no Xtensa). Options: `pip install capstone>=6` in a venv, or Ghidra (Xtensa module).
+
+---
+## Update 2026-12-04 (disassembly of `ComInterface::processRequest`, Mini Stomp-X / ESP32 build)
+Method: capstone 6.0 (Xtensa) + pyelftools on `ComInterface.cpp.obj` extracted from `libvoidx.a`. Decode is partly desynchronised on density instructions, so the following comes from the ordered call/relocation list, not full instruction-level reading. Treat as strong hypothesis.
+
+**Flow of `processRequest(request)`**
+1. `Security::hasPassword()` first → authentication gate.
+2. `memchr` for `\r\n` → the input may contain several CRLF-terminated lines; each is handled in turn.
+3. Dispatch by prefix (`strncmp`), in this order:
+   - `token ` → `Security::checkToken(token, hash)`; on success the reply ends ` y\r\n`, otherwise ` n\r\n` (reply = request echoed + ` y`/` n`, via `basic_string::append`). `Security::generateToken()` produces a **16-hex-digit random token** (`%02X`×8, `esp_fill_random`) — the device-issued challenge/nonce.
+   - `browse <path>` → `Node::pathToNode(path)` → `Node::getJSON(description, recursive)` → JSON reply.
+   - `dwrite <path> …` → `NodeList::parseWriteJSON` → `NodeList::writeStatusJSON` (chunked write into a preset list).
+   - `dread <path> …` → `NodeList::parseReadJSON` (chunked read from a list).
+   - `list` → `Node::getJSON_after(…, time)` using `esp_timer_get_time` — **changes since last poll** (the app's subscription mechanism).
+   - `read <path>` / `write <path> <json>` → `Node::parseJSON` (set node values).
+   - `supd ` → `Update::update_start`; `upd ` → `Update::update_data` (OTA).
+4. `Security::generateHash` mixes the password with the constant `voidxdevteam` (hash scheme TBD); the stored value is a node `Password` (`pwd`) in the tree.
+
+**Reality check on the PRO.** This library is the *Mini Stomp-X* (ESP32). The StompStation PRO enumerates as a Linux-gadget USB device, so its server is likely a different implementation of the same text protocol, and possibly a different transport/port. Sending the above (with CRLF, DTR/RTS asserted) to `/dev/cu.usbmodem2101` produced no reply, including a bare `token \r\n`. Unresolved.
+
+**Next cheap experiments (before resorting to a Windows VM)**
+1. BLE: connect to the PRO's Nordic UART service (6E400001…) and send `token \r\n`; BLE is the same handler on the Mini X and is documented in VoidX strings. Needs a BLE client (e.g. `bleak` in a venv) and the unit advertising.
+2. Network: check whether the PRO advertises mDNS (Wi-Fi/Ethernet) and speaks the same lines over TCP.
+3. If neither answers: Windows VM (Parallels/QEMU) + USBPcap + VoidX for Windows.
+
+---
+## CONFIRMED 2026-12-04: USB works. Protocol verified on the wire and against the official spec
+Official spec: https://www.voidxdevteam.com/voidx-control/voidx-protocol/ (linked from /voidx-control/getting-started/). Our observations match it.
+
+**Why earlier probes failed:** requests are terminated by a **NUL byte (0x00)**, not CRLF. CRLF only separates multiple commands/response lines *inside* one frame.
+
+**Framing**
+- Frame = one or more lines separated by `\r\n`, ended by a single `\0`. Both sides wait for `\0` before processing. Client sends a request, then waits for the response (resend only after a timeout; value unspecified).
+- USB: `/dev/cu.usbmodem*` (CDC-ACM), 115200 8N1 (baud irrelevant), assert DTR/RTS. VoidX does NOT hold the port exclusively while idle, but do not run both at once.
+- Same framing for BLE (Nordic UART) and Wi-Fi (TCP; mDNS `_http._tcp`, instance `voidx…`, TXT `id=voidx`, `name`, `MAC`). VoidX probes discovered TCP devices every 5 s and sends `read root\sys\_name\0` on connect. (Verified with a local fake device.)
+
+**Grammar**
+```
+<verb> <path>[:<json>]\r\n ... <verb> <path>[:<json>]\0
+```
+- Paths: backslash-separated from `root`, e.g. `root\app\preset`. Names have no whitespace/slashes; a leading `_` means read-only.
+- `browse <path>` → every node (recursively) as `<path>:{desc,value,type,…meta}` lines. `read <path>` → `<path>:{"value":…}` lines (recursive). `write <path>:{"value":…}` → echo of the new value after constraint checking.
+- Verified: `read root\sys\_name\0` → `root\sys\_name:{"value":"StompStation PRO"}\0`; `_ver` → `2.2.4`; `browse root\0` → 612 nodes, ~96 KB.
+- Still undocumented officially (needs more probing or Dart analysis): list chunk transfer (`dread`/`dwrite`), `list` change polling, firmware update (`supd`/`upd`), token/password gate (`root\sys\key` empty = security off; this unit answers without a token), error responses, timeouts.
+
+**Node types seen in the PRO tree (612 nodes):** float 306, item 133, enum 130, ctrl 27, plist 6, action 5, list 4, router 1. Top-level: `root\app` (477, the signal chain/effects), `root\settings`, `root\sys`, `root\usb`, `root\presets` (list: 60 slots, `"size":32768,"chunk":128,"item_type":"pst_pst"`), `root\app\preset` (plist referencing `root\presets`), `root\app\router` (signal-chain order as `[path,"s",path,"s",…]`), IR/NAM lists (`root\nam_amp`, `root\nam_drive`, `root\ir_list`), MIDI assigns/CCs, actions such as `root\pst_up`.
+- float: `min,max,def,unit,shape,inv,decimals?`; enum: `options,def`; action: `value:"idle"`, `action_type`; ctrl: `ref` (target node), `src`.
+
+**Tooling:** `tools/usb_client.py` (request/response over USB), `tools/fake_device.py` (logging fake TCP device). `traces/browse_root.txt` is a full tree dump and contains the device's unique ID and MAC → keep out of any public repo.
+
+---
+## Writes supported by this project (safety rules)
+Only `write <path>:{"value":X}` is used, and only for float, enum and simple item nodes. The reply echoes the value the device actually holds (it may differ if the device clamps or refuses), and the client trusts that echo; a reply with an `error` key is treated as a failure. Before anything is sent, `stomp_core::Tree::validate_write` rejects: unknown nodes, read-only nodes (name starts with `_`), anything under `root\sys` (password, key, wifi, licence…) or `root\presets`, list/plist/action/router/ctrl/array nodes, non-finite or out-of-`min..max` floats, enum values outside `options`. This project never sends `dwrite`, `supd` or `upd`. Writes have only been exercised against the simulator, not yet on hardware.
+
+## Phase 2 writes (observed from VoidX against a fake pedal)
+- **Chain**: `write root\app\router:{"value":[[p0,"s",p1,"s",…,p13]]}`: 27 entries, slot `i` is entry `2*i`, "" is empty. The node also carries `def` and `fixed` (amp, delay, reverb slots). Move/add/remove are each ONE write of the full list; a block instance may appear once; fixed slots never change. `stomp_core::Chain` validates this (`Tree::validate_router_write`), and the replay of VoidX moving EQ from slot 8 to 4 is a unit test.
+- **Preset switch**: `write root\app\preset:{"value":"<name>"}` (by name). Many values change; re-read `root\app`. **Save**: same node with `{"value":"","save":"save"}` (reply unconfirmed; simulator only in this app).
+- **Preset reorder**: `dmove root\presets:{"index":i,"index2":j}`. The reply is UNKNOWN: the simulator answers with the new list as a guess, and the app refuses it on real hardware.
+- Still never sent: `dwrite`, `supd`, `upd`, anything under `root\sys`, Clear Chain's parameter resets.
+
+---
+## CONFIRMED 2026-12-04: Bluetooth LE works
+- The PRO advertises as `StompStation PRO` but does **not** list the UART service in its advertisement: find it by name, then discover services.
+- Nordic UART Service `6E400001-…` (write `…0002`, notify `…0003`), MTU 515, no pairing or token. Same NUL-terminated frames as USB; replies (e.g. `browse root`, ~88 KB) arrive as many notifications and are reassembled until the NUL.
+- One central at a time. After a disconnect the pedal takes ~10–25 s to advertise again, so reconnect scans need a ~30 s timeout. Disconnect cleanly before exiting.
+- macOS: the process needs Bluetooth permission (a shell without it aborts with SIGABRT); the Tauri app declares `NSBluetoothAlwaysUsageDescription` in `app/src-tauri/Info.plist`.
+- Implementation: `crates/core/src/ble.rs` (`stompctl --ble`, app source `ble`). Probe: `tools/ble_probe.py`.
+- Still untested: Windows/Linux/iPad BLE, and Wi-Fi.

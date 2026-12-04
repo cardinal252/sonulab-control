@@ -1,0 +1,9 @@
+[package]
+name = "stompctl"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+stomp-core = { path = "../core", features = ["serial", "ble"] }
+serde_json = "1"

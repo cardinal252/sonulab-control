@@ -1,0 +1,12 @@
+# cargo-deny config: advisories + bans only (license checks intentionally omitted;
+# add a [licenses] allow-list once verified locally with `cargo deny check licenses`).
+[graph]
+all-features = true
+
+[advisories]
+version = 2
+yanked = "warn"
+
+[bans]
+multiple-versions = "warn"
+wildcards = "allow"

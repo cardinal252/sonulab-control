@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Tuner</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+button{font-family:inherit;color:inherit;cursor:pointer}
+button:focus-visible{outline:3px solid {{accent}}66;outline-offset:1px}
+</style>
+</helmet>
+<div style="width:1360px;height:880px;display:flex;flex-direction:column;background:#1C1C1E;color:#F5F5F7;font-family:-apple-system,BlinkMacSystemFont,'SF Pro Text','Helvetica Neue',sans-serif;font-size:13px;letter-spacing:-.01em;overflow:hidden;border-radius:12px">
+
+<header style="height:52px;flex:none;display:flex;align-items:center;padding:0 16px;background:#2A2A2C;border-bottom:1px solid #000">
+  <div style="width:380px;display:flex;align-items:center;gap:8px"><span style="width:12px;height:12px;border-radius:50%;background:#FF5F57"></span><span style="width:12px;height:12px;border-radius:50%;background:#FEBC2E"></span><span style="width:12px;height:12px;border-radius:50%;background:#28C840"></span></div>
+  <div style="flex:1;display:flex;justify-content:center"><div role="group" aria-label="Tuner display" style="display:flex;padding:2px;border-radius:9px;background:rgba(118,118,128,.24);width:220px"><sc-for list="{{views}}" as="m" hint-placeholder-count="2"><button type="button" aria-pressed="{{m.pressed}}" style="{{m.style}}">{{m.label}}</button></sc-for></div></div>
+  <div style="width:380px;display:flex;justify-content:flex-end;align-items:center;gap:12px">
+    <span style="display:flex;align-items:center;gap:6px;font-size:12px;color:#98989D"><span style="width:7px;height:7px;border-radius:50%;background:#30D158"></span>StompStation PRO</span>
+    <button type="button" style="height:32px;padding:0 16px;border:0;border-radius:8px;background:{{accent}};color:#fff;font-size:13px;font-weight:500">Done</button>
+  </div>
+</header>
+
+<main style="flex:1;min-height:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:28px;padding:24px 40px">
+
+  <div style="display:flex;align-items:baseline;gap:10px;color:#98989D;font-size:14px"><span>Detected frequency</span><span style="color:#F5F5F7;font-size:20px;font-weight:500;font-variant-numeric:tabular-nums">{{freq}} Hz</span></div>
+
+  <sc-if value="{{isNeedle}}" hint-placeholder-val="{{ true }}"><div style="position:relative;width:720px;height:400px">
+    <svg width="720" height="400" viewBox="0 0 720 400" role="img" aria-label="{{aria}}">
+      <path d="M 60 360 A 300 300 0 0 1 660 360" fill="none" stroke="#2C2C2E" stroke-width="22" stroke-linecap="round"/>
+      <path d="{{zone}}" fill="none" stroke="#30D158" stroke-opacity=".55" stroke-width="22"/>
+      <sc-for list="{{ticks}}" as="t" hint-placeholder-count="11">
+        <line x1="{{t.x1}}" y1="{{t.y1}}" x2="{{t.x2}}" y2="{{t.y2}}" stroke="{{t.c}}" stroke-width="{{t.w}}" stroke-linecap="round"/>
+      </sc-for>
+      <sc-for list="{{labels}}" as="t" hint-placeholder-count="5">
+        <text x="{{t.x}}" y="{{t.y}}" fill="#98989D" font-size="13" text-anchor="middle" font-family="-apple-system,'SF Pro Text',sans-serif">{{t.text}}</text>
+      </sc-for>
+      <g transform="rotate({{needle}} 360 360)"><line x1="360" y1="360" x2="360" y2="92" stroke="{{state}}" stroke-width="5" stroke-linecap="round"/></g>
+      <circle cx="360" cy="360" r="12" fill="#F5F5F7"/>
+    </svg>
+    <div style="position:absolute;left:0;right:0;top:150px;text-align:center">
+      <div style="font-size:150px;line-height:1;font-weight:600;letter-spacing:-.04em;color:{{state}}">{{note}}<span style="font-size:48px;font-weight:500;color:#98989D;vertical-align:top;margin-left:4px">{{octave}}</span></div>
+      <div style="margin-top:8px;font-size:20px;font-variant-numeric:tabular-nums;color:{{state}}">{{centsText}}</div>
+    </div>
+    <div style="position:absolute;left:0;bottom:10px;font-size:34px;color:{{flatColor}}" aria-hidden="true">&#9837;</div>
+    <div style="position:absolute;right:0;bottom:10px;font-size:34px;color:{{sharpColor}}" aria-hidden="true">&#9839;</div>
+  </div></sc-if>
+  <sc-if value="{{isStrobe}}" hint-placeholder-val="{{ false }}"><div style="width:720px;height:400px;display:flex;flex-direction:column;align-items:center;justify-content:space-between">
+    <div style="text-align:center"><div style="font-size:110px;line-height:1;font-weight:600;letter-spacing:-.04em;color:{{state}}">{{note}}<span style="font-size:40px;font-weight:500;color:#98989D;vertical-align:top;margin-left:4px">{{octave}}</span></div>
+      <div style="margin-top:6px;font-size:20px;font-variant-numeric:tabular-nums;color:{{state}}">{{centsText}}</div></div>
+    <div style="width:720px">
+      <div style="position:relative;width:720px;height:200px;border-radius:14px;background:#000;overflow:hidden;border:1px solid #3A3A3C">
+        <svg width="720" height="200" viewBox="0 0 720 200" role="img" aria-label="{{aria}}">
+          <defs>
+            <pattern id="sb1" width="24" height="60" patternUnits="userSpaceOnUse" patternTransform="translate({{o1}} 0)"><rect width="12" height="60" fill="{{state}}"/></pattern>
+            <pattern id="sb2" width="48" height="60" patternUnits="userSpaceOnUse" patternTransform="translate({{o2}} 0)"><rect width="24" height="60" fill="{{state}}"/></pattern>
+            <pattern id="sb3" width="96" height="60" patternUnits="userSpaceOnUse" patternTransform="translate({{o3}} 0)"><rect width="48" height="60" fill="{{state}}"/></pattern>
+          </defs>
+          <rect x="0" y="10" width="720" height="60" fill="url(#sb1)"/>
+          <rect x="0" y="70" width="720" height="60" fill="url(#sb2)" opacity=".85"/>
+          <rect x="0" y="130" width="720" height="60" fill="url(#sb3)" opacity=".7"/>
+          <line x1="360" y1="0" x2="360" y2="200" stroke="#F5F5F7" stroke-width="2" stroke-dasharray="6 6" opacity=".7"/>
+        </svg>
+      </div>
+      <div style="display:flex;justify-content:space-between;margin-top:10px;color:#98989D;font-size:12px"><span>&#8592; flat: stripes drift left</span><span>still = in tune</span><span>sharp: stripes drift right &#8594;</span></div>
+    </div>
+  </div></sc-if>
+
+  <div style="width:720px;background:#2C2C2E;border-radius:12px;overflow:hidden">
+    <div style="height:52px;padding:0 8px 0 14px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #3A3A3C"><span>Tuner on pedal</span>
+      <button type="button" role="switch" aria-checked="true" aria-label="Tuner enabled" style="width:60px;height:44px;border:0;background:transparent;padding:0;display:grid;place-items:center"><span style="width:51px;height:31px;border-radius:16px;background:#30D158;position:relative;display:block"><span style="position:absolute;top:2px;right:2px;width:27px;height:27px;border-radius:50%;background:#fff;box-shadow:0 2px 4px rgba(0,0,0,.3)"></span></span></button></div>
+    <div style="height:52px;padding:0 8px 0 14px;display:flex;align-items:center;gap:16px;border-bottom:1px solid #3A3A3C"><span style="flex:1">Reference pitch (A4)</span>
+      <button type="button" aria-label="Lower reference pitch" style="width:44px;height:36px;border:0;border-radius:8px;background:rgba(118,118,128,.24);font-size:20px">&minus;</button>
+      <span style="width:80px;text-align:center;font-variant-numeric:tabular-nums">{{ref}} Hz</span>
+      <button type="button" aria-label="Raise reference pitch" style="width:44px;height:36px;border:0;border-radius:8px;background:rgba(118,118,128,.24);font-size:20px">+</button></div>
+    <div style="height:52px;padding:0 14px;display:flex;align-items:center;gap:16px"><span style="width:150px">Input level</span>
+      <div style="flex:1;height:8px;border-radius:4px;background:#48484A;overflow:hidden"><div style="width:62%;height:100%;background:#30D158"></div></div>
+      <span style="width:60px;text-align:right;color:#98989D;font-variant-numeric:tabular-nums">-14 dB</span></div>
+  </div>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"accent":{"editor":"color","default":"#0A84FF","options":["#0A84FF","#30D158","#FF9F0A","#BF5AF2"]},"view":{"editor":"select","default":"needle","options":["needle","strobe"]},"cents":{"editor":"number","default":-4},"$preview":{"width":1360,"height":880}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const accent = this.props.accent ?? '#0A84FF';
+    const view = this.props.view ?? 'needle';
+    const vb = ['Needle', 'Strobe'].map((label) => ({ label, pressed: String(label.toLowerCase() === view),
+      style: 'flex:1;height:30px;border:0;border-radius:7px;font-size:13px;font-weight:' + (label.toLowerCase() === view ? 600 : 400) + ';background:' + (label.toLowerCase() === view ? '#636366' : 'transparent') + ';color:#F5F5F7' }));
+    const cents = Math.max(-50, Math.min(50, Number(this.props.cents ?? -4)));
+    const inTune = Math.abs(cents) <= 5;
+    const state = inTune ? '#30D158' : (Math.abs(cents) <= 15 ? '#FF9F0A' : '#FF453A');
+    const cx = 360, cy = 360;
+    const pt = (deg, r) => { const a = (deg - 90) * Math.PI / 180; return [cx + r * Math.cos(a), cy + r * Math.sin(a)]; };
+    const ticks = [];
+    for (let c = -50; c <= 50; c += 5) {
+      const major = c % 10 === 0, deg = c * 1.4;
+      const [x1, y1] = pt(deg, major ? 268 : 276), [x2, y2] = pt(deg, 292);
+      ticks.push({ x1: x1.toFixed(1), y1: y1.toFixed(1), x2: x2.toFixed(1), y2: y2.toFixed(1), c: major ? '#98989D' : '#636366', w: major ? 3 : 2 });
+    }
+    const labels = [-50, -25, 0, 25, 50].map((c) => { const [x, y] = pt(c * 1.4, 236); return { x: x.toFixed(1), y: (y + 5).toFixed(1), text: c > 0 ? '+' + c : String(c) }; });
+    const [zx1, zy1] = pt(-7, 300), [zx2, zy2] = pt(7, 300);
+    const freq = (82.41 * Math.pow(2, cents / 1200)).toFixed(1);
+    return {
+      accent, state, ticks, labels, views: vb, isNeedle: view === 'needle', isStrobe: view === 'strobe',
+      o1: ((cents * 1.2) % 24).toFixed(1), o2: ((cents * 2.4) % 48).toFixed(1), o3: ((cents * 4.8) % 96).toFixed(1),
+      zone: 'M ' + zx1.toFixed(1) + ' ' + zy1.toFixed(1) + ' A 300 300 0 0 1 ' + zx2.toFixed(1) + ' ' + zy2.toFixed(1),
+      needle: (cents * 1.4).toFixed(1),
+      note: 'E', octave: '2', freq, ref: '440',
+      centsText: (cents > 0 ? '+' : cents < 0 ? '−' : '') + Math.abs(cents) + ' cents' + (inTune ? '  • in tune' : cents < 0 ? '  • flat' : '  • sharp'),
+      flatColor: cents < -5 ? state : '#48484A', sharpColor: cents > 5 ? state : '#48484A',
+      aria: 'Tuner needle at ' + cents + ' cents'
+    };
+  }
+}
+</script>
+</body>
+</html>

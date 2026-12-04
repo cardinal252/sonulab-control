@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Live view</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+button{font-family:inherit;color:inherit;cursor:pointer}
+button:focus-visible{outline:3px solid {{accent}}66;outline-offset:1px}
+</style>
+</helmet>
+<div style="width:1194px;height:834px;display:flex;flex-direction:column;background:#000000;color:#F5F5F7;font-family:-apple-system,BlinkMacSystemFont,'SF Pro Text','Helvetica Neue',sans-serif;font-size:13px;letter-spacing:-.01em;overflow:hidden">
+
+<header style="height:52px;flex:none;display:flex;align-items:center;justify-content:space-between;padding:0 20px;background:#1C1C1E;border-bottom:1px solid #2C2C2E">
+  <span style="display:flex;align-items:center;gap:6px;font-size:12px;color:#98989D"><span style="width:7px;height:7px;border-radius:50%;background:#30D158"></span>StompStation PRO · live</span>
+  <div role="group" aria-label="View" style="display:flex;padding:2px;border-radius:9px;background:rgba(118,118,128,.24);width:200px"><sc-for list="{{views}}" as="m" hint-placeholder-count="2"><button type="button" aria-pressed="{{m.pressed}}" style="{{m.style}}">{{m.label}}</button></sc-for></div>
+  <button type="button" style="height:44px;padding:0 16px;border:0;border-radius:8px;background:rgba(118,118,128,.24);font-size:13px">Edit preset</button>
+</header>
+
+<main style="flex:1;min-height:0;display:flex;flex-direction:column;padding:32px 40px 20px;gap:34px">
+
+  <section aria-label="Active preset" style="text-align:center">
+    <div style="font-size:13px;color:#98989D;font-weight:600">Bank 01 · Preset A</div>
+    <h1 style="margin:6px 0 0;font-size:76px;line-height:1.02;font-weight:700;letter-spacing:-.03em">Standard Clean Stereo - CR</h1>
+  </section>
+
+  <section aria-label="Footswitches" style="flex:1;display:flex;justify-content:center;align-items:center;gap:28px">
+    <sc-for list="{{buttons}}" as="b" hint-placeholder-count="3">
+      <div style="width:330px;display:flex;flex-direction:column;align-items:center;gap:16px">
+        <div style="{{b.cap}}"><span style="font-size:44px;font-weight:700;color:{{b.letter}}">{{b.key}}</span></div>
+        <div style="text-align:center"><div style="font-size:24px;font-weight:600;color:{{b.text}}">{{b.name}}</div><div style="margin-top:4px;font-size:14px;color:#98989D">{{b.sub}}</div></div>
+      </div>
+    </sc-for>
+  </section>
+
+  <section aria-label="Knobs" style="flex:none;display:flex;justify-content:center;gap:14px">
+    <sc-for list="{{knobs}}" as="k" hint-placeholder-count="4">
+      <div style="width:232px;height:84px;padding:0 14px;box-sizing:border-box;border-radius:14px;background:#1C1C1E;display:flex;align-items:center;gap:12px">
+        <svg width="56" height="56" viewBox="0 0 84 84" role="img" aria-label="{{k.aria}}" style="flex:none"><circle cx="42" cy="42" r="32" fill="none" stroke="#48484A" stroke-width="7" stroke-linecap="round" stroke-dasharray="150.8 201.1" transform="rotate(135 42 42)"/><circle cx="42" cy="42" r="32" fill="none" stroke="{{accent}}" stroke-width="7" stroke-linecap="round" stroke-dasharray="{{k.dash}}" transform="rotate(135 42 42)"/><circle cx="42" cy="42" r="20" fill="#3A3A3C"/><line x1="42" y1="42" x2="42" y2="28" stroke="#fff" stroke-width="4" stroke-linecap="round" transform="rotate({{k.rot}} 42 42)"/></svg>
+        <div style="min-width:0"><div style="font-size:14px;font-weight:600;white-space:nowrap"><span style="color:#98989D">[F{{k.n}}]</span> {{k.name}}</div><div style="margin-top:2px;font-size:12px;color:#98989D;white-space:nowrap">{{k.block}} · {{k.val}}</div></div>
+      </div>
+      </sc-for>
+  </section>
+
+  <section aria-label="Signal chain" style="flex:none;display:flex;gap:6px;justify-content:center">
+    <sc-for list="{{chain}}" as="c" hint-placeholder-count="12">
+      <div style="{{c.style}}"><span style="{{c.led}}"></span><span>{{c.name}}</span></div>
+    </sc-for>
+  </section>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"accent":{"editor":"color","default":"#0A84FF","options":["#0A84FF","#30D158","#FF9F0A","#BF5AF2"]},"$preview":{"width":1194,"height":834}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const accent = this.props.accent ?? '#0A84FF';
+    const dial = (n, name, block, val, p) => ({ n, name, block, val, aria: name + ' ' + val, dash: (150.8 * p).toFixed(1) + ' 201.1', rot: Math.round(-135 + 270 * p) });
+    const bt = [['A', 'Standard Clean Stereo - CR', 'Active', 1], ['B', 'Arena Rock Stereo - CR', 'Tap to switch', 0], ['C', 'Brit Lead - HP42', 'Tap to switch', 0]].map(([key, name, sub, on]) => ({
+      key, name, sub, text: on ? '#F5F5F7' : '#98989D', letter: on ? '#fff' : '#98989D',
+      cap: 'width:148px;height:148px;border-radius:50%;display:grid;place-items:center;box-sizing:border-box;background:' + (on ? accent : '#1C1C1E') + ';border:3px solid ' + (on ? accent : '#3A3A3C') + ';box-shadow:' + (on ? '0 0 0 6px ' + accent + '33' : 'none') }));
+    const slots = [['Noise Gate', 0], ['Pitch Shifter', 0], ['Compressor', 1], ['Phaser', 0], ['Overdrive', 1], ['Amp', 1], ['Cab IR', 1], ['EQ', 1], ['Chorus', 1], ['Delay', 0], ['Reverb', 1]];
+    return {
+      accent, buttons: bt,
+      views: ['Live', 'Edit'].map((label, i) => ({ label, pressed: String(i === 0), style: 'flex:1;height:36px;border:0;border-radius:7px;font-size:13px;font-weight:' + (i === 0 ? 600 : 400) + ';background:' + (i === 0 ? '#636366' : 'transparent') + ';color:#F5F5F7' })),
+      knobs: [dial(1, 'Volume', 'Global output', '-1.1 dB', 0.98), dial(2, 'Drive', 'Overdrive', '35 %', 0.35), dial(3, 'Delay', 'Delay mix', '22 %', 0.22), dial(4, 'Reverb', 'Reverb mix', '50 %', 0.5)],
+      chain: slots.map(([name, on]) => ({ name, led: 'width:6px;height:6px;border-radius:50%;background:' + (on ? '#30D158' : '#636366'), style: 'display:flex;align-items:center;gap:6px;height:30px;padding:0 10px;border-radius:15px;background:#1C1C1E;font-size:12px;color:' + (on ? '#F5F5F7' : '#636366') }))
+    };
+  }
+}
+</script>
+</body>
+</html>

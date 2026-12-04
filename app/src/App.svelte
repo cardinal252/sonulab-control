@@ -1,0 +1,69 @@
+<script lang="ts">
+  import { onMount } from "svelte";
+  import { store } from "./lib/store.svelte";
+  import { inTauri } from "./lib/api";
+  import ConnectScreen from "./components/ConnectScreen.svelte";
+  import Header from "./components/Header.svelte";
+  import PresetList from "./components/PresetList.svelte";
+  import ChainStrip from "./components/ChainStrip.svelte";
+  import BlockPanel from "./components/BlockPanel.svelte";
+  import BottomBar from "./components/BottomBar.svelte";
+  import TunerView from "./components/TunerView.svelte";
+  import SettingsView from "./components/SettingsView.svelte";
+  import UnsavedDialog from "./components/UnsavedDialog.svelte";
+  import WriteError from "./components/WriteError.svelte";
+
+  onMount(() => {
+    // Desktop app: try the pedal straight away; the connect screen shows if it is not there.
+    if (inTauri()) void store.connect("usb");
+    // Closing the window with unsaved edits asks first (desktop app), or lets the browser warn.
+    let unlisten: (() => void) | undefined;
+    if (inTauri()) {
+      void import("@tauri-apps/api/window").then(async ({ getCurrentWindow }) => {
+        const win = getCurrentWindow();
+        unlisten = await win.onCloseRequested(async (e) => {
+          if (!store.dirty) return;
+          e.preventDefault();
+          if (await store.confirmDiscard("quit")) await win.destroy();
+        });
+      });
+    }
+    const warn = (e: BeforeUnloadEvent) => { if (!inTauri() && store.dirty) e.preventDefault(); };
+    window.addEventListener("beforeunload", warn);
+    return () => { unlisten?.(); window.removeEventListener("beforeunload", warn); };
+  });
+</script>
+
+{#if store.status === "connected" && store.tree && store.view === "tuner"}
+  <TunerView />
+  <WriteError />
+{:else if store.status === "connected" && store.tree && store.view === "settings"}
+  <SettingsView />
+  <WriteError />
+  <UnsavedDialog />
+{:else if store.status === "connected" && store.tree}
+  <div class="shell">
+    <Header />
+    <div class="body">
+      <PresetList />
+      <main>
+        <div class="scroll">
+          <ChainStrip />
+          <BlockPanel />
+        </div>
+        <BottomBar />
+      </main>
+    </div>
+  </div>
+  <WriteError />
+  <UnsavedDialog />
+{:else}
+  <ConnectScreen />
+{/if}
+
+<style>
+  .shell { display: flex; flex-direction: column; height: 100%; position: relative; }
+  .body { flex: 1; display: flex; min-height: 0; position: relative; }
+  main { flex: 1; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+  .scroll { flex: 1; display: flex; flex-direction: column; min-height: 0; gap: 20px; }
+</style>

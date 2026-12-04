@@ -1,0 +1,138 @@
+//! `stompctl` — read (and, only with --allow-write, write) a StompStation PRO over USB.
+
+use serde_json::Value;
+use stomp_core::ble::BleTransport;
+use stomp_core::{serial, Client, Kind, Transport};
+
+fn usage() -> ! {
+    eprintln!(
+        "usage: stompctl [--port PATH | --ble] [--allow-write] <command>\n\n\
+         commands:\n  ports                     list StompStation USB serial ports\n  \
+         info                      name, firmware version, id\n  \
+         presets                   list preset names\n  \
+         tree [PATH]               print the node tree (default root\\app)\n  \
+         read PATH                 read one node's value\n  \
+         browse PATH               raw browse output\n  \
+         write PATH JSON           write a value (needs --allow-write)\n\n\
+         --ble connects over Bluetooth LE instead of USB (the terminal needs Bluetooth permission)."
+    );
+    std::process::exit(2);
+}
+
+fn main() {
+    if let Err(e) = run() {
+        eprintln!("error: {e}");
+        std::process::exit(1);
+    }
+}
+
+fn run() -> stomp_core::Result<()> {
+    let mut args: Vec<String> = std::env::args().skip(1).collect();
+    let allow_write = take_flag(&mut args, "--allow-write");
+    let port = take_opt(&mut args, "--port");
+    let ble = take_flag(&mut args, "--ble");
+    let Some(cmd) = args.first().cloned() else {
+        usage()
+    };
+
+    if cmd == "ports" {
+        for p in serial::find_ports()? {
+            println!("{p}");
+        }
+        return Ok(());
+    }
+
+    let transport: Box<dyn Transport> = if ble {
+        Box::new(BleTransport::connect_first()?)
+    } else {
+        match port {
+            Some(p) => Box::new(serial::SerialTransport::open(&p)?),
+            None => Box::new(serial::SerialTransport::open_first()?),
+        }
+    };
+    let mut c = Client::new(transport);
+    match (cmd.as_str(), &args[1..]) {
+        ("info", _) => {
+            let i = c.info()?;
+            println!("{} fw {} id {}", i.name, i.version, mask(&i.id));
+        }
+        ("presets", _) => {
+            let t = c.browse("root\\presets")?;
+            if let Some(Value::Array(a)) = t.get("root\\presets").map(|n| &n.value) {
+                for (i, n) in a
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, n)| n.as_str().is_some_and(|s| !s.is_empty()))
+                {
+                    println!("{:02} {}", i + 1, n.as_str().unwrap());
+                }
+            }
+        }
+        ("tree", rest) => {
+            let root = rest.first().map(String::as_str).unwrap_or("root\\app");
+            let t = c.browse(root)?;
+            for n in t.iter() {
+                let depth = n
+                    .path
+                    .matches('\\')
+                    .count()
+                    .saturating_sub(root.matches('\\').count());
+                let v = match &n.kind {
+                    Kind::Float { unit, .. } => format!("{} {unit}", n.value),
+                    _ => n.value.to_string(),
+                };
+                println!(
+                    "{}{} [{}] {}",
+                    "  ".repeat(depth),
+                    n.name(),
+                    n.desc,
+                    trunc(&v, 60)
+                );
+            }
+        }
+        ("read", [p]) => println!("{}", c.read_value(p)?),
+        ("browse", [p]) => {
+            for n in c.browse(p)?.iter() {
+                println!("{}", n.to_line());
+            }
+        }
+        ("write", [p, json]) => {
+            if !allow_write {
+                eprintln!("refusing to write: pass --allow-write to change the device");
+                std::process::exit(3);
+            }
+            let v: Value = serde_json::from_str(json)?;
+            // Same validation as the app: only the target node's metadata is needed.
+            let mut t = c.browse(p)?;
+            println!("{}", c.write_checked(&mut t, p, &v)?);
+        }
+        _ => usage(),
+    }
+    Ok(())
+}
+
+fn take_flag(args: &mut Vec<String>, f: &str) -> bool {
+    let n = args.len();
+    args.retain(|a| a != f);
+    args.len() != n
+}
+fn take_opt(args: &mut Vec<String>, f: &str) -> Option<String> {
+    let i = args.iter().position(|a| a == f)?;
+    args.remove(i);
+    (i < args.len()).then(|| args.remove(i))
+}
+fn trunc(s: &str, n: usize) -> String {
+    if s.chars().count() <= n {
+        s.to_string()
+    } else {
+        format!("{}…", s.chars().take(n).collect::<String>())
+    }
+}
+/// Don't print the whole device id by default.
+fn mask(id: &str) -> String {
+    if id.len() > 8 {
+        format!("{}…", &id[..4])
+    } else {
+        id.to_string()
+    }
+}

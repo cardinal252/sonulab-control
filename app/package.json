@@ -1,0 +1,31 @@
+{
+  "name": "stompstation-control-ui",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "gen:fixture": "node scripts/gen-fixture.mjs",
+    "dev": "pnpm gen:fixture && vite",
+    "build": "pnpm gen:fixture && vite build",
+    "check": "svelte-check --tsconfig ./tsconfig.json",
+    "test": "pnpm design:check && vitest run",
+    "tauri": "tauri",
+    "design:sync": "node ../design/gen-tokens.mjs",
+    "design:check": "node ../design/check-tokens.mjs"
+  },
+  "devDependencies": {
+    "@sveltejs/vite-plugin-svelte": "^7.3.3",
+    "@tauri-apps/cli": "^2.13.0",
+    "@testing-library/svelte": "^5.4.2",
+    "@tsconfig/svelte": "^5.0.9",
+    "jsdom": "^31.0.1",
+    "svelte": "^5.60.0",
+    "svelte-check": "^4.7.9",
+    "typescript": "^5.9.3",
+    "vite": "^8.4.1",
+    "vitest": "^5.1.2"
+  },
+  "dependencies": {
+    "@tauri-apps/api": "^2.13.0"
+  }
+}

@@ -1,0 +1,21 @@
+@import "./tokens.css";
+
+:root {
+  --font: var(--font-mac);
+  --muted: var(--color-text-secondary);
+  color-scheme: dark;
+  font-family: var(--font);
+}
+* { box-sizing: border-box; }
+html, body, #app { height: 100%; margin: 0; }
+body { background: var(--color-bg); color: var(--color-text); font-size: 13px; letter-spacing: -0.01em; -webkit-font-smoothing: antialiased; overflow: hidden; }
+button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; padding: 0; }
+button:disabled { cursor: default; }
+button:focus-visible, input:focus-visible, select:focus-visible, [tabindex]:focus-visible { outline: 3px solid color-mix(in srgb, var(--color-accent) 40%, transparent); outline-offset: 1px; }
+.dim { color: var(--muted); }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.pill-btn { height: 32px; padding: 0 14px; border-radius: var(--radius-control); background: var(--fill); font-size: 13px; }
+.pill-btn.primary { background: var(--color-accent); color: var(--color-white); font-weight: 500; }
+.pill-btn:disabled { opacity: 0.45; }
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-thumb { background: var(--color-track); border-radius: 8px; border: 2px solid transparent; background-clip: content-box; }

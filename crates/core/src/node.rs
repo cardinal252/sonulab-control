@@ -1,0 +1,420 @@
+//! Node model and the in-memory tree built from a `browse` response.
+
+use crate::error::{Error, Result};
+use crate::frame::{lenient_json, split_lines, split_path_json};
+use serde_json::Value;
+use std::collections::HashMap;
+
+pub const SEP: char = '\\';
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum Kind {
+    Item {
+        item_type: String,
+    },
+    Float {
+        min: f64,
+        max: f64,
+        def: f64,
+        unit: String,
+        shape: f64,
+        inv: bool,
+        decimals: Option<i64>,
+    },
+    Enum {
+        options: Vec<String>,
+        def: Option<String>,
+    },
+    Action {
+        action_type: String,
+    },
+    List {
+        item_type: String,
+        count: u64,
+        size: u64,
+        chunk: u64,
+    },
+    PList {
+        reference: String,
+    },
+    Ctrl {
+        reference: String,
+        src: String,
+    },
+    Router,
+    Array,
+    Other(String),
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Node {
+    pub path: String,
+    pub desc: String,
+    pub kind: Kind,
+    pub value: Value,
+    /// The full JSON object as sent by the device (includes `value`).
+    pub meta: Value,
+}
+
+fn s(v: &Value, k: &str) -> String {
+    v.get(k).and_then(Value::as_str).unwrap_or("").to_string()
+}
+fn f(v: &Value, k: &str) -> f64 {
+    v.get(k).and_then(Value::as_f64).unwrap_or(0.0)
+}
+fn u(v: &Value, k: &str) -> u64 {
+    v.get(k).and_then(Value::as_u64).unwrap_or(0)
+}
+
+impl Node {
+    pub fn parse_line(line: &str) -> Result<Node> {
+        let (path, json) = split_path_json(line);
+        let json = json.ok_or_else(|| Error::Protocol(format!("line has no JSON: {line}")))?;
+        let meta: Value = lenient_json(json)?;
+        let ty = s(&meta, "type");
+        let kind = match ty.as_str() {
+            "item" => Kind::Item {
+                item_type: s(&meta, "item_type"),
+            },
+            "float" => Kind::Float {
+                min: f(&meta, "min"),
+                max: f(&meta, "max"),
+                def: f(&meta, "def"),
+                unit: s(&meta, "unit"),
+                shape: f(&meta, "shape"),
+                inv: meta
+                    .get("inv")
+                    .map(|v| v.as_i64().map_or(v.as_bool().unwrap_or(false), |n| n != 0))
+                    .unwrap_or(false),
+                decimals: meta.get("decimals").and_then(Value::as_i64),
+            },
+            "enum" => Kind::Enum {
+                options: meta
+                    .get("options")
+                    .and_then(Value::as_array)
+                    .map(|a| {
+                        a.iter()
+                            .filter_map(|x| x.as_str().map(String::from))
+                            .collect()
+                    })
+                    .unwrap_or_default(),
+                def: meta.get("def").and_then(Value::as_str).map(String::from),
+            },
+            "action" => Kind::Action {
+                action_type: s(&meta, "action_type"),
+            },
+            "list" => Kind::List {
+                item_type: s(&meta, "item_type"),
+                count: u(&meta, "count"),
+                size: u(&meta, "size"),
+                chunk: u(&meta, "chunk"),
+            },
+            "plist" => Kind::PList {
+                reference: s(&meta, "ref"),
+            },
+            "ctrl" => Kind::Ctrl {
+                reference: s(&meta, "ref"),
+                src: s(&meta, "src"),
+            },
+            "router" => Kind::Router,
+            "array" => Kind::Array,
+            other => Kind::Other(other.to_string()),
+        };
+        Ok(Node {
+            path: path.to_string(),
+            desc: s(&meta, "desc"),
+            kind,
+            value: meta.get("value").cloned().unwrap_or(Value::Null),
+            meta,
+        })
+    }
+
+    /// Last path segment.
+    pub fn name(&self) -> &str {
+        self.path.rsplit(SEP).next().unwrap_or(&self.path)
+    }
+
+    pub fn parent_path(&self) -> Option<&str> {
+        self.path.rsplit_once(SEP).map(|(p, _)| p)
+    }
+
+    /// Names starting with `_` are read-only, and so is the tuner's live level meter (`lvl`).
+    pub fn is_read_only(&self) -> bool {
+        self.name().starts_with('_') || self.path.eq_ignore_ascii_case(TUNER_LEVEL)
+    }
+
+    /// Serialise back to a `browse`-style line.
+    pub fn to_line(&self) -> String {
+        format!(
+            "{}:{}",
+            self.path,
+            serde_json::to_string(&self.meta).unwrap_or_default()
+        )
+    }
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct Tree {
+    nodes: Vec<Node>,
+    index: HashMap<String, usize>,
+    children: HashMap<String, Vec<usize>>,
+}
+
+impl Tree {
+    /// Build a tree from the text of a `browse` response frame.
+    pub fn from_browse(frame: &str) -> Result<Tree> {
+        let mut t = Tree::default();
+        for line in split_lines(frame) {
+            if line.is_empty() {
+                continue;
+            }
+            let n = Node::parse_line(line)?;
+            let i = t.nodes.len();
+            t.index.insert(n.path.clone(), i);
+            if let Some(p) = n.parent_path() {
+                t.children.entry(p.to_string()).or_default().push(i);
+            }
+            t.nodes.push(n);
+        }
+        Ok(t)
+    }
+
+    pub fn len(&self) -> usize {
+        self.nodes.len()
+    }
+    pub fn is_empty(&self) -> bool {
+        self.nodes.is_empty()
+    }
+    pub fn iter(&self) -> impl Iterator<Item = &Node> {
+        self.nodes.iter()
+    }
+    pub fn get(&self, path: &str) -> Option<&Node> {
+        self.index.get(path).map(|&i| &self.nodes[i])
+    }
+    /// Direct children, in device order.
+    pub fn children(&self, path: &str) -> Vec<&Node> {
+        self.children
+            .get(path)
+            .map(|v| v.iter().map(|&i| &self.nodes[i]).collect())
+            .unwrap_or_default()
+    }
+    /// The node at `path` and everything beneath it, in device order.
+    pub fn subtree<'a>(&'a self, path: &'a str) -> impl Iterator<Item = &'a Node> {
+        let prefix = format!("{path}{SEP}");
+        self.nodes
+            .iter()
+            .filter(move |n| n.path == path || n.path.starts_with(&prefix))
+    }
+
+    /// Update a node's value (and its stored JSON). Returns false if unknown.
+    pub fn set_value(&mut self, path: &str, value: Value) -> bool {
+        match self.index.get(path) {
+            Some(&i) => {
+                let n = &mut self.nodes[i];
+                if let Some(o) = n.meta.as_object_mut() {
+                    o.insert("value".into(), value.clone());
+                }
+                n.value = value;
+                true
+            }
+            None => false,
+        }
+    }
+
+    /// Check that writing `value` to `path` is allowed, and return the normalised value
+    /// to send (floats become JSON numbers). This is the single safety gate for every
+    /// write path (simulator, CLI, desktop app). It never allows: unknown or read-only
+    /// (`_name`) nodes, anything under `root\sys` or `root\presets`, list/plist/action/
+    /// router/ctrl/array nodes, floats outside `min..=max` or non-finite, enum values
+    /// that are not in `options`.
+    pub fn validate_write(&self, path: &str, value: &Value) -> Result<Value> {
+        let reject = |why: &str| Err(Error::Rejected(format!("{path}: {why}")));
+        if is_protected_path(path) {
+            return reject("this part of the device is protected");
+        }
+        let node = self
+            .get(path)
+            .ok_or_else(|| Error::NotFound(path.to_string()))?;
+        if node.is_read_only() {
+            return reject("read-only");
+        }
+        match &node.kind {
+            Kind::Float { min, max, .. } => {
+                let x = value
+                    .as_f64()
+                    .or_else(|| value.as_str().and_then(|s| s.trim().parse().ok()))
+                    .filter(|x| x.is_finite());
+                match x {
+                    None => reject("not a finite number"),
+                    Some(x) if x < *min || x > *max => {
+                        reject(&format!("{x} is outside {min}..{max}"))
+                    }
+                    Some(x) => Ok(serde_json::json!(x)),
+                }
+            }
+            Kind::Enum { options, .. } => match value.as_str() {
+                Some(s) if options.iter().any(|o| o == s) => Ok(value.clone()),
+                _ => reject("not one of the allowed options"),
+            },
+            Kind::Item { .. }
+                if matches!(value, Value::String(_) | Value::Number(_) | Value::Bool(_)) =>
+            {
+                Ok(value.clone())
+            }
+            Kind::Item { .. } => reject("unsupported value type"),
+            _ => reject("this node type cannot be written"),
+        }
+    }
+
+    /// Apply a `read`/`write` response (`path:{"value":…}` lines).
+    /// Returns the nodes whose value actually changed, with their new values.
+    pub fn apply_values_changes(&mut self, frame: &str) -> Result<Vec<(String, Value)>> {
+        let mut changed = Vec::new();
+        for line in split_lines(frame) {
+            let (path, json) = split_path_json(line);
+            let Some(json) = json else { continue };
+            let v: Value = lenient_json(json)?;
+            if let Some(val) = v.get("value") {
+                if self.get(path).map(|n| &n.value) != Some(val)
+                    && self.set_value(path, val.clone())
+                {
+                    changed.push((path.to_string(), val.clone()));
+                }
+            }
+        }
+        Ok(changed)
+    }
+
+    /// Like [`Tree::apply_values_changes`] but only returns how many nodes changed.
+    pub fn apply_values(&mut self, frame: &str) -> Result<usize> {
+        Ok(self.apply_values_changes(frame)?.len())
+    }
+}
+
+/// The tuner level meter is read-only although its name has no underscore.
+pub const TUNER_LEVEL: &str = "root\\settings\\tuner\\tuner\\lvl";
+
+/// Paths that must never be written: system settings (password, key, wifi, licence…)
+/// and preset slot storage.
+pub fn is_protected_path(path: &str) -> bool {
+    let p = path.to_ascii_lowercase();
+    ["root\\sys", "root\\presets"]
+        .iter()
+        .any(|b| p == *b || p.starts_with(&format!("{b}\\")))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    const FX: &str = include_str!("../../../tests/fixtures/pro_tree.txt");
+    fn tree() -> Tree {
+        Tree::from_browse(FX).unwrap()
+    }
+    fn is_rejected(r: Result<Value>) -> bool {
+        matches!(r, Err(Error::Rejected(_)))
+    }
+    const GATE: &str = "root\\app\\gate\\threshold";
+
+    #[test]
+    fn accepts_in_range_float_and_normalises_strings() {
+        let t = tree();
+        let Kind::Float { min, max, .. } = t.get(GATE).unwrap().kind else {
+            panic!()
+        };
+        let mid = (min + max) / 2.0;
+        assert_eq!(t.validate_write(GATE, &json!(mid)).unwrap(), json!(mid));
+        assert_eq!(t.validate_write(GATE, &json!(min)).unwrap(), json!(min));
+        assert_eq!(t.validate_write(GATE, &json!(max)).unwrap(), json!(max));
+        assert_eq!(
+            t.validate_write(GATE, &json!(format!("{mid}"))).unwrap(),
+            json!(mid)
+        );
+    }
+
+    #[test]
+    fn rejects_bad_floats() {
+        let t = tree();
+        let Kind::Float { min, max, .. } = t.get(GATE).unwrap().kind else {
+            panic!()
+        };
+        for v in [
+            json!(max + 1.0),
+            json!(min - 1.0),
+            json!("NaN"),
+            json!("inf"),
+            json!("x"),
+            json!(null),
+            json!([1]),
+        ] {
+            assert!(is_rejected(t.validate_write(GATE, &v)), "{v}");
+        }
+    }
+
+    #[test]
+    fn enum_options_only() {
+        let t = tree();
+        assert!(t
+            .validate_write("root\\usb\\mode", &json!("STANDARD"))
+            .is_ok());
+        assert!(is_rejected(
+            t.validate_write("root\\usb\\mode", &json!("NOPE"))
+        ));
+        assert!(is_rejected(t.validate_write("root\\usb\\mode", &json!(1))));
+        assert!(t
+            .validate_write("root\\app\\gate\\on_off", &json!("ON"))
+            .is_ok());
+    }
+
+    #[test]
+    fn rejects_unknown_read_only_protected_and_structural_nodes() {
+        let t = tree();
+        assert!(matches!(
+            t.validate_write("root\\nope", &json!(1)),
+            Err(Error::NotFound(_))
+        ));
+        assert!(is_rejected(
+            t.validate_write("root\\usb\\_volume", &json!(0))
+        ));
+        assert!(is_rejected(
+            t.validate_write("root\\sys\\_name", &json!("x"))
+        ));
+        assert!(is_rejected(t.validate_write("root\\presets", &json!([]))));
+        assert!(is_rejected(
+            t.validate_write("root\\app\\router", &json!([]))
+        ));
+        assert!(is_rejected(
+            t.validate_write("root\\app\\preset", &json!("x"))
+        ));
+        let mut checked = 0;
+        for n in t.iter() {
+            let bad_kind = matches!(
+                n.kind,
+                Kind::List { .. }
+                    | Kind::PList { .. }
+                    | Kind::Action { .. }
+                    | Kind::Router
+                    | Kind::Ctrl { .. }
+                    | Kind::Array
+            );
+            if bad_kind || is_protected_path(&n.path) {
+                checked += 1;
+                for v in [json!("ON"), json!(0), json!([]), json!("idle")] {
+                    assert!(t.validate_write(&n.path, &v).is_err(), "{}", n.path);
+                }
+            }
+        }
+        assert!(checked > 20);
+    }
+
+    #[test]
+    fn protected_path_matching() {
+        assert!(is_protected_path("root\\sys"));
+        assert!(is_protected_path("root\\sys\\wifi\\pass"));
+        assert!(is_protected_path("ROOT\\SYS\\key"));
+        assert!(is_protected_path("root\\presets\\x"));
+        assert!(!is_protected_path("root\\system"));
+        assert!(!is_protected_path("root\\app\\sys"));
+    }
+}

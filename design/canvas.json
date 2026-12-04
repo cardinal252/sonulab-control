@@ -1,0 +1,111 @@
+{
+  "v": 3,
+  "createdOnFiles": {
+    "v": 1,
+    "at": "2026-12-04T09:50:00Z"
+  },
+  "title": "StompStation Control UI Design",
+  "launch": {
+    "view": "canvas"
+  },
+  "pages": [],
+  "boards": {
+    "Main.dc.html": {
+      "x": 0,
+      "y": 0,
+      "w": 1360,
+      "h": 880,
+      "title": "Desktop: Mod Engine"
+    },
+    "Tablet.dc.html": {
+      "x": 1440,
+      "y": 0,
+      "w": 900,
+      "h": 880,
+      "title": "Medium width: controls stack"
+    },
+    "Phone.dc.html": {
+      "x": 2420,
+      "y": 0,
+      "w": 390,
+      "h": 844,
+      "title": "Narrow width: rows stack"
+    },
+    "Tuner.dc.html": {
+      "x": 0,
+      "y": 1000,
+      "w": 1360,
+      "h": 880,
+      "title": "Tuner"
+    },
+    "TunerStrobe.dc.html": {
+      "x": 1440,
+      "y": 1000,
+      "w": 1360,
+      "h": 880,
+      "title": "Tuner: strobe"
+    },
+    "Dials.dc.html": {
+      "x": 0,
+      "y": 2000,
+      "w": 1360,
+      "h": 880,
+      "title": "Desktop: dials view"
+    },
+    "Live.dc.html": {
+      "x": 1440,
+      "y": 2000,
+      "w": 1194,
+      "h": 834,
+      "title": "Live view: preset, 3 buttons, 4 knobs"
+    },
+    "Expression.dc.html": {
+      "x": 2720,
+      "y": 0,
+      "w": 1360,
+      "h": 880,
+      "title": "Wah (Expression block)"
+    }
+  },
+  "order": [
+    "Main.dc.html",
+    "Tablet.dc.html",
+    "Phone.dc.html",
+    "Tuner.dc.html",
+    "TunerStrobe.dc.html",
+    "Dials.dc.html",
+    "Live.dc.html",
+    "Expression.dc.html"
+  ],
+  "notes": {
+    "title": {
+      "x": 0,
+      "y": -280,
+      "text": "StompStation Control: UI direction",
+      "kind": "title1",
+      "maxW": 2810
+    },
+    "n1": {
+      "x": 2880,
+      "y": 1000,
+      "w": 360,
+      "fill": "orange",
+      "text": "Native feel first. System fonts, grouped lists, segmented controls and switches, so it reads as part of each platform. The signal chain stays the hero."
+    },
+    "n2": {
+      "x": 3280,
+      "y": 1000,
+      "w": 360,
+      "fill": "teal",
+      "text": "Sliders or dials is a setting. Dials suit touch and the amp blocks; sliders are denser. Touch targets stay 44 px or more."
+    },
+    "n3": {
+      "x": 3680,
+      "y": 1000,
+      "w": 360,
+      "fill": "purple",
+      "text": "Three width breakpoints, set per board: wide (two columns plus presets sidebar), medium (single column, narrow sidebar) and narrow (presets behind a menu, label above slider, footer stacked). The platform property switches chrome."
+    }
+  },
+  "designSystems": []
+}

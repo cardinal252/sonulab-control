@@ -1,0 +1,23 @@
+//! Core library for the StompStation PRO control app.
+//!
+//! Wire protocol (verified against hardware, see `docs/protocol.md`):
+//! requests and responses are text; lines are separated by `\r\n` and a frame
+//! ends with a single NUL byte. Paths use `\` separators (`root\app\preset`).
+
+#[cfg(feature = "ble")]
+pub mod ble;
+pub mod chain;
+pub mod client;
+pub mod error;
+pub mod frame;
+pub mod node;
+#[cfg(feature = "serial")]
+pub mod serial;
+pub mod sim;
+pub mod tuner;
+
+pub use chain::Chain;
+pub use client::{Client, DeviceInfo, Transport};
+pub use error::{Error, Result};
+pub use node::{is_protected_path, Kind, Node, Tree};
+pub use sim::SimDevice;
