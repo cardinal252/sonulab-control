@@ -4,6 +4,16 @@ An open, cross-platform replacement for VoidX-Control for the Sonulab StompStati
 Targets: macOS, Windows, Linux, iPad. See [PLAN.md](PLAN.md) for the roadmap and
 [docs/protocol.md](docs/protocol.md) for the wire protocol (verified on hardware).
 
+## Screenshots
+
+Captured from the built-in demo (`pnpm dev`), which runs against the simulated unit.
+
+![Desktop: preset list, signal chain and parameter sliders](docs/screenshots/main.png)
+
+| Tablet / iPad | Phone |
+|---|---|
+| ![Tablet layout](docs/screenshots/tablet.png) | <img src="docs/screenshots/phone.png" alt="Phone layout" width="260"> |
+
 ## Status
 - `crates/core` — protocol framing, node tree, client, USB serial transport, and a
   built-in simulated unit used by all automated tests (no hardware needed).
