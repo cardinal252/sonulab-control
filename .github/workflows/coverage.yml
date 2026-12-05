@@ -19,10 +19,10 @@ jobs:
     permissions:
       contents: write # push the badge data to the `badges` branch (main only)
     steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
         with: { package_json_file: app/package.json }
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with: { node-version: 24, cache: pnpm, cache-dependency-path: app/pnpm-lock.yaml }
       - uses: dtolnay/rust-toolchain@stable
         with: { components: llvm-tools-preview }
@@ -50,7 +50,7 @@ jobs:
             echo '```'
             echo '### Rust (cargo llvm-cov)'; echo '```'; tail -n 20 rust-coverage.txt; echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: coverage-reports
           path: |
@@ -85,10 +85,10 @@ jobs:
       matrix:
         project: [desktop, tablet-touch, phone-touch, webkit]
     steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
         with: { package_json_file: app/package.json }
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with: { node-version: 24, cache: pnpm, cache-dependency-path: app/pnpm-lock.yaml }
       - name: Install dependencies and browsers
         working-directory: app
@@ -101,7 +101,7 @@ jobs:
         run: pnpm exec playwright test --project=${{ matrix.project }}
       - name: Upload videos and report
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: e2e-${{ matrix.project }}
           path: |
