@@ -36,6 +36,10 @@ opened, right-click it and choose **Open**; on Windows, choose **More info → R
 3. Editing starts unlocked; the padlock in the header locks it again. Over USB, Bluetooth or Wi-Fi the app only sends the
    writes listed under *Known limits* below. See [Development](docs/development.md#writing-parameters-safety-rules).
 
+![Connect screen: USB, Bluetooth, Wi-Fi or the demo](docs/screenshots/connect.png)
+
+This is the browser build, which only offers the demo; the desktop and iPad apps enable USB, Bluetooth and Wi-Fi and list any pedal they find.
+
 Building from source, running the tests and the command-line tool are covered in [docs/development.md](docs/development.md).
 
 ## Screenshots
@@ -44,9 +48,9 @@ Captured from the built-in demo (`pnpm dev`), which runs against the simulated u
 
 ### Editor
 
-Presets are listed on the left (search at the top) and the signal chain fills the main area. Click a block to open its editor; double-click it to switch it on or off. Click a `+` on a wire to insert a block there, or drag a block to move it. Blocks the pedal fixes in place (Amp, Delay, Reverb) are marked with a padlock.
+Presets are listed on the left (search at the top) and the signal chain fills the main area. Click a block to open its editor below the chain; double-click it, or press B, to switch it on or off. Click an empty slot to add a block, drag a block onto another to swap them, or drag it to the bin at the top to remove it. Right-click a block for more. Blocks the pedal fixes in place (Amp, Delay, Reverb) show a padlock and stay in their slots.
 
-Nothing is sent to the pedal until you unlock editing with the padlock in the toolbar. While it is locked you can browse and look, but not change anything. Changes are written as you drag a control, and **Save** stores them in the preset on the pedal.
+Nothing is sent to the pedal until editing is unlocked with the padlock at the bottom right. While it is locked you can browse and look, but not change anything. Changes are written as you drag a control, and **Save** stores them in the preset on the pedal.
 
 ![Desktop with dial controls: the Amp block](docs/screenshots/dials.png)
 
@@ -57,6 +61,24 @@ Parameters can be shown as dials, as above, or as sliders (choose the default co
 | Tablet / iPad | Phone |
 |---|---|
 | ![Tablet layout](docs/screenshots/tablet.png) | <img src="docs/screenshots/phone.png" alt="Phone layout" width="260"> |
+
+### Parallel routing
+
+A block can run alongside the next one instead of after it: right-click it and choose to run it in parallel with the next block, or drag it to the dashed "Parallel" slot that opens under a block while you drag. The chain then splits into two lanes that rejoin afterwards. Parallel routing works on the pedal but has only been lightly tested there; see [docs/write-policy.md](docs/write-policy.md).
+
+![Parallel routing: Chorus and Overdrive in two lanes](docs/screenshots/parallel.png)
+
+### Settings
+
+The gear in the toolbar opens the pedal's global settings, grouped by page: Input and output, Controllers, MIDI, Tuner, Chain, Device, Theme and About. They are written to the pedal like any other parameter and need editing unlocked.
+
+| Input and output | Controllers |
+|---|---|
+| ![Settings: input and output](docs/screenshots/settings-io.png) | ![Settings: controllers](docs/screenshots/settings-controllers.png) |
+
+*Input and output* has the two input gains and which inputs are connected, plus headphone mode, ground lift and encoder direction. *Controllers* sets the source (control input or MIDI CC), learn mode and address for each global controller, and calibrates the expression pedal. *Device* shows how you are connected and lets you join the pedal to a Wi-Fi network. *Theme* is stored on this computer only and is never sent to the pedal:
+
+![Settings: theme, accent colour and control style with a live preview](docs/screenshots/settings-theme.png)
 
 ### Live mode
 
