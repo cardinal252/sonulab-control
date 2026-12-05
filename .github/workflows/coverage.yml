@@ -63,8 +63,15 @@ jobs:
           node scripts/coverage-badges.mjs "$RUNNER_TEMP/badges"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git fetch origin badges:badges 2>/dev/null || git checkout --orphan badges
-          git worktree add "$RUNNER_TEMP/badge-wt" badges 2>/dev/null || { git worktree add --detach "$RUNNER_TEMP/badge-wt" && (cd "$RUNNER_TEMP/badge-wt" && git checkout --orphan badges && git rm -rf . >/dev/null 2>&1 || true); }
+          wt="$RUNNER_TEMP/badge-wt"
+          if git ls-remote --exit-code --heads origin badges >/dev/null 2>&1; then
+            git fetch origin badges
+            git worktree add -B badges "$wt" origin/badges
+          else
+            # first run: start an empty orphan branch
+            git worktree add --detach "$wt" HEAD
+            (cd "$wt" && git checkout --orphan badges && git rm -rf . >/dev/null 2>&1)
+          fi
           cp "$RUNNER_TEMP"/badges/*.json "$RUNNER_TEMP/badge-wt/"
           cd "$RUNNER_TEMP/badge-wt"
           git add -A

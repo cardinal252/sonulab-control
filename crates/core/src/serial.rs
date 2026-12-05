@@ -103,6 +103,7 @@ impl Transport for SerialTransport {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(unix)]
     use crate::SimDevice;
     use serialport::{SerialPortInfo, SerialPortType, UsbPortInfo};
 
