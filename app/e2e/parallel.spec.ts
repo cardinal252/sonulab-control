@@ -166,3 +166,20 @@ test("dragging a block onto itself does nothing", async ({ page }) => {
   await expect(groups(page)).toHaveCount(0);
   expect(await names(page)).toEqual(before);
 });
+
+test("dropping a block of a parallel group on the gap beside its own group takes it out of the group", async ({ page }) => {
+  const t = (n: string) => page.getByTestId("chain-slot").filter({ has: page.locator(".nm", { hasText: new RegExp(`^${n}$`) }) }).first();
+  await t("Amp").click({ button: "right" });
+  await page.getByTestId("menu-parallel").click();
+  await expect(page.getByTestId("parallel-group")).toHaveCount(1);
+  await t("Cab IR").hover();
+  await page.mouse.down();
+  await page.mouse.move(700, 120, { steps: 3 });
+  const gap = await page.locator('[data-testid="wire-add"][data-wire="8"]').boundingBox(); // the gap right after the group
+  expect(gap).not.toBeNull();
+  await page.mouse.move(gap!.x + gap!.width / 2, gap!.y + gap!.height / 2, { steps: 8 });
+  await page.mouse.up();
+  await expect(page.getByTestId("parallel-group")).toHaveCount(0);
+  await expect(page.getByTestId("chain-slot").nth(6)).toContainText("Amp");
+  await expect(page.getByTestId("chain-slot").nth(7)).toContainText("Cab IR");
+});

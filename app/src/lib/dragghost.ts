@@ -4,7 +4,7 @@
  * (wires, neighbouring blocks, drop targets). The picture is a clone of the element on a fixed, off-screen spot,
  * removed again straight after the browser has taken it.
  */
-export function setDragGhost(e: DragEvent, el: HTMLElement, opaque?: string): void {
+export function setDragGhost(e: DragEvent, el: HTMLElement, opaque?: string, centred = false): void {
   const dt = e.dataTransfer;
   if (!dt || typeof dt.setDragImage !== "function") return;
   const r = el.getBoundingClientRect();
@@ -18,6 +18,8 @@ export function setDragGhost(e: DragEvent, el: HTMLElement, opaque?: string): vo
   });
   if (opaque) c.style.background = opaque;
   document.body.appendChild(c);
-  dt.setDragImage(c, Math.max(0, e.clientX - r.left), Math.max(0, e.clientY - r.top));
+  // Centred: the pointer is the middle of the picture, so what looks like it is over a target is.
+  if (centred) dt.setDragImage(c, r.width / 2, r.height / 2);
+  else dt.setDragImage(c, Math.max(0, e.clientX - r.left), Math.max(0, e.clientY - r.top));
   setTimeout(() => c.remove(), 0);
 }

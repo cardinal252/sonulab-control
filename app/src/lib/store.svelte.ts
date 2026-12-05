@@ -1,7 +1,7 @@
 import * as api from "./api";
 import { TunerSmoother, type TunerSample } from "./tuner";
 import { Tree, chainSlots, footswitchCount, currentPreset, presetList as presetListOf, presetSlots, isBlockOn, isEditable, validateWrite } from "./model";
-import { LOCKED_NOTICE, parallelLane, ROUTER, chainToValue, inserted, insertedAt, moved, parseChain, removed, seriesGroup, swapped, withLink } from "./chain";
+import { LOCKED_NOTICE, inParallel, leftParallel, parallelLane, ROUTER, chainToValue, inserted, insertedAt, moved, parseChain, removed, seriesGroup, swapped, withLink } from "./chain";
 import { availability, effectiveBlock, freeInstance, type PickerEntry } from "./blocks";
 import { applyAppearance, checkedAccent, loadAccent, loadControlStyle, loadDevMode, saveDevMode, loadSidebar, loadTheme, loadTunerStyle, saveAccent, saveControlStyle, saveSidebar, saveTheme, saveTunerStyle, type ControlStyle, type Theme, type TunerStyle } from "./prefs";
 import { hardwareBlock } from "./policy";
@@ -498,7 +498,10 @@ class AppStore {
     const path = chain?.slots[from];
     if (!tree || !chain || !path) return Promise.resolve(false);
     if (chain.fixed[from]) { this.notice = LOCKED_NOTICE; return Promise.resolve(false); }
-    if (wire === from || wire === from + 1) return Promise.resolve(false); // already there
+    if (wire === from || wire === from + 1) {
+      // Already in that place: a block of a parallel group dropped beside its own group leaves the group (it stays here, in series).
+      return inParallel(chain, from) ? this.#writeChain((c) => leftParallel(c, from)) : Promise.resolve(false);
+    }
     try { insertedAt(removed(chain, from), wire, path, tree); } catch (e) {
       this.notice = e instanceof Error ? e.message : String(e);
       return Promise.resolve(false);

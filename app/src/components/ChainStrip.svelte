@@ -91,20 +91,35 @@
     closeTimer = setTimeout(() => { closeTimer = undefined; store.closeEditor(); }, CLOSE_DELAY_MS);
   }
 
+  /**
+   * Exactly one drop zone is highlighted at a time: every dragover claims the highlight, and a dragleave only clears
+   * it if no other zone has claimed it a moment later. (dragleave also fires when the pointer moves onto a child of
+   * the zone, and WebKit does not say where it went, so reacting to it at once makes the highlight flash.)
+   */
+  let leaveTimer: ReturnType<typeof setTimeout> | undefined;
+  function hover(h: { over?: number; block?: number; lane?: number; wire?: number; bin?: boolean } = {}) {
+    clearTimeout(leaveTimer);
+    over = h.over ?? null; overBlock = h.block ?? null; overLane = h.lane ?? null; overWire = h.wire ?? null; overBin = !!h.bin;
+  }
+  const leave = () => { clearTimeout(leaveTimer); leaveTimer = setTimeout(() => hover(), 90); };
+  onDestroy(() => clearTimeout(leaveTimer));
   let dragFrom = $state<number | null>(null);
+  let armed = $state(false); // drag visuals start a tick after dragstart
   let overWire = $state<number | null>(null);
   let overBin = $state(false);
   let over = $state<number | null>(null);
   let picker = $state<number | null>(null);
   let replacing = $state(false);
-  const endDrag = () => { dragFrom = null; over = null; overBlock = null; overLane = null; overWire = null; overBin = false; };
+  const endDrag = () => { armed = false; dragFrom = null; over = null; overBlock = null; overLane = null; overWire = null; overBin = false; };
 
   function dragStart(e: DragEvent, i: number) {
     if (!store.requireEditing("rearrange effects")) return e.preventDefault();
     if (locked(i)) { store.notice = LOCKED_NOTICE; return e.preventDefault(); }
     if (e.dataTransfer) { e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", String(i)); }
-    setDragGhost(e, e.currentTarget as HTMLElement); // the picture is the block alone, taken before anything restyles
+    setDragGhost(e, e.currentTarget as HTMLElement, undefined, true); // the picture is the block alone, taken before anything restyles
+    // Restyling in the dragstart handler itself makes WebKit/Chromium cancel or flicker the drag; wait a tick.
     dragFrom = i;
+    setTimeout(() => { if (dragFrom === i) armed = true; }, 0);
   }
   // A double-click (or a touch double-tap) on a tile toggles it; the first click only selects.
   let lastTap = { slot: -1, at: 0 };
@@ -133,14 +148,14 @@
   function dragOver(e: DragEvent, i: number) {
     if (dragFrom === null) return;
     if (dropOnBlock(i)) {
-      if (i === dragFrom || locked(i)) return; // no preventDefault: the drop is refused
+      if (i === dragFrom || locked(i)) { hover(); return; } // no preventDefault: the drop is refused
       e.preventDefault();
-      overBlock = i;
+      hover({ block: i });
       return;
     }
-    if (locked(i)) return;
+    if (locked(i)) { hover(); return; }
     e.preventDefault();
-    over = i;
+    hover({ over: i });
   }
   function drop(e: DragEvent, i: number) {
     e.preventDefault();
@@ -153,7 +168,7 @@
   function laneOver(e: DragEvent, last: number) {
     if (dragFrom === null) return;
     e.preventDefault();
-    overLane = last;
+    hover({ lane: last });
   }
   function laneDrop(e: DragEvent, last: number) {
     e.preventDefault();
@@ -164,7 +179,7 @@
   function wireOver(e: DragEvent, k: number) {
     if (dragFrom === null) return;
     e.preventDefault();
-    overWire = k;
+    hover({ wire: k });
   }
   function wireDrop(e: DragEvent, k: number) {
     e.preventDefault();
@@ -227,8 +242,8 @@
         g.removeAttribute("data-testid"); g.classList.remove("drag");
         Object.assign(g.style, { position: "fixed", left: `${r.left}px`, top: `${r.top}px`, width: `${r.width}px`, height: `${r.height}px`, margin: "0", pointerEvents: "none", zIndex: "50", opacity: "0.92", transform: "scale(1.06)", background: "var(--color-surface)", borderRadius: "14px" });
         document.body.appendChild(g);
-        touch = { id, slot, x, y, moved: false, ghost: g, dx: x - r.left, dy: y - r.top };
-        dragFrom = slot;
+        touch = { id, slot, x, y, moved: false, ghost: g, dx: r.width / 2, dy: r.height / 2 };
+        dragFrom = slot; armed = true;
       }, LIFT_MS);
     } else {
       pressTimer = setTimeout(() => openMenu(x, y, slot), MENU_MS);
@@ -329,7 +344,7 @@
     <span>Signal chain</span>
     {#if chain && hasSpecialRouting(chain)}<span class="special" data-testid="special-routing" title="This chain uses routing the app does not understand. It is kept as is and cannot be edited here.">special routing</span>{/if}
     {#if dragFrom !== null}
-      <div class="trash" data-drop-bin role="region" aria-label="Drop here to remove the block" data-testid="trash" class:hot={overBin} ondragover={(e) => { e.preventDefault(); overBin = true; }} ondragleave={() => (overBin = false)} ondrop={dropTrash}>
+      <div class="trash" data-drop-bin role="region" aria-label="Drop here to remove the block" data-testid="trash" class:hot={overBin} ondragover={(e) => { e.preventDefault(); hover({ bin: true }); }} ondragleave={leave} ondrop={dropTrash}>
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3" /></svg>
         Drop here to remove from chain
       </div>
@@ -337,11 +352,11 @@
   </div>
   {#snippet slotCell(i: number, col: number, row: number)}
     {@const path = slots[i]?.path}
-    <div class="slot" data-drop-slot={i} class:over={over === i && dragFrom !== i} class:overblock={overBlock === i && dragFrom !== i} ondragleave={() => { if (overBlock === i) overBlock = null; }} style="grid-column: {col}; grid-row: {row}" role="presentation" ondragover={(e) => dragOver(e, i)} ondrop={(e) => drop(e, i)} data-testid="slot-drop">
+    <div class="slot" data-drop-slot={i} class:over={over === i && dragFrom !== i} class:overblock={overBlock === i && dragFrom !== i} ondragleave={leave} style="grid-column: {col}; grid-row: {row}" role="presentation" ondragover={(e) => dragOver(e, i)} ondrop={(e) => drop(e, i)} data-testid="slot-drop">
       {#if path}
         {@const state = on(path)}
         {@const n = name(path)}
-        <button class="blk" class:sel={store.selected === path} class:off={state !== true} class:drag={dragFrom === i} data-testid="chain-slot" data-slot={i} data-cat={blockCategory(path)}
+        <button class="blk" class:sel={store.selected === path} class:off={state !== true} class:drag={armed && dragFrom === i} data-testid="chain-slot" data-slot={i} data-cat={blockCategory(path)}
           style="--cat: var(--cat-{blockCategory(path)})"
           aria-pressed={store.selected === path} aria-label={n} aria-keyshortcuts="ArrowLeft ArrowRight Delete B Shift+Enter" title="Double-click to turn on or off (keyboard: B or Shift+Enter)"
           draggable={store.editing && !locked(i)} ondragstart={(e) => dragStart(e, i)} ondragend={endDrag}
@@ -394,15 +409,15 @@
             <!-- the open slot: dropping here makes the dragged block a new parallel lane after this block -->
             <div class="laneslot" style="grid-column: {p.col}; grid-row: {p.row + p.it.slots.length - 1}; margin-top: {pad + T + 22}px" role="presentation">
               <div class="pslot" class:hot={overLane === last} data-testid="parallel-slot" data-after={last} aria-label="Run in parallel" style="width: {T}px; height: {T}px; border-radius: {Math.round(T * 0.26)}px"
-                role="presentation" ondragover={(e) => laneOver(e, last)} ondragleave={() => { if (overLane === last) overLane = null; }} ondrop={(e) => laneDrop(e, last)}>
+                role="presentation" ondragover={(e) => laneOver(e, last)} ondragleave={leave} ondrop={(e) => laneDrop(e, last)}>
                 <svg width={Math.round(T * 0.42)} height={Math.round(T * 0.42)} viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
               </div>
             </div>
           {/if}
         {/each}
         {#each wires as w, wi (wi)}
-          <button type="button" class="plus" class:dragging={dragFrom !== null} class:drop={overWire === w.k} tabindex="-1" aria-hidden={dragFrom === null} data-testid="wire-add" data-wire={w.k} style="grid-column: {w.col}; grid-row: {w.row}" aria-label={wireLabel(w.k)}
-            ondragover={(e) => wireOver(e, w.k)} ondragleave={() => (overWire = null)} ondrop={(e) => wireDrop(e, w.k)} onclick={() => openWire(w.k)}></button>
+          <button type="button" class="plus" class:dragging={armed} class:drop={overWire === w.k} tabindex="-1" aria-hidden={dragFrom === null} data-testid="wire-add" data-wire={w.k} style="grid-column: {w.col}; grid-row: {w.row}" aria-label={wireLabel(w.k)}
+            ondragover={(e) => wireOver(e, w.k)} ondragleave={leave} ondrop={(e) => wireDrop(e, w.k)} onclick={() => openWire(w.k)}></button>
         {/each}
       </div>
     {/if}
@@ -465,6 +480,7 @@
   .slot.overblock { outline: 2px solid var(--color-accent); outline-offset: 4px; }
   /* the open slot under a block while dragging: drop here to run the dragged block in parallel with it */
   .laneslot { align-self: start; justify-self: center; z-index: 2; }
+  .pslot > *, .trash > * { pointer-events: none; }
   .pslot { box-sizing: border-box; display: grid; place-items: center; border: 1.5px dashed var(--color-accent); background: color-mix(in srgb, var(--color-accent) 8%, transparent); color: var(--color-accent); }
   .pslot.hot { background: color-mix(in srgb, var(--color-accent) 30%, transparent); border-style: solid; }
   .slot.over { box-shadow: -4px 0 0 0 var(--color-accent); }
@@ -472,7 +488,7 @@
   .tile { position: relative; box-sizing: border-box; display: grid; place-items: center; background: var(--color-surface); color: var(--cat); border: 2px solid var(--cat); box-shadow: 0 0 14px color-mix(in srgb, var(--cat) 33%, transparent); }
   .blk.off .tile { color: var(--color-text-tertiary); border-color: var(--color-track); box-shadow: none; }
   .blk.sel .tile { background: var(--color-separator); outline: 3px solid var(--color-accent); outline-offset: 3px; }
-  .blk.drag { transform: translateY(-6px) scale(1.06); filter: drop-shadow(0 10px 14px rgba(0, 0, 0, 0.6)); }
+  .blk.drag { opacity: 0.35; }
   .led { position: absolute; right: 7px; top: 7px; width: 6px; height: 6px; border-radius: 50%; background: var(--color-text-tertiary); }
   .led.on { background: var(--color-success); }
   .lock { position: absolute; left: -9px; top: -9px; box-sizing: border-box; padding: 5px; border-radius: 50%; background: var(--color-separator); border: 1.5px solid var(--color-text-tertiary); color: var(--color-text); z-index: 2; }
@@ -487,7 +503,7 @@
   .plus { opacity: 0; }
   .plus:not(.dragging) { pointer-events: none; }
   /* while a block is dragged every wire is a tall strip between two blocks (a dashed guide): drop here to insert there */
-  .plus.dragging { position: relative; opacity: 1; width: 36px; height: calc(var(--tile) + 16px); margin-top: calc(var(--cy) - (var(--tile) + 16px) / 2); margin-right: -18px; border: 0; border-radius: 18px; background: transparent; }
+  .plus.dragging { position: relative; opacity: 1; --sw: min(80px, calc(100% - var(--tile) + 14px)); width: var(--sw); height: calc(var(--tile) + 44px); margin-top: calc(var(--cy) - (var(--tile) + 44px) / 2); margin-right: calc(var(--sw) / -2); border: 0; border-radius: 18px; background: transparent; }
   .plus.dragging::before { content: ""; position: absolute; left: 50%; top: 6px; bottom: 6px; margin-left: -1px; border-left: 2px dashed color-mix(in srgb, var(--color-accent) 55%, transparent); }
   /* the insertion marker: a bar on the wire the dragged block would be inserted into */
   .plus.drop::before { display: none; }

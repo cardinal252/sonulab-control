@@ -1,8 +1,9 @@
 # Changelog
 
-## Unreleased
+## 0.4.1 - 2026-12-05
 
 ### Fixed
+- Dragging: a block can be dropped on any gap or beside its group to leave parallel; the drag picture is centred on the pointer, drop strips are wider, and the drag no longer flickers when it starts.
 - Touch (iPad, phone): blocks can be dragged again. Hold a block to lift it, then drag to a slot, a wire, the bin or a Parallel slot; release without moving for the menu. iOS no longer selects text or shows Copy / Look Up on a long-press.
 - Dropping a block on the Parallel slot next to a locked block (the block before Delay, Delay itself) no longer fails with "locked in place".
 

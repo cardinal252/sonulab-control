@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import fx from "../../public/tree.json";
 import { Tree } from "./model";
-import { chainItems, nextOccupied, parallelGroups, parallelLane, seriesGroup, withLink, chainToValue, hasSpecialRouting, inserted, insertedAt, isBlock, moved, neighbourSlot, parseChain, removed, swapped, validateRouter } from "./chain";
+import { inParallel, leftParallel, chainItems, nextOccupied, parallelGroups, parallelLane, seriesGroup, withLink, chainToValue, hasSpecialRouting, inserted, insertedAt, isBlock, moved, neighbourSlot, parseChain, removed, swapped, validateRouter } from "./chain";
 
 const tree = () => new Tree(fx.nodes as any);
 const chain = () => parseChain(tree())!;
@@ -341,6 +341,29 @@ describe("chain edge cases", () => {
       expect(() => swapped(mk([1, 2]), 1, 1)).toThrow("different block");
       expect(() => swapped(mk([1, 2]), 1, 5)).toThrow("both slots");
       expect(() => swapped(mk([1, 2], [2]), 1, 2)).toThrow("locked");
+    });
+  });
+
+  describe("leftParallel", () => {
+    const t = blocksTree();
+    it("takes a block out of its group and keeps it in place, in series", () => {
+      const c = mk([1, 2, 3], [], { 1: PARALLEL_LINK, 2: PARALLEL_LINK });
+      const r = leftParallel(c, 3);
+      expect(r.slots).toEqual(c.slots);
+      expect(r.links[2]).toBe(DEFAULT_LINK);
+      expect(parallelGroups(r).map((g) => g.map((i) => r.slots[i]))).toEqual([[B(1), B(2)]]);
+    });
+    it("a block in the middle leaves both of its links, even next to a locked block", () => {
+      const c = mk([1, 2, 3], [1], { 1: PARALLEL_LINK, 2: PARALLEL_LINK });
+      const r = leftParallel(c, 2);
+      expect(r.links[1]).toBe(DEFAULT_LINK);
+      expect(r.links[2]).toBe(DEFAULT_LINK);
+      expect(parallelGroups(r)).toEqual([]);
+    });
+    it("refuses a block that is not in parallel, or an empty slot", () => {
+      expect(() => leftParallel(mk([1, 2]), 1)).toThrow("not in parallel");
+      expect(() => leftParallel(mk([1, 2]), 5)).toThrow("nothing");
+      expect(inParallel(mk([1, 2], [], { 1: PARALLEL_LINK }), 2)).toBe(true);
     });
   });
 

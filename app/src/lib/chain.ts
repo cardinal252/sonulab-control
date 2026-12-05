@@ -74,6 +74,20 @@ function breakParallel(c: Chain, slot: number): Chain {
   return { ...c, links };
 }
 
+/** True when the block in `slot` runs in parallel with a neighbour. */
+export function inParallel(c: Chain, slot: number): boolean {
+  const p = prevOccupied(c, slot);
+  return (slot < SLOTS - 1 && c.links[slot] === PARALLEL_LINK && nextOccupied(c, slot) >= 0) || (p >= 0 && c.links[p] === PARALLEL_LINK);
+}
+
+/** Take the block in `slot` out of its parallel group, leaving it where it is in series. */
+export function leftParallel(c: Chain, slot: number): Chain {
+  slotOk(slot);
+  if (!c.slots[slot]) fail("nothing in that slot");
+  if (!inParallel(c, slot)) fail("that block is not in parallel with anything");
+  return breakParallel(c, slot);
+}
+
 const fail = (msg: string): never => { throw new Error(msg); };
 
 /** Block instances: `item` nodes of type `block` directly under root\app. */
