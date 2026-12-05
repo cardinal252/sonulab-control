@@ -137,6 +137,28 @@ pub fn is_stomp_service(instance: &str, txt_id: Option<&str>) -> bool {
         || txt_id.is_some_and(|i| i.eq_ignore_ascii_case("voidx"))
 }
 
+/// The pedal an mDNS announcement (full name, TXT `id`, addresses, port) describes, if it is one
+/// and has an IPv4 address.
+#[cfg(feature = "wifi")]
+fn found_from_parts(
+    full: &str,
+    txt_id: Option<&str>,
+    mut v4: Vec<std::net::Ipv4Addr>,
+    port: u16,
+) -> Option<Found> {
+    let instance = full.split("._http._tcp").next().unwrap_or(full);
+    if !is_stomp_service(instance, txt_id) {
+        return None;
+    }
+    // Prefer IPv4: it needs no zone id and every router hands one out.
+    v4.sort();
+    let ip = v4.first()?;
+    Some(Found {
+        name: instance.to_string(),
+        address: format!("{ip}:{port}"),
+    })
+}
+
 /// Browse `_http._tcp` for up to `wait` and return every pedal that answered (stops early once
 /// one has, after a short grace period for others).
 #[cfg(feature = "wifi")]
@@ -158,21 +180,16 @@ pub fn discover(wait: Duration) -> Result<Vec<Found>> {
         let Ok(ServiceEvent::ServiceResolved(info)) = rx.recv_timeout(left) else {
             continue;
         };
-        let full = info.get_fullname();
-        let instance = full.split("._http._tcp").next().unwrap_or(full);
-        if !is_stomp_service(instance, info.get_property_val_str("id")) {
+        let Some(f) = found_from_parts(
+            info.get_fullname(),
+            info.get_property_val_str("id"),
+            info.get_addresses_v4().into_iter().collect(),
+            info.get_port(),
+        ) else {
             continue;
-        }
-        // Prefer IPv4: it needs no zone id and every router hands one out.
-        let mut v4 = info.get_addresses_v4().into_iter().collect::<Vec<_>>();
-        v4.sort();
-        let Some(ip) = v4.first() else { continue };
-        let address = format!("{ip}:{}", info.get_port());
-        if !found.iter().any(|f| f.address == address) {
-            found.push(Found {
-                name: instance.to_string(),
-                address,
-            });
+        };
+        if !found.iter().any(|g| g.address == f.address) {
+            found.push(f);
             first_at.get_or_insert_with(Instant::now);
         }
     }
@@ -213,5 +230,54 @@ mod tests {
         assert!(is_stomp_service("StompStation PRO", None));
         assert!(!is_stomp_service("Printer", None));
         assert!(!is_stomp_service("Printer", Some("other")));
+    }
+
+    #[cfg(feature = "wifi")]
+    #[test]
+    fn announcements_become_found_pedals() {
+        let ip = |a, b, c, d| std::net::Ipv4Addr::new(a, b, c, d);
+        let f = found_from_parts(
+            "voidx1A2B._http._tcp.local.",
+            Some("voidx"),
+            vec![ip(192, 168, 1, 9), ip(192, 168, 1, 5)],
+            5555,
+        )
+        .unwrap();
+        assert_eq!(f.address, "192.168.1.5:5555");
+        assert_eq!(f.name, "voidx1A2B");
+        // not a pedal
+        assert!(
+            found_from_parts("Printer._http._tcp.local.", None, vec![ip(1, 2, 3, 4)], 80).is_none()
+        );
+        // no IPv4 address
+        assert!(found_from_parts("voidx1._http._tcp.local.", None, vec![], 80).is_none());
+    }
+
+    #[cfg(feature = "wifi")]
+    #[test]
+    fn discovery_returns_without_error_or_hangs() {
+        // Whatever the network offers (usually nothing), a short scan must finish; a sandbox
+        // without multicast may refuse to start the daemon, which is also a clean error.
+        let t = Instant::now();
+        let _ = discover(Duration::from_millis(300));
+        assert!(t.elapsed() < Duration::from_secs(10));
+    }
+
+    #[test]
+    fn unresolvable_hosts_and_closed_connections_are_errors() {
+        let e = TcpTransport::connect("nonexistent.invalid:5555")
+            .err()
+            .unwrap();
+        assert!(matches!(e, Error::Protocol(_)), "{e}");
+        let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = l.local_addr().unwrap().to_string();
+        let h = std::thread::spawn(move || drop(l.accept().unwrap()));
+        let mut t = TcpTransport::connect(&addr).unwrap();
+        h.join().unwrap();
+        let e = t.request(&["read root".to_string()]).unwrap_err();
+        assert!(
+            matches!(e, Error::Protocol(_) | Error::Io(_)),
+            "closed peer: {e}"
+        );
     }
 }

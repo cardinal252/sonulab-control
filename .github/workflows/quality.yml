@@ -114,3 +114,20 @@ jobs:
             lcov.info
             coverage-summary.txt
           retention-days: 30
+
+  semgrep:
+    name: Semgrep
+    runs-on: ubuntu-latest
+    container: semgrep/semgrep:latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test project rules
+        working-directory: semgrep-rules
+        run: semgrep --test .
+      - name: Scan (fails on any finding)
+        run: tools/semgrep.sh --sarif --output semgrep.sarif
+      - name: Print findings on failure
+        if: failure()
+        run: tools/semgrep.sh --text || true

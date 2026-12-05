@@ -440,4 +440,44 @@ mod tests {
         assert!(!is_protected_path("root\\system"));
         assert!(!is_protected_path("root\\app\\sys"));
     }
+
+    #[test]
+    fn unknown_node_types_and_arrays_parse() {
+        let a = Node::parse_line("root\\a:{\"type\":\"array\",\"value\":[]}").unwrap();
+        assert_eq!(a.kind, Kind::Array);
+        let o = Node::parse_line("root\\b:{\"type\":\"weird\",\"value\":1}").unwrap();
+        assert_eq!(o.kind, Kind::Other("weird".into()));
+    }
+
+    #[test]
+    fn tree_basics_and_blank_lines() {
+        let mut t = Tree::from_browse("\r\nroot\\a:{\"type\":\"array\",\"value\":1}\r\n").unwrap();
+        assert!(!t.is_empty());
+        assert_eq!(t.len(), 1);
+        assert!(!t.set_value("root\\nope", json!(1)));
+        assert!(Tree::default().is_empty());
+        // a response line for an unknown path changes nothing; one without JSON is skipped
+        assert!(t
+            .apply_values_changes("root\\zzz:{\"value\":3}\r\nroot\\a")
+            .unwrap()
+            .is_empty());
+    }
+
+    #[test]
+    fn unwritable_items_and_values_are_rejected() {
+        let t = tree();
+        // a structural item (block) and a non-item/float/enum node
+        assert!(is_rejected(
+            t.validate_write("root\\app\\gate", &json!("x"))
+        ));
+        assert!(is_rejected(
+            t.validate_write("root\\app\\router", &json!("x"))
+        ));
+        let t2 = Tree::from_browse(
+            "root\\app\\s:{\"type\":\"item\",\"item_type\":\"string\",\"value\":\"a\"}",
+        )
+        .unwrap();
+        assert!(is_rejected(t2.validate_write("root\\app\\s", &json!([1]))));
+        assert!(t2.validate_write("root\\app\\s", &json!("b")).is_ok());
+    }
 }

@@ -27,6 +27,20 @@ pnpm tauri dev                 # desktop app; connects to the pedal over USB
 ```
 Everything except the physical pedal is covered by automated tests (`cargo test --workspace`, `pnpm test`).
 
+## Testing
+
+| Layer | Command | What it covers |
+|---|---|---|
+| UI unit | `cd app && pnpm test:coverage` | Svelte components, store, model, chain, policy. Coverage report in `app/coverage/index.html`; thresholds (a ratchet) are in `app/vite.config.ts` |
+| Rust unit/integration | `scripts/coverage-rust.sh [--html]` | `stomp-core`, `stompctl` (real binary against a loopback simulator), `simserver`, the app's backend logic. Needs `cargo install cargo-llvm-cov --locked` |
+| End to end | `cd app && pnpm e2e:install && pnpm e2e` | The real UI in Chromium (desktop, tablet and phone touch) and WebKit against the demo pedal |
+
+**Not unit tested, and why.** Anything that needs the physical pedal or the OS: Bluetooth LE (`ble.rs`), opening a real USB port, mDNS discovery, the Tauri window and command wrappers, and the app entry point. Their logic is factored into pure functions that are tested; each remaining spot has a `// coverage:` comment saying why. The unconfirmed-on-hardware writes are tested against the simulator only.
+
+**End-to-end evidence.** Every e2e test is video recorded (`app/e2e-results/<test>/video.webm`), pass or fail, and `pnpm e2e:report` opens an HTML report with the videos, traces for failures and screenshots. CI uploads both as artifacts (`e2e-<project>`), kept 30 days. The gesture tests cover mouse drag and drop (reorder, bin, wire insert, presets), double-click, right-click menu, keyboard shortcuts, dial / fader / editor-resize drags, and on touch: tap, double-tap, long-press, finger drags, drawer and Live mode. Touch input is sent as real touch events through the DevTools protocol (Chromium); browsers do not fire HTML drag-and-drop from touch, so the app's touch alternatives (long-press menu) are what is tested there.
+
+**Coverage badges.** On every push to `main`, CI writes the figures to the `badges` branch (`ui-lines.json`, `ui-branches.json`, `rust-lines.json`) and the README badges read them through shields.io. They show once the first run on `main` has finished; the repository must be public for shields.io to read them.
+
 ## Test fixtures
 `tests/fixtures/pro_tree.txt` is a capture of the unit's 612-node tree with the device id
 and licence key removed. Raw captures go in `traces/` (git-ignored).
@@ -55,8 +69,4 @@ cd app && pnpm tauri ios dev       # simulator / connected iPad
 pnpm tauri ios build               # needs APPLE_DEVELOPMENT_TEAM and signing set up
 ```
 
-## Android
-
-`release.yml` has an `android` job (every tag, or a manual run with the `android` box ticked). It installs the SDK and NDK 27, runs `pnpm tauri android init --ci` if `app/src-tauri/gen/android` is not committed, builds an APK for all four ABIs, signs it and attaches it to the draft release. With the `ANDROID_KEYSTORE`, `ANDROID_KEYSTORE_PASSWORD` and `ANDROID_KEY_ALIAS` secrets it signs with your key; without them it uses a throwaway key (fine for test installs, but later builds cannot update it).
-
-The Android app talks over Wi-Fi/Ethernet only: Bluetooth LE (btleplug) and USB serial are not built for Android. The Rust side checks clean for `aarch64-linux-android` (`cargo check --target aarch64-linux-android -p stompstation-control`); the APK itself has not been built yet.
+Android: see [android.md](android.md).

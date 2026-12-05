@@ -1,5 +1,11 @@
 # StompStation Control
 
+[![CI](https://github.com/cardinal252/sonulab-control/actions/workflows/ci.yml/badge.svg)](https://github.com/cardinal252/sonulab-control/actions/workflows/ci.yml)
+[![Coverage and E2E](https://github.com/cardinal252/sonulab-control/actions/workflows/coverage.yml/badge.svg)](https://github.com/cardinal252/sonulab-control/actions/workflows/coverage.yml)
+[![UI line coverage](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/cardinal252/sonulab-control/badges/ui-lines.json)](https://github.com/cardinal252/sonulab-control/actions/workflows/coverage.yml)
+[![UI branch coverage](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/cardinal252/sonulab-control/badges/ui-branches.json)](https://github.com/cardinal252/sonulab-control/actions/workflows/coverage.yml)
+[![Rust line coverage](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/cardinal252/sonulab-control/badges/rust-lines.json)](https://github.com/cardinal252/sonulab-control/actions/workflows/coverage.yml)
+
 An open, cross-platform, unofficial companion app for the StompStation PRO pedal (an alternative to VoidX-Control).
 Targets: macOS, Windows, Linux, iPad. See [PLAN.md](PLAN.md) for the roadmap and
 [docs/protocol.md](docs/protocol.md) for the wire protocol (verified on hardware).
@@ -74,3 +80,15 @@ These two were captured from the demo with a simulated A2 reading 12 cents flat,
 Licensed under the [Apache License, Version 2.0](LICENSE).
 
 This is an unofficial, independent project. It is not affiliated with or endorsed by Sonulab; "StompStation" and "Sonulab" belong to their owners.
+
+## Security scanning (Semgrep)
+
+Because the app can talk to the pedal over Wi-Fi (and so handle its Wi-Fi password), every PR runs
+[Semgrep](https://semgrep.dev) in the `quality` workflow, alongside CodeQL, `cargo audit` and `cargo deny`.
+
+- Run locally: `tools/semgrep.sh` (install with `brew install semgrep`). It exits non-zero on any finding.
+- Rulesets: `p/default`, `p/rust`, `p/typescript`, `p/secrets`, plus project rules in `semgrep-rules/`
+  (secrets in logs or web storage, `{@html}`, unmasked password inputs).
+- Test the project rules: `cd semgrep-rules && semgrep --test .`
+- Suppress a reviewed false positive with `// nosemgrep: <rule-id>` and a reason. Two noisy community
+  rules are disabled in `tools/semgrep.sh` (`args.args`, mutable action tags).

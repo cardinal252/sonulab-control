@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### Tests
+- UI unit coverage with a ratcheted threshold, Rust coverage via `scripts/coverage-rust.sh`, a Playwright end-to-end suite (desktop, tablet and phone touch, WebKit) that records video of every gesture test, and CI that publishes the figures as README badges.
+
+### Fixed
+- Touch: the long-press block menu closed again as soon as the finger lifted.
+- The preset list did not refresh after reordering presets in the demo.
+
 ### Added
 - **Wi-Fi / Ethernet connection**: "Connect via Wi-Fi" finds the pedal on the local network (mDNS) or connects to a
   `host:port` you type. Same write rules as USB and Bluetooth. `stompctl` gains `--wifi [HOST:PORT]` and `scan`.

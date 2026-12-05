@@ -157,3 +157,86 @@ describe("model pickers", () => {
     expect(() => validateModel(t, "root\\app\\amp\\gain", "x")).toThrow();
   });
 });
+
+const bare = (nodes: [string, Record<string, unknown>][] = []) => new Tree(nodes.map(([path, meta]) => ({ path, meta })));
+
+describe("model edge cases", () => {
+  it("fills in missing metadata and tolerates unknown paths", () => {
+    const t = bare([["root\\a\\b", {}]]);
+    expect(t.get("root\\a\\b")).toMatchObject({ name: "b", desc: "b", type: "", itemType: "" });
+    expect(t.children("root\\nope")).toEqual([]);
+    expect(t.apply([{ path: "root\\nope", value: 1 }])).toBe(0);
+  });
+  it("reads the chain, presets and block state from incomplete trees", () => {
+    expect(chainSlots(bare())).toEqual([]);
+    expect(chainSlots(bare([["root\\app\\router", { value: "x" }]]))).toEqual([]);
+    expect(chainSlots(bare([["root\\app\\router", { value: ["x"] }]]))).toEqual([]);
+    expect(presetList(bare())).toEqual([]);
+    expect(presetList(bare([["root\\presets", { value: ["a", "", "c"] }]]))).toEqual([{ index: 0, name: "a" }, { index: 2, name: "c" }]);
+    expect(currentPreset(bare())).toBe("");
+    const t = bare([["root\\app\\x\\on_off", { value: "OFF" }], ["root\\app\\y\\on_off", { value: "?" }]]);
+    expect([isBlockOn(t, "root\\app\\x"), isBlockOn(t, "root\\app\\y"), isBlockOn(t, "root\\app\\z")]).toEqual([false, null, null]);
+  });
+  it("formats floats with the device's decimals, a size-based default, a unit, or a dash", () => {
+    const f = (value: unknown, meta: Record<string, unknown> = {}) => formatFloat({ value, meta } as any);
+    expect(f("x")).toBe("–");
+    expect(f(123.456)).toBe("123");
+    expect(f(12.34)).toBe("12.3");
+    expect(f(1.234)).toBe("1.23");
+    expect(f(1.234, { decimals: -1 })).toBe("1.23");
+    expect(f(1.2, { decimals: 3, unit: "dB" })).toBe("1.200 dB");
+  });
+  it("maps slider positions for flat, zero-span, shaped and inverted ranges", () => {
+    const n = (meta: Record<string, unknown>, value: number) => ({ value, meta } as any);
+    expect(sliderPos(n({ min: 5, max: 5 }, 5))).toBe(0);
+    expect(sliderPos(n({}, 0.25))).toBe(0.25);
+    expect(sliderPos(n({ min: 0, max: 10, inv: 1 }, 2))).toBeCloseTo(0.8);
+    expect(sliderPos(n({ min: 0, max: 10, shape: 0.25 }, 5))).toBeCloseTo(Math.SQRT1_2);
+    expect(sliderPos(n({ min: 0, max: 10, shape: 0 }, 5))).toBeCloseTo(0.5); // out-of-range shape stays linear
+  });
+  it("maps positions back to values, rounded or raw", () => {
+    const meta = { min: 0, max: 10, decimals: 1 };
+    expect(valueFromPos({ meta }, NaN)).toBe(0);
+    expect(valueFromPos({ meta }, 0.3333)).toBe(3.3);
+    expect(valueFromPos({ meta }, 0.3333, false)).toBeCloseTo(3.333);
+    expect(valueFromPos({ meta: { min: 0, max: 10, decimals: -2 } }, 0.123456)).toBe(1.235);
+    expect(valueFromPos({ meta: { min: 0, max: 10, inv: 1 } }, 1)).toBe(0);
+    expect(valueFromPos({ meta: { min: 0, max: 10, shape: 0.25 } }, 0.25, false)).toBeCloseTo(0.625);
+    expect(valueFromPos({ meta: { min: 10, max: 0 } }, 0.5)).toBe(5);
+  });
+  it("validates numeric strings, enum options and picker names", () => {
+    const t = bare([
+      ["root\\app\\f", { type: "float", min: 0, max: 10, value: 1 }],
+      ["root\\app\\e", { type: "enum", value: "A" }],
+      ["root\\app\\e2", { type: "enum", options: ["A", "B"], value: "A" }],
+      ["root\\app\\p", { type: "plist", ref: "root\\app\\list", value: "" }],
+      ["root\\app\\list", { value: "not an array" }],
+    ]);
+    expect(validateWrite(t, "root\\app\\f", " 4 ")).toBe(4);
+    expect(() => validateWrite(t, "root\\app\\f", " ")).toThrow("finite");
+    expect(() => validateWrite(t, "root\\app\\f", 11)).toThrow("outside");
+    expect(() => validateWrite(t, "root\\none", 1)).toThrow("node not found");
+    expect(() => validateWrite(t, "root\\app\\e", "A")).toThrow("allowed options");
+    expect(() => validateWrite(t, "root\\app\\e2", 3)).toThrow("allowed options");
+    expect(validateWrite(t, "root\\app\\e2", "B")).toBe("B");
+    expect(modelOptions(t, t.get("root\\app\\p")!)).toEqual([]);
+    expect(() => validateModel(t, "root\\none", "x")).toThrow("node not found");
+    expect(() => validateModel(t, "root\\app\\f", "x")).toThrow("not a model picker");
+    expect(() => validateModel(t, "root\\app\\p", "x")).toThrow("unknown model");
+  });
+  it("builds block parameter trees, skipping on_off and unknown child types", () => {
+    const t = bare([
+      ["root\\app\\b", { desc: "B" }],
+      ["root\\app\\b\\on_off", { type: "enum" }],
+      ["root\\app\\b\\x", { type: "float" }],
+      ["root\\app\\b\\c", { type: "ctrl" }],
+      ["root\\app\\b\\fold", { type: "item", item_type: "folder" }],
+      ["root\\app\\b\\fold\\y", { type: "float" }],
+    ]);
+    const g = blockParams(t, "root\\app\\b");
+    expect(g.title).toBe("B");
+    expect(g.params.map((n) => n.name)).toEqual(["x"]);
+    expect(g.groups[0].params.map((n) => n.name)).toEqual(["y"]);
+    expect(blockParams(t, "root\\app\\missing")).toMatchObject({ title: "", node: undefined, params: [], groups: [] });
+  });
+});

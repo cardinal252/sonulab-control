@@ -12,3 +12,8 @@ dist/
 /app/src-tauri/gen/apple/Pods/
 /app/src-tauri/gen/apple/DerivedData/
 .env
+
+/app/e2e-results/
+/app/e2e-report/
+/app/coverage/
+/app/test-results/

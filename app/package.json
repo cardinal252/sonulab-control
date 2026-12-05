@@ -13,13 +13,19 @@
     "test": "pnpm design:check && vitest run",
     "tauri": "tauri",
     "design:sync": "node ../design/gen-tokens.mjs",
-    "design:check": "node ../design/check-tokens.mjs"
+    "design:check": "node ../design/check-tokens.mjs",
+    "test:coverage": "vitest run --coverage",
+    "e2e": "playwright test",
+    "e2e:report": "playwright show-report e2e-report",
+    "e2e:install": "playwright install chromium webkit"
   },
   "devDependencies": {
+    "@playwright/test": "^1.65.2",
     "@sveltejs/vite-plugin-svelte": "^7.3.3",
     "@tauri-apps/cli": "^2.13.0",
     "@testing-library/svelte": "^5.4.2",
     "@tsconfig/svelte": "^5.0.9",
+    "@vitest/coverage-v8": "^5.1.2",
     "jsdom": "^31.0.1",
     "svelte": "^5.60.0",
     "svelte-check": "^4.7.9",

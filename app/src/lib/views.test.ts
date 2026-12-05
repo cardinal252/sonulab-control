@@ -37,3 +37,14 @@ describe("pitch views", () => {
     expect(blockView(tree(), "root\\app\\gate")).toBeNull();
   });
 });
+
+describe("pitch views on a sparse tree", () => {
+  it("omits parameters the tree lacks", () => {
+    const t = new Tree([{ path: "root\\app\\pitch\\pitch", meta: { desc: "Pitch" } }]);
+    expect(labels(blockView(t, PITCH))).toEqual([["Pitch", ["Capo (semitones)"]], ["Mix", []]]);
+  });
+  it("falls back to the node's own description when no label is given", () => {
+    const t = tree("ON");
+    expect(blockView(t, PITCH)![0].params[0].label).toBe(t.get(`${PITCH}\\detune`)!.desc);
+  });
+});

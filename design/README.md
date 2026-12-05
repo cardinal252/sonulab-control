@@ -9,3 +9,7 @@
 
 Workflow: change the design here, run `design:sync`, update the matching Svelte component, then republish `design/` to the artifact.
 Reverse: comments on the artifact become edits to these files first, then a republish.
+
+## Publishing to the Design artifact
+Boards (`*.dc.html`) are templated, so a local file preview does not render them; check a board by running its script with node. Publish with the artifact tools (`publish_files`, mode `patch`, `base_version` = the live version; `canvas.json` via `edit_version`). A publish overwrites anything saved directly in the design page, so tell the user first. Colours must be tokens (`pnpm design:check`), and the boards must follow the app (see [docs/ui-conventions.md](../docs/ui-conventions.md)).
+

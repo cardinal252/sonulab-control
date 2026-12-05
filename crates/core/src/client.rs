@@ -225,4 +225,52 @@ mod tests {
         }
         assert_eq!(c.into_inner().frames_handled, 0);
     }
+
+    /// Replies with fixed text whatever it is asked.
+    struct Canned(String);
+    impl Transport for Canned {
+        fn request(&mut self, _lines: &[String]) -> Result<String> {
+            Ok(self.0.clone())
+        }
+    }
+    const FX: &str = include_str!("../../../tests/fixtures/pro_tree.txt");
+
+    #[test]
+    fn missing_or_error_replies_are_reported() {
+        let mut c = Client::new(Canned(String::new()));
+        assert!(matches!(c.read_value("root\\x"), Err(Error::NotFound(_))));
+        assert!(matches!(
+            c.write("root\\x", &Value::Null),
+            Err(Error::NotFound(_))
+        ));
+        let mut c = Client::new(Canned("root\\x:{\"error\":\"nope\"}".into()));
+        assert!(matches!(
+            c.write("root\\x", &Value::Null),
+            Err(Error::Protocol(_))
+        ));
+    }
+
+    #[test]
+    fn saving_needs_a_selected_preset_that_the_pedal_still_reports() {
+        let mut tree = Tree::from_browse(FX).unwrap();
+        let mut c = Client::new(Canned("root\\app\\preset:{\"value\":\"Other\"}".into()));
+        let err = c.save_preset(&tree).unwrap_err().to_string();
+        assert!(err.contains("check the pedal"), "{err}");
+        tree.set_value("root\\app\\preset", Value::String(String::new()));
+        assert!(matches!(c.save_preset(&tree), Err(Error::Rejected(_))));
+    }
+
+    #[test]
+    fn move_preset_validates_range_and_reply() {
+        let mut tree = Tree::from_browse(FX).unwrap();
+        let mut c = Client::new(Canned(String::new()));
+        assert!(matches!(
+            c.move_preset(&mut tree, 0, 10_000),
+            Err(Error::Rejected(_))
+        ));
+        assert!(matches!(
+            c.move_preset(&mut tree, 0, 1),
+            Err(Error::Protocol(_))
+        ));
+    }
 }

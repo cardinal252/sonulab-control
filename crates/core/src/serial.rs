@@ -14,19 +14,24 @@ pub fn find_ports() -> Result<Vec<String>> {
     let ports = serialport::available_ports().map_err(|e| Error::Protocol(e.to_string()))?;
     Ok(ports
         .into_iter()
-        .filter(|p| match &p.port_type {
-            serialport::SerialPortType::UsbPort(u) => {
-                u.product
-                    .as_deref()
-                    .is_some_and(|n| n.to_lowercase().contains("stompstation"))
-                    || (u.vid == USB_VID && u.pid == USB_PID)
-            }
-            _ => false,
-        })
+        .filter(is_stomp_port)
         .map(|p| p.port_name)
         // macOS lists both tty.* and cu.*; prefer cu.* (no carrier wait)
         .filter(|n| !n.contains("/tty."))
         .collect())
+}
+
+/// A USB serial port whose product name or USB IDs match the pedal.
+fn is_stomp_port(p: &serialport::SerialPortInfo) -> bool {
+    match &p.port_type {
+        serialport::SerialPortType::UsbPort(u) => {
+            u.product
+                .as_deref()
+                .is_some_and(|n| n.to_lowercase().contains("stompstation"))
+                || (u.vid == USB_VID && u.pid == USB_PID)
+        }
+        _ => false,
+    }
 }
 
 pub struct SerialTransport {
@@ -40,6 +45,8 @@ pub struct SerialTransport {
 const TOTAL_TIMEOUT: Duration = Duration::from_secs(90);
 
 impl SerialTransport {
+    // coverage: the success path needs a real USB CDC-ACM device (a pty cannot be reopened by
+    // path on macOS, see the pseudo-terminal test); only the error path is unit tested.
     pub fn open(path: &str) -> Result<Self> {
         let mut port = serialport::new(path, 115_200)
             .timeout(Duration::from_millis(50))
@@ -56,6 +63,7 @@ impl SerialTransport {
     }
 
     /// Open the first StompStation found.
+    // coverage: needs a real USB StompStation to be enumerated.
     pub fn open_first() -> Result<Self> {
         let p = find_ports()?.into_iter().next().ok_or(Error::NoDevice)?;
         Self::open(&p)
@@ -89,5 +97,89 @@ impl Transport for SerialTransport {
             }
         }
         Err(Error::Timeout)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::SimDevice;
+    use serialport::{SerialPortInfo, SerialPortType, UsbPortInfo};
+
+    fn usb(vid: u16, pid: u16, product: Option<&str>) -> SerialPortInfo {
+        SerialPortInfo {
+            port_name: "/dev/cu.test".into(),
+            port_type: SerialPortType::UsbPort(UsbPortInfo {
+                vid,
+                pid,
+                serial_number: None,
+                manufacturer: None,
+                product: product.map(String::from),
+            }),
+        }
+    }
+
+    #[test]
+    fn ports_are_recognised_by_name_or_usb_ids() {
+        assert!(is_stomp_port(&usb(1, 2, Some("StompStation PRO"))));
+        assert!(is_stomp_port(&usb(USB_VID, USB_PID, None)));
+        assert!(!is_stomp_port(&usb(USB_VID, 1, Some("Keyboard"))));
+        assert!(!is_stomp_port(&usb(1, 2, None)));
+        let other = SerialPortInfo {
+            port_name: "x".into(),
+            port_type: SerialPortType::Unknown,
+        };
+        assert!(!is_stomp_port(&other));
+    }
+
+    #[test]
+    fn finding_ports_works_without_hardware() {
+        assert!(find_ports().is_ok());
+        assert!(SerialTransport::open("/dev/does-not-exist").is_err());
+    }
+
+    /// A pseudo-terminal pair stands in for the USB cable: the transport wraps the slave side
+    /// like a real port (opening a real one is not possible without the device), a thread plays the pedal on the master side.
+    #[cfg(unix)]
+    #[test]
+    fn requests_round_trip_over_a_pseudo_terminal() {
+        let (mut master, slave) = serialport::TTYPort::pair().unwrap();
+        let mut t = SerialTransport {
+            port: Box::new(slave),
+            reader: FrameReader::new(),
+            timeout: Duration::from_millis(400),
+        };
+        std::thread::spawn(move || {
+            let mut dev =
+                SimDevice::from_browse(include_str!("../../../tests/fixtures/pro_tree.txt"))
+                    .unwrap();
+            let (mut pending, mut buf, mut n) = (Vec::new(), [0u8; 4096], 0);
+            loop {
+                match master.read(&mut buf) {
+                    Ok(k) if k > 0 => pending.extend_from_slice(&buf[..k]),
+                    Ok(_) => {}
+                    Err(e) if e.kind() == std::io::ErrorKind::TimedOut => {}
+                    Err(_) => return,
+                }
+                while let Some(i) = pending.iter().position(|&b| b == 0) {
+                    let req: Vec<u8> = pending.drain(..=i).collect();
+                    n += 1;
+                    if n > 1 {
+                        continue; // go silent after the first answer
+                    }
+                    let mut out = dev
+                        .handle_frame(&String::from_utf8_lossy(&req[..i]))
+                        .into_bytes();
+                    out.push(0);
+                    let _ = master.write_all(&out);
+                }
+            }
+        });
+        let r = t.request(&["read root\\sys\\_name".to_string()]).unwrap();
+        assert!(r.contains("StompStation"), "{r}");
+        assert!(matches!(
+            t.request(&["read root\\sys\\_ver".to_string()]),
+            Err(Error::Timeout)
+        ));
     }
 }

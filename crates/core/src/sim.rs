@@ -199,3 +199,75 @@ impl Transport for SimDevice {
         Ok(self.handle_frame(&lines.join(LINE_SEP)))
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const FX: &str = include_str!("../../../tests/fixtures/pro_tree.txt");
+
+    fn req(d: &mut SimDevice, line: &str) -> String {
+        d.request(&[line.to_string()]).unwrap()
+    }
+
+    #[test]
+    fn malformed_unknown_and_bad_writes_are_ignored() {
+        let mut d = SimDevice::from_browse(FX).unwrap();
+        assert_eq!(req(&mut d, "nonsense"), "");
+        assert_eq!(req(&mut d, "frobnicate root"), "");
+        // write to unknown path, and a write with no body
+        assert_eq!(req(&mut d, "write root\\nope:{\"value\":1}"), "");
+        let gate = req(&mut d, "write root\\app\\gate\\on_off");
+        assert!(gate.starts_with("root\\app\\gate\\on_off:"));
+        // saving a preset under another name changes nothing
+        let saves = d.saves;
+        req(
+            &mut d,
+            "write root\\app\\preset:{\"value\":\"zzz\",\"save\":\"save\"}",
+        );
+        assert_eq!(d.saves, saves);
+        // a router write that fails validation keeps the old value
+        let before = d.tree().get("root\\app\\router").unwrap().value.clone();
+        req(&mut d, "write root\\app\\router:{\"value\":[[\"x\"]]}");
+        assert_eq!(d.tree().get("root\\app\\router").unwrap().value, before);
+        // router write whose value is not a valid chain
+        req(&mut d, "write root\\app\\router");
+        assert_eq!(d.tree().get("root\\app\\router").unwrap().value, before);
+    }
+
+    #[test]
+    fn dmove_edge_cases() {
+        let mut d = SimDevice::from_browse(FX).unwrap();
+        assert_eq!(
+            req(&mut d, "dmove root\\other:{\"index\":0,\"index2\":1}"),
+            ""
+        );
+        assert_eq!(req(&mut d, "dmove root\\presets"), "");
+        assert_eq!(req(&mut d, "dmove root\\presets:{\"index\":\"a\"}"), "");
+        // out of range indices leave the list alone but still answer
+        let before = d.tree().get("root\\presets").unwrap().value.clone();
+        let r = req(&mut d, "dmove root\\presets:{\"index\":0,\"index2\":99999}");
+        assert!(r.starts_with("root\\presets:"));
+        assert_eq!(d.tree().get("root\\presets").unwrap().value, before);
+    }
+
+    #[test]
+    fn a_router_write_cannot_move_a_fixed_slot_and_an_empty_tree_is_harmless() {
+        let mut d = SimDevice::from_browse(FX).unwrap();
+        let c = crate::chain::Chain::from_tree(d.tree()).unwrap();
+        if let Some(f) = c.fixed.iter().position(|f| *f) {
+            let other = (0..c.slots.len()).find(|&i| i != f && !c.fixed[i]).unwrap();
+            let mut bad = c.clone();
+            bad.slots.swap(f, other);
+            let line = format!(
+                "write root\\app\\router:{}",
+                json!({ "value": bad.to_value() })
+            );
+            req(&mut d, &line);
+            assert_eq!(crate::chain::Chain::from_tree(d.tree()).unwrap(), c);
+        }
+        // no router in the tree: the fixed-slot probe just says "no"
+        let mut e = SimDevice::from_browse("root\\a:{\"type\":\"array\",\"value\":1}").unwrap();
+        assert!(req(&mut e, "write root\\a:{\"value\":2}").starts_with("root\\a:"));
+    }
+}

@@ -1,5 +1,15 @@
 # StompStation PRO protocol notes (work in progress)
 
+## Key facts (start here; the sections below are the dated working notes)
+- NUL-terminated text frames; verbs `read`, `write`, `browse`. There is no `list` verb. Knob changes only show up in a full `browse root`, not in partial `tree` reads.
+- The pedal exposes a self-describing node tree (`root\app\...` blocks, `root\settings`, `root\sys`, `root\presets`). The UI is driven by it: names, ranges and options come from node metadata.
+- Chain: `root\app\router` = `[[slot, link, slot, link, ... 14 slots]]`. The odd entries are link tokens, always `"s"` (series) so far; the parallel token (`"p"`) is a guess and has **never been confirmed**. Amp, Delay, Reverb (and the Gate) are `fixed`: the firmware echoes a write that moves them, then reverts it, so always read the router back.
+- Each block type has a limited number of instances ("Available n of m" in the picker). The Expression slot holds either the volume pedal or the wah.
+- Preset save: `write root\app\preset:{"value":"<current name>","save":"save"}` (shape from VoidX strings, not a capture); read the preset back afterwards.
+- Tuner: `root\settings\tuner\on_off`, `root\settings\tuner\tuner\ref` (an enum string "432".."448"); `_freq` and `lvl` are read-only. F1-F4 default to amp Low/Mid/Treble/Gain; per-preset assignments are made on the pedal (storage not found yet).
+- MIDI is receive-only in the tree: CC map `root\_ccN`, PC map `root\cpst` (per preset), clock `root\midi_tempo`, channel `root\settings\misc\midi_a`, global controllers `root\settings\misc\ctl3..5`. There are no MIDI-out settings.
+- Hardware: Raspberry Pi CM4, firmware 2.2.4; USB serial shows up as `/dev/cu.usbmodem*`.
+
 Status: the protocol is **verified on hardware** (USB and Bluetooth); see "CONFIRMED" sections near the end and the "Tuner" and "Router" notes below. The first sections are the original static-inspection notes and are **superseded** where later sections disagree.
 
 ## Device (observed via `ioreg`, 2026-12-04)

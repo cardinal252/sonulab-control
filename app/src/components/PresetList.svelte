@@ -2,7 +2,7 @@
   import { store } from "../lib/store.svelte";
   import { viewport } from "../lib/viewport.svelte";
   import { currentPreset, presetList } from "../lib/model";
-  const all = $derived(store.tree ? presetList(store.tree) : []);
+  const all = $derived.by(() => { void store.rev; return store.tree ? presetList(store.tree) : []; }); // rev: the list changes when presets are reordered
   const current = $derived.by(() => { void store.rev; return store.tree ? currentPreset(store.tree) : ""; });
   let query = $state("");
   const shown = $derived(all.filter((p) => p.name.toLowerCase().includes(query.trim().toLowerCase())));

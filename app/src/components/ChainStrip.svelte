@@ -166,8 +166,10 @@
   // Right-click (or long-press on touch) opens a menu of the actions that otherwise need a shortcut or a drag.
   let menu = $state<{ x: number; y: number; slot: number } | null>(null);
   let pressTimer: ReturnType<typeof setTimeout> | undefined;
+  let menuOpenedAt = 0;
   function openMenu(x: number, y: number, slot: number) {
     cancelClose();
+    menuOpenedAt = Date.now();
     menu = { x: Math.min(x, window.innerWidth - 200), y: Math.min(y, window.innerHeight - 190), slot };
   }
   function ctxMenu(e: MouseEvent, slot: number) { e.preventDefault(); openMenu(e.clientX, e.clientY, slot); }
@@ -178,6 +180,8 @@
   }
   const pressEnd = () => clearTimeout(pressTimer);
   const closeMenu = () => (menu = null);
+  // Lifting the finger after a long-press clicks the scrim that just appeared under it; that must not close the menu.
+  const scrimClick = () => { if (Date.now() - menuOpenedAt > 400) closeMenu(); };
   function menuDo(act: "toggle" | "edit" | "remove" | "add" | "replace" | "unlock") {
     const m = menu;
     menu = null;
@@ -267,7 +271,7 @@
 {#if menu}
   {@const mpath = slots[menu.slot]?.path}
   {@const mlocked = locked(menu.slot)}
-  <div class="scrim" role="presentation" onclick={closeMenu} oncontextmenu={(e) => { e.preventDefault(); closeMenu(); }}></div>
+  <div class="scrim" role="presentation" onclick={scrimClick} oncontextmenu={(e) => { e.preventDefault(); closeMenu(); }}></div>
   <div class="menu" role="menu" aria-label={mpath ? `${name(mpath)} actions` : "Empty slot actions"} data-testid="chain-menu" style="left: {menu.x}px; top: {menu.y}px">
     {#if !store.editing}
       <button type="button" role="menuitem" data-testid="menu-unlock" onclick={() => menuDo("unlock")}>Unlock editing</button>

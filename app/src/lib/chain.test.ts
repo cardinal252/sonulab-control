@@ -187,3 +187,150 @@ describe("chain lines", () => {
     expect(chainLines(7).flat()).toEqual(Array.from({ length: 14 }, (_, i) => i));
   });
 });
+
+import { SLOTS, DEFAULT_LINK, PARALLEL_LINK, ROUTER, chainFromValue, chainLines, type Chain } from "./chain";
+
+const B = (n: number | string) => `root\\app\\b${n}`;
+const blocksTree = (n = 16) => new Tree(Array.from({ length: n }, (_, i) => ({ path: B(i), meta: { type: "item", item_type: "block" } })));
+/** A chain with the given slot contents ("" = empty), optional locked slots and link overrides. */
+const mk = (filled: number[], fixed: number[] = [], links: Record<number, string> = {}): Chain => ({
+  slots: Array.from({ length: SLOTS }, (_, i) => (filled.includes(i) ? B(i) : "")),
+  fixed: Array.from({ length: SLOTS }, (_, i) => fixed.includes(i)),
+  links: Array.from({ length: SLOTS }, (_, i) => (i === SLOTS - 1 ? "" : links[i] ?? DEFAULT_LINK)),
+});
+const occ = (c: Chain) => c.slots.map((s, i) => (s ? i : -1)).filter((i) => i >= 0);
+
+describe("chain edge cases", () => {
+  it("parses a router without lock data, and rejects malformed values", () => {
+    const flat = Array.from({ length: SLOTS * 2 - 1 }, (_, i) => (i % 2 ? "s" : ""));
+    const t = new Tree([{ path: ROUTER, meta: { value: [flat] } }]);
+    expect(parseChain(t)!.fixed.every((f) => !f)).toBe(true);
+    expect(parseChain(new Tree([]))).toBeNull();
+    expect(() => chainFromValue("x")).toThrow("27 entries");
+    expect(() => chainFromValue([flat.slice(1)])).toThrow("27 entries");
+    expect(() => chainFromValue([[...flat.slice(0, -1), 5]])).toThrow("must be strings");
+    expect(() => validateRouter(new Tree([]), [flat])).toThrow("no router");
+  });
+
+  it("refuses to link empty slots or a block with nothing after it, and ignores non-parallel links when resetting a group", () => {
+    const c = mk([2, 5]);
+    expect(() => withLink(c, 3, true)).toThrow("nothing in that slot");
+    expect(() => withLink(c, 5, true)).toThrow("no block after");
+    expect(() => withLink(mk([2, 5], [], { 2: "x" }), 2, true)).toThrow("does not understand");
+    expect(seriesGroup(c, [2, 5]).links).toEqual(c.links);
+    expect(seriesGroup(withLink(c, 2, true), [2, 5]).links[2]).toBe(DEFAULT_LINK);
+  });
+
+  it("moves blocks to and from the last slot, taking the default link along", () => {
+    const c = mk([0, 13]);
+    const m = moved(c, 13, 5);
+    expect(occ(m)).toEqual([0, 5]);
+    expect(m.links[13]).toBe("");
+    const back = moved(m, 5, 13);
+    expect(occ(back)).toEqual([0, 13]);
+    expect(() => moved(mk([1], [2]), 1, 2)).toThrow("locked");
+    expect(() => moved(c, 1, 2)).toThrow("empty slot");
+  });
+
+  it("refuses to insert into a locked slot", () => {
+    expect(() => inserted(mk([0], [3]), 3, B(9), blocksTree())).toThrow("locked slots cannot be changed");
+  });
+
+  it("validates routers: only known blocks, no duplicates, locked slots kept, no new special tokens", () => {
+    const base = mk([0, 1], [0]);
+    const t = new Tree([...blocksTree().nodes.values()].map((n) => ({ path: n.path, meta: n.meta })).concat([{ path: ROUTER, meta: { value: chainToValue(base), fixed: [[true, ...Array(26).fill(false)]] } }]));
+    expect(validateRouter(t, chainToValue(base))).toEqual(chainToValue(base));
+    expect(() => validateRouter(t, chainToValue({ ...base, slots: base.slots.map((s, i) => (i === 1 ? "root\\app\\nope" : s)) }))).toThrow("not a block");
+    expect(() => validateRouter(t, chainToValue({ ...base, slots: base.slots.map((s, i) => (i === 1 ? B(0) : s)) }))).toThrow("more than once");
+    expect(() => validateRouter(t, chainToValue({ ...base, slots: base.slots.map((s, i) => (i === 0 ? B(5) : s)) }))).toThrow("slot 0 is locked");
+    expect(() => validateRouter(t, chainToValue({ ...base, links: base.links.map((l, i) => (i === 3 ? "weird" : l)) }))).toThrow('unknown routing token "weird"');
+  });
+
+  it("accepts a special token the device already had, once", () => {
+    const withTok = mk([0, 1], [], { 4: "weird" });
+    const t = new Tree([...blocksTree().nodes.values()].map((n) => ({ path: n.path, meta: n.meta })).concat([{ path: ROUTER, meta: { value: chainToValue(withTok) } }]));
+    expect(validateRouter(t, chainToValue(withTok))).toEqual(chainToValue(withTok));
+    expect(() => validateRouter(t, chainToValue({ ...withTok, links: withTok.links.map((l, i) => (i === 6 ? "weird" : l)) }))).toThrow("unknown routing token");
+  });
+
+  describe("insertedAt", () => {
+    const t = blocksTree();
+    it("rejects bad wires and non-blocks", () => {
+      expect(() => insertedAt(mk([0]), -1, B(9), t)).toThrow("does not exist");
+      expect(() => insertedAt(mk([0]), 1.5, B(9), t)).toThrow("does not exist");
+      expect(() => insertedAt(mk([0]), SLOTS + 1, B(9), t)).toThrow("does not exist");
+      expect(() => insertedAt(mk([0]), 1, "root\\app\\zzz", t)).toThrow("not a block");
+      expect(() => insertedAt(mk([0]), 1, B(0), t)).toThrow("already in the chain");
+      expect(() => insertedAt(mk([0], [1]), 1, B(9), t)).toThrow("locked");
+    });
+    it("shifts blocks right into the next free slot, skipping locked ones", () => {
+      const r = insertedAt(mk([1, 2], [3]), 1, B(9), t);
+      expect(r.slots[1]).toBe(B(9));
+      expect(occ(r)).toEqual([1, 2, 4]);
+      expect(r.fixed[3]).toBe(true);
+    });
+    it("shifts left when nothing to the right is free (wire at the end, or after a full tail)", () => {
+      const full = mk([...Array(SLOTS).keys()].filter((i) => i !== 5));
+      const l = insertedAt(full, 8, B(15), t); // right side full from 8: takes slot 7, earlier ones shift into 5
+      expect(l.slots[7]).toBe(B(15));
+      expect(l.slots[5]).not.toBe("");
+      const end = insertedAt(mk([12, 13].concat([0]), [], {}), SLOTS, B(15), t);
+      expect(end.slots[13]).toBe(B(15));
+      expect(end.slots[12]).toBe(B(13));
+      expect(end.slots[11]).toBe(B(12));
+      expect(end.links[13]).toBe("");
+    });
+    it("shifts left across locked slots and keeps their links tidy", () => {
+      const c = mk([...Array(SLOTS).keys()].filter((i) => i !== 1 && i !== 3), [2]);
+      const r = insertedAt(c, 5, B(15), t);
+      expect(r.slots[4]).toBe(B(15));
+      expect(r.slots[2]).toBe(B(2)); // locked stays
+      expect(r.links[4]).toBe(DEFAULT_LINK);
+    });
+    it("refuses when there is no room: at the very start, or locked or full to the left", () => {
+      const full = mk([...Array(SLOTS).keys()]);
+      expect(() => insertedAt(full, 0, B(15), t)).toThrow("No free slot");
+      expect(() => insertedAt(full, 5, B(15), t)).toThrow("No free slot");
+      expect(() => insertedAt(mk([...Array(SLOTS).keys()], [4]), 5, B(15), t)).toThrow("locked");
+      expect(() => insertedAt(mk([...Array(SLOTS).keys()].filter((i) => i !== 0), [4]), 5, B(15), t)).toThrow("locked");
+    });
+    it("falls back to the default link when the neighbour's link is empty", () => {
+      const c = mk([...Array(SLOTS).keys()].filter((i) => i !== 2), [], { 4: "" });
+      const r = insertedAt(c, 5, B(15), t);
+      expect(r.links[3]).toBe(DEFAULT_LINK);
+    });
+  });
+
+  it("neighbourSlot and chainLines", () => {
+    expect(neighbourSlot(mk([], [3]), 2, 1)).toBe(4);
+    expect(neighbourSlot(mk([]), 0, -1)).toBeNull();
+    expect(chainLines(5).map((l) => l.length)).toEqual([5, 5, 4]);
+  });
+
+  describe("parallelWith", () => {
+    it("rejects bad requests", () => {
+      expect(() => parallelWith(mk([1, 2]), 1, 1)).toThrow("different block");
+      expect(() => parallelWith(mk([1, 2]), 1, 5)).toThrow("both slots");
+      expect(() => parallelWith(mk([1, 2], [1]), 1, 2)).toThrow("locked");
+    });
+    it("links adjacent blocks directly", () => {
+      expect(parallelWith(mk([1, 2]), 1, 2).links[1]).toBe(PARALLEL_LINK);
+    });
+    it("moves a distant block next to the target on the side it came from (either side)", () => {
+      const a = parallelWith(mk([1, 4, 8]), 1, 8);
+      expect(a.slots[7]).toBe(B(1));
+      expect(a.links[7]).toBe(PARALLEL_LINK);
+      const b = parallelWith(mk([1, 4, 8]), 8, 1);
+      expect(b.slots[2]).toBe(B(8));
+      expect(b.links[1]).toBe(PARALLEL_LINK);
+    });
+    it("skips locked slots when choosing the landing slot", () => {
+      const r = parallelWith(mk([1, 4, 8], [7]), 1, 8);
+      expect(r.slots[6]).toBe(B(1));
+    });
+    it("fails when a locked block is in the way", () => {
+      const fixed = [1, 2, 3, 4, 6, 7, 8, 9, 10, 11, 12, 13];
+      expect(() => parallelWith(mk([0, 3, 5], fixed), 5, 0)).toThrow("locked block is in the way");
+    });
+  });
+});

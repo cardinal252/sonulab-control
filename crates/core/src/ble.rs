@@ -56,6 +56,10 @@ pub struct BleTransport {
     worker: Option<std::thread::JoinHandle<()>>,
 }
 
+// coverage: everything below that touches btleplug (connect_first, worker, exchange, open,
+// connect_peripheral, request, Drop) needs a real Bluetooth adapter and a powered StompStation;
+// it is excluded from the coverage run (see scripts/coverage-rust.sh), only the pure helpers
+// above are unit tested.
 impl BleTransport {
     /// Scan for the first StompStation (up to ~30 s), connect, and subscribe to replies.
     pub fn connect_first() -> Result<Self> {
@@ -248,6 +252,14 @@ mod tests {
         assert!(is_stomp_name("SONULAB StompStation"));
         assert!(!is_stomp_name("P124 SkyQ LC103"));
         assert!(!is_stomp_name(""));
+    }
+
+    #[test]
+    fn errors_are_labelled_as_bluetooth() {
+        assert_eq!(
+            ble_err("no adapter").to_string(),
+            "protocol error: bluetooth: no adapter"
+        );
     }
 
     #[test]

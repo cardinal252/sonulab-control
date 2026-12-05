@@ -167,20 +167,28 @@ fn serve(sh: Arc<Shared>, mut stream: TcpStream) {
     }
 }
 
-fn main() {
+/// `--port N` and `--log PATH`; `None` for anything else (the caller prints usage).
+fn parse_args(args: impl Iterator<Item = String>) -> Option<(u16, String)> {
     let mut port = 5555u16;
     let mut log_path = "traces/capture.log".to_string();
-    let mut it = std::env::args().skip(1);
+    let mut it = args;
     while let Some(a) = it.next() {
         match a.as_str() {
             "--port" => port = it.next().and_then(|v| v.parse().ok()).unwrap_or(port),
             "--log" => log_path = it.next().unwrap_or(log_path),
-            _ => {
-                eprintln!("usage: stompsim [--port 5555] [--log traces/capture.log]");
-                std::process::exit(2);
-            }
+            _ => return None,
         }
     }
+    Some((port, log_path))
+}
+
+// coverage: main() only opens the log file, binds the port and accepts connections forever; it
+// never returns, so a test cannot run it to completion. Everything it calls is unit tested.
+fn main() {
+    let Some((port, log_path)) = parse_args(std::env::args().skip(1)) else {
+        eprintln!("usage: stompsim [--port 5555] [--log traces/capture.log]");
+        std::process::exit(2);
+    };
     let file = OpenOptions::new()
         .create(true)
         .append(true)
@@ -197,5 +205,117 @@ fn main() {
     for s in listener.incoming().flatten() {
         let sh = sh.clone();
         std::thread::spawn(move || serve(sh, s));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use stomp_core::net::TcpTransport;
+    use stomp_core::Transport;
+
+    fn shared(name: &str) -> (Arc<Shared>, std::path::PathBuf) {
+        let path =
+            std::env::temp_dir().join(format!("stompsim-test-{}-{name}.log", std::process::id()));
+        let _ = std::fs::remove_file(&path);
+        let file = OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(&path)
+            .unwrap();
+        let sh = Arc::new(Shared {
+            tree: Mutex::new(Tree::from_browse(FIXTURE).unwrap()),
+            log: Mutex::new(file),
+        });
+        (sh, path)
+    }
+
+    fn s(x: &str) -> String {
+        x.to_string()
+    }
+
+    #[test]
+    fn args_are_parsed_or_refused() {
+        let a = |v: &[&str]| parse_args(v.iter().map(|x| x.to_string()));
+        assert_eq!(a(&[]), Some((5555, "traces/capture.log".into())));
+        assert_eq!(
+            a(&["--port", "7000", "--log", "x.log"]),
+            Some((7000, "x.log".into()))
+        );
+        // an unparsable port keeps the default
+        assert_eq!(a(&["--port", "abc"]).unwrap().0, 5555);
+        assert_eq!(a(&["--port"]).unwrap().0, 5555);
+        assert_eq!(a(&["--log"]).unwrap().1, "traces/capture.log");
+        assert_eq!(a(&["--bogus"]), None);
+    }
+
+    #[test]
+    fn long_text_is_clipped_and_escaped() {
+        assert_eq!(clip("a\nb", 10), "a\\nb");
+        assert_eq!(clip("abcdef", 3), "abc…(+3 chars)");
+    }
+
+    #[test]
+    fn requests_are_answered_and_logged() {
+        let (sh, path) = shared("lines");
+        assert!(handle_line(&sh, "browse root\\app\\gate").len() > 1);
+        assert_eq!(handle_line(&sh, "read root\\app\\gate\\on_off").len(), 1);
+        // a write to an existing node is accepted and visible to the next read
+        let w = handle_line(&sh, "write root\\app\\gate\\on_off:{\"value\":\"ON\"}");
+        assert_eq!(w, vec![s("root\\app\\gate\\on_off:{\"value\":\"ON\"}")]);
+        assert!(handle_line(&sh, "read root\\app\\gate\\on_off")[0].contains("ON"));
+        // problems are logged and answered with nothing
+        assert!(handle_line(&sh, "write root\\nope:{\"value\":1}").is_empty());
+        assert!(handle_line(&sh, "write root\\app\\gate\\on_off").is_empty());
+        assert!(handle_line(&sh, "garbage").is_empty());
+        assert!(handle_line(&sh, "dread root").is_empty());
+        assert_eq!(handle_line(&sh, "token abc"), vec![s("token abc y")]);
+        let log = std::fs::read_to_string(&path).unwrap();
+        for needle in [
+            ">> WRITE [",
+            "!! WRITE to UNKNOWN node",
+            "!! WRITE with no value",
+            "!! MALFORMED line",
+            "!! UNHANDLED verb 'dread'",
+            ">> TOKEN abc",
+        ] {
+            assert!(log.contains(needle), "{needle} missing from {log}");
+        }
+        let _ = std::fs::remove_file(path);
+    }
+
+    #[test]
+    fn a_session_over_tcp_is_served_and_logged() {
+        let (sh, path) = shared("tcp");
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap().to_string();
+        let sh2 = sh.clone();
+        let server = std::thread::spawn(move || {
+            let (stream, _) = listener.accept().unwrap();
+            serve(sh2, stream);
+        });
+        {
+            let mut t = TcpTransport::connect(&addr).unwrap();
+            // quiet reads are not logged; a write and an unknown verb are
+            assert!(t
+                .request(&[s("read root\\sys\\_name")])
+                .unwrap()
+                .contains("StompStation"));
+            let r = t
+                .request(&[
+                    s("write root\\app\\gate\\on_off:{\"value\":\"ON\"}"),
+                    s("zap root"),
+                ])
+                .unwrap();
+            assert!(r.contains("ON"));
+        } // dropping the transport closes the socket and ends the session
+        server.join().unwrap();
+        let log = std::fs::read_to_string(&path).unwrap();
+        assert!(log.contains("== session from"));
+        assert!(log.contains("RX write root"));
+        assert!(log.contains("TX 1 line(s)"));
+        assert!(log.contains("== session closed"));
+        assert!(!log.contains("RX read"));
+        let _ = std::fs::remove_file(path);
     }
 }

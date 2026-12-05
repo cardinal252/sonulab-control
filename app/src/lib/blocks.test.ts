@@ -145,3 +145,74 @@ describe("block categories", () => {
     expect(cats).toHaveLength(12);
   });
 });
+
+import { PITCH_V2, freeInstance } from "./blocks";
+const bare = (nodes: [string, Record<string, unknown>][] = []) => new Tree(nodes.map(([path, meta]) => ({ path, meta })));
+const A = "root\\app\\";
+
+describe("blockSub edge cases", () => {
+  it("is blank for every block when the tree holds no values", () => {
+    const t = bare();
+    for (const k of ["gate", "pitch", "exp", "comp", "dyna_comp", "drive", "amp", "ir", "eq", "chorus", "flanger", "delay", "reverb", "output", "nothing"]) {
+      expect(blockSub(t, A + k), k).toBe(k === "exp" ? "Pedal" : "");
+    }
+  });
+  it("shows the device value for each block kind", () => {
+    const t = bare([
+      [A + "gate\\threshold", { type: "float", value: -60, unit: "dB", decimals: 1 }],
+      [A + "pitch\\pitch", { value: 3.2 }],
+      [A + "comp\\ratio", { value: 4 }],
+      [A + "dyna_comp\\ratio", { value: "x" }],
+      [A + "drive\\model", { value: "CR - Screamer" }],
+      [A + "amp\\model", { value: "HP42 - Brit" }],
+      [A + "ir\\ir", { value: "Plain" }],
+      [A + "eq\\eq_nbands\\band_1", {}],
+      [A + "eq\\eq_nbands\\band_2", {}],
+      [A + "flanger\\rate\\rawdata", { type: "float", value: 0.5, decimals: 2 }],
+      [A + "delay\\dlytime\\rawdata", { value: 350.4 }],
+      [A + "reverb\\mode", { value: "HALL" }],
+      [A + "mod\\mode", { value: "Phaser" }],
+      [A + "mod_pre\\mode", { value: "" }],
+    ]);
+    expect(blockSub(t, A + "gate")).toBe("-60.0 dB");
+    expect(blockSub(t, A + "pitch")).toBe("+3");
+    expect(blockSub(t, A + "comp")).toBe("4.0:1");
+    expect(blockSub(t, A + "dyna_comp")).toBe("");
+    expect(blockSub(t, A + "drive")).toBe("Screamer");
+    expect(blockSub(t, A + "amp")).toBe("Brit");
+    expect(blockSub(t, A + "ir")).toBe("Plain");
+    expect(blockSub(t, A + "eq")).toBe("2 band");
+    expect(blockSub(t, A + "flanger")).toBe("");
+    expect(blockSub(t, A + "mod")).toBe("");
+    expect(blockSub(t, A + "delay")).toBe("350 ms");
+    expect(blockSub(t, A + "reverb")).toBe("Hall");
+    expect(blockName(t, A + "mod_pre")).toBe("mod_pre"); // empty mode: falls back to the key
+  });
+  it("shows Chorus-family rate, a negative or zero capo, and the dual-detune offset", () => {
+    const t = bare([
+      [A + "pitch\\pitch", { value: -2 }],
+      [A + "pitch\\detune", { value: 10.4 }],
+      [A + "mod\\mode", { value: "Chorus" }],
+      [A + "mod\\rate\\rawdata", { type: "float", value: 1.5, decimals: 1 }],
+    ]);
+    expect(blockSub(t, A + "pitch")).toBe("-2");
+    expect(blockSub(t, A + "mod")).toBe("1.5");
+    t.apply([{ path: A + "pitch\\pitch", value: 0 }]);
+    expect(blockSub(t, A + "pitch")).toBe("0");
+    const dual = bare([[`${PITCH_V2}\\on_off`, { value: "ON" }], [A + "pitch\\detune", { value: 10.4 }]]);
+    expect(blockSub(dual, A + "pitch")).toBe("+10 ct");
+    dual.apply([{ path: A + "pitch\\detune", value: -5 }]);
+    expect(blockSub(dual, A + "pitch")).toBe("-5 ct");
+    expect(blockSub(bare([[`${PITCH_V2}\\on_off`, { value: "ON" }]]), A + "pitch")).toBe("");
+  });
+  it("shows Pedal for wah and volume", () => {
+    expect(blockSub(bare([[A + "exp\\wfolder\\on_off", { value: "ON" }]]), A + "exp")).toBe("Pedal");
+  });
+  it("freeInstance is null when the pool is empty or used up", () => {
+    const entry = { label: "X", desc: "Nope" };
+    expect(freeInstance(bare(), entry, [])).toBeNull();
+    const t = bare([[A + "a", { desc: "Nope", type: "item", item_type: "block" }]]);
+    expect(freeInstance(t, entry, [])).toBe(A + "a");
+    expect(freeInstance(t, entry, [A + "a"])).toBeNull();
+  });
+});

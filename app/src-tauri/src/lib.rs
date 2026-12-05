@@ -92,13 +92,20 @@ fn wifi_address(address: Option<&str>) -> Result<String, String> {
     if let Some(a) = address.map(str::trim).filter(|a| !a.is_empty()) {
         return Ok(a.to_string());
     }
-    let found = stomp_core::net::discover(DISCOVERY_WAIT).map_err(err)?;
+    // coverage: `discover` needs a pedal announcing itself over mDNS; `first_pedal` is tested.
+    first_pedal(stomp_core::net::discover(DISCOVERY_WAIT).map_err(err)?)
+}
+
+fn first_pedal(found: Vec<stomp_core::net::Found>) -> Result<String, String> {
     found.into_iter().next().map(|f| f.address).ok_or_else(|| {
         "No pedal found on this network. Check that it is on the same Wi-Fi, or enter its address (like 192.168.1.20:5555)."
             .to_string()
     })
 }
 
+// coverage: the Tauri runtime glue (`connect`, `blocking`, `with_session`, the `#[tauri::command]`
+// wrappers, `start_tuner`'s thread, `run`) needs a live `AppHandle`/window; the logic they call is
+// in the plain `*_in` / `open_session` functions that the unit tests drive directly.
 fn connect_blocking(
     app: &AppHandle,
     source: &str,
@@ -109,11 +116,21 @@ fn connect_blocking(
     let old = app.state::<AppState>().0.lock().map_err(err)?.take();
     close_session(old);
 
+    let (session, snapshot) = open_session(source, address)?;
+    *app.state::<AppState>().0.lock().map_err(err)? = Some(session);
+    Ok(snapshot)
+}
+
+/// Open the transport for `source`, read the device info and tree, and build the session plus the
+/// snapshot the UI gets.
+fn open_session(source: &str, address: Option<&str>) -> Result<(Session, Snapshot), String> {
     let transport: Boxed = match source {
+        // coverage: needs a real USB StompStation
         #[cfg(not(any(target_os = "ios", target_os = "android")))]
         "usb" => Box::new(SerialTransport::open_first().map_err(err)?),
         #[cfg(any(target_os = "ios", target_os = "android"))]
         "usb" => return Err("USB serial is not available on this platform".into()),
+        // coverage: needs a real Bluetooth adapter and pedal
         #[cfg(not(target_os = "android"))]
         "ble" => Box::new(BleTransport::connect_first().map_err(err)?),
         #[cfg(target_os = "android")]
@@ -126,19 +143,21 @@ fn connect_blocking(
     let info = client.info().map_err(err)?;
     let tree = client.browse("root").map_err(err)?;
     let nodes = snapshot_nodes(&tree);
-    *app.state::<AppState>().0.lock().map_err(err)? = Some(Session {
-        client,
-        tree,
-        source: source.to_string(),
-        editing: true,
-        broken: false,
-    });
-    Ok(Snapshot {
-        source: source.to_string(),
-        name: info.name,
-        version: info.version,
-        nodes,
-    })
+    Ok((
+        Session {
+            client,
+            tree,
+            source: source.to_string(),
+            editing: true,
+            broken: false,
+        },
+        Snapshot {
+            source: source.to_string(),
+            name: info.name,
+            version: info.version,
+            nodes,
+        },
+    ))
 }
 
 /// Last four characters only, never a byte slice (ids are ASCII, but this must not panic on
@@ -886,5 +905,158 @@ mod tests {
         s.broken = true;
         tuner_off_in(Some(&mut s));
         assert_eq!(s.tree.get(TUNER_ON).unwrap().value, json!("ON"));
+    }
+
+    /// Fails every request like a pulled cable.
+    struct Dead(stomp_core::Error);
+    impl Transport for Dead {
+        fn request(&mut self, _lines: &[String]) -> stomp_core::Result<String> {
+            Err(match self.0 {
+                stomp_core::Error::Timeout => stomp_core::Error::Timeout,
+                _ => stomp_core::Error::Protocol("boom".into()),
+            })
+        }
+    }
+
+    fn dead_session(e: stomp_core::Error) -> Session {
+        let mut s = session();
+        s.client = Client::new(Box::new(Dead(e)));
+        s
+    }
+
+    #[test]
+    fn sessions_open_for_the_simulator_and_refuse_unknown_sources() {
+        let (s, snap) = open_session("sim", None).unwrap();
+        assert!(s.editing && !s.broken);
+        assert_eq!(
+            (snap.source.as_str(), snap.name.as_str()),
+            ("sim", "StompStation PRO")
+        );
+        assert!(!snap.version.is_empty() && snap.nodes.len() > 100);
+        assert_eq!(
+            open_session("bogus", None).err().unwrap(),
+            "unknown source: bogus"
+        );
+    }
+
+    #[test]
+    fn wifi_sessions_use_the_typed_address() {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap().to_string();
+        std::thread::spawn(move || {
+            use std::io::{Read, Write};
+            let (mut st, _) = listener.accept().unwrap();
+            let mut dev = SimDevice::from_browse(SIM_TREE).unwrap();
+            let (mut pending, mut buf) = (Vec::new(), [0u8; 4096]);
+            loop {
+                let Ok(k) = st.read(&mut buf) else { return };
+                if k == 0 {
+                    return;
+                }
+                pending.extend_from_slice(&buf[..k]);
+                while let Some(i) = pending.iter().position(|&b| b == 0) {
+                    let req: Vec<u8> = pending.drain(..=i).collect();
+                    let mut out = dev
+                        .handle_frame(&String::from_utf8_lossy(&req[..i]))
+                        .into_bytes();
+                    out.push(0);
+                    if st.write_all(&out).is_err() {
+                        return;
+                    }
+                }
+            }
+        });
+        // surrounding whitespace is ignored
+        let (s, snap) = open_session("wifi", Some(&format!("  {addr} "))).unwrap();
+        assert_eq!(s.source, "wifi");
+        assert_eq!(snap.name, "StompStation PRO");
+        // a bad address is reported, not panicked on
+        assert!(open_session("wifi", Some("127.0.0.1")).is_err());
+    }
+
+    #[test]
+    fn the_first_pedal_found_is_used() {
+        assert!(first_pedal(vec![]).unwrap_err().contains("No pedal found"));
+        let f = |a: &str| stomp_core::net::Found {
+            name: "voidx".into(),
+            address: a.into(),
+        };
+        assert_eq!(
+            first_pedal(vec![f("1.1.1.1:1"), f("2.2.2.2:2")]).unwrap(),
+            "1.1.1.1:1"
+        );
+        assert_eq!(
+            wifi_address(Some(" 10.0.0.1:5555 ")).unwrap(),
+            "10.0.0.1:5555"
+        );
+    }
+
+    #[test]
+    fn parallel_links_are_found_anywhere_in_a_router_value() {
+        assert!(contains_parallel_link(&json!([["a", "p", "b"]])));
+        assert!(contains_parallel_link(&json!({"x": {"y": ["p"]}})));
+        assert!(!contains_parallel_link(&json!([["a", "s", "b"]])));
+        assert!(!contains_parallel_link(&json!(5)));
+        // and the pedal refuses them while the simulator accepts them
+        let mut s = session();
+        s.source = "usb".into();
+        assert!(set_chain_in(Some(&mut s), &json!({"k": ["p"]})).is_err());
+    }
+
+    #[test]
+    fn refresh_needs_a_session_and_marks_a_dead_link() {
+        assert_eq!(refresh_in(None).unwrap_err(), "not connected");
+        assert!(refresh_in(Some(&mut session())).is_ok());
+        let mut s = dead_session(stomp_core::Error::Timeout);
+        assert!(refresh_in(Some(&mut s)).is_err());
+        assert!(s.broken);
+        // a broken link is not written to on cleanup, and the tuner poll reports it
+        let mut s = dead_session(stomp_core::Error::Timeout);
+        assert!(tuner_sample_in(Some(&mut s)).is_err());
+        assert!(s.broken);
+        assert_eq!(tuner_sample_in(None).unwrap_err(), "not connected");
+    }
+
+    #[test]
+    fn only_timeouts_and_io_errors_mark_the_link_broken() {
+        let mut s = session();
+        assert!(note_link(&mut s, stomp_core::Error::Protocol("x".into())).contains("x"));
+        assert!(!s.broken);
+        note_link(&mut s, stomp_core::Error::Timeout);
+        assert!(s.broken);
+        let mut s = session();
+        note_link(&mut s, std::io::Error::other("gone").into());
+        assert!(s.broken);
+        // the commands that go through note_link report a failing device
+        let mut s = dead_session(stomp_core::Error::Timeout);
+        assert!(refresh_paths_in(Some(&mut s), &["root\\app\\gate".to_string()]).is_err());
+        assert!(s.broken);
+        let mut s = dead_session(stomp_core::Error::Protocol("x".into()));
+        assert!(select_preset_in(Some(&mut s), "Arena Rock Stereo - CR").is_err());
+        let chain = s.tree.get("root\\app\\router").unwrap().value.clone();
+        assert!(set_chain_in(Some(&mut s), &chain).is_err());
+        assert!(save_preset_in(Some(&mut s)).is_err());
+        assert!(move_preset_in(Some(&mut s), 0, 1).is_err());
+        assert!(select_model_in(Some(&mut s), "root\\app\\amp\\model", "CR - Cali").is_err());
+        assert!(write_in(Some(&mut s), "root\\app\\gate\\on_off", &json!("ON")).is_err());
+    }
+
+    #[test]
+    fn editing_lock_and_session_helpers() {
+        assert!(editable(None).is_err());
+        let mut s = session();
+        assert!(editable(Some(&mut s)).is_ok());
+        s.editing = false;
+        assert_eq!(
+            editable(Some(&mut s)).err().unwrap(),
+            "editing is not enabled"
+        );
+        assert_eq!(mask_tail(""), "");
+        assert_eq!(mask_tail("ab"), "•••• ab");
+        assert!(is_secret("ROOT\\SYS\\Wifi\\ssid"));
+        assert!(!is_secret("root\\sys\\_name"));
+        close_session(None);
+        close_session(Some(session()));
+        assert_eq!(err("x"), "x");
     }
 }

@@ -45,6 +45,8 @@ fn run() -> stomp_core::Result<()> {
         return Ok(());
     }
 
+    // coverage: `scan` and `--wifi` without an address wait on mDNS discovery of a real pedal;
+    // `--ble` needs a Bluetooth adapter and `--port`/USB auto-pick needs the device (see tests/cli.rs).
     if cmd == "scan" {
         for f in stomp_core::net::discover(std::time::Duration::from_secs(5))? {
             println!("{}\t{}", f.address, f.name);
@@ -187,5 +189,54 @@ fn mask(id: &str) -> String {
         format!("…{}", id.chars().skip(n - 4).collect::<String>())
     } else {
         id.to_string()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn v(a: &[&str]) -> Vec<String> {
+        a.iter().map(|s| s.to_string()).collect()
+    }
+
+    #[test]
+    fn flags_and_options_are_taken_out_of_the_args() {
+        let mut a = v(&["--allow-write", "info"]);
+        assert!(take_flag(&mut a, "--allow-write"));
+        assert!(!take_flag(&mut a, "--allow-write"));
+        assert_eq!(a, v(&["info"]));
+
+        let mut a = v(&["--port", "/dev/x", "info"]);
+        assert_eq!(take_opt(&mut a, "--port").as_deref(), Some("/dev/x"));
+        assert_eq!(a, v(&["info"]));
+        assert_eq!(take_opt(&mut a, "--port"), None);
+        let mut a = v(&["info", "--port"]); // option without a value
+        assert_eq!(take_opt(&mut a, "--port"), None);
+    }
+
+    #[test]
+    fn wifi_takes_an_address_but_not_a_command_or_a_path() {
+        let mut a = v(&["--wifi", "10.0.0.2:5555", "info"]);
+        assert_eq!(
+            take_opt_or_flag(&mut a, "--wifi"),
+            Some(Some("10.0.0.2:5555".into()))
+        );
+        assert_eq!(a, v(&["info"]));
+        let mut a = v(&["--wifi", "info"]);
+        assert_eq!(take_opt_or_flag(&mut a, "--wifi"), Some(None));
+        assert_eq!(a, v(&["info"]));
+        let mut a = v(&["--wifi", "read", "root\\a:b"]);
+        assert_eq!(take_opt_or_flag(&mut a, "--wifi"), Some(None));
+        let mut a = v(&["info"]);
+        assert_eq!(take_opt_or_flag(&mut a, "--wifi"), None);
+    }
+
+    #[test]
+    fn long_text_is_cut_and_ids_are_masked() {
+        assert_eq!(trunc("short", 10), "short");
+        assert_eq!(trunc("abcdef", 3), "abc…");
+        assert_eq!(mask("abcdef123"), "…f123");
+        assert_eq!(mask("abc"), "abc");
     }
 }

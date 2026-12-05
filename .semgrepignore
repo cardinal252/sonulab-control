@@ -1,0 +1,10 @@
+target/
+node_modules/
+dist/
+coverage/
+traces/
+app/src-tauri/gen/
+app/src-tauri/icons/
+pnpm-lock.yaml
+Cargo.lock
+semgrep-rules/

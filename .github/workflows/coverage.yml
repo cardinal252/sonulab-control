@@ -1,0 +1,103 @@
+name: coverage-and-e2e
+# Unit-test coverage (UI and Rust), end-to-end gesture tests with video evidence, and the README badges.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: coverage-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  coverage:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # push the badge data to the `badges` branch (main only)
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with: { package_json_file: app/package.json }
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: pnpm, cache-dependency-path: app/pnpm-lock.yaml }
+      - uses: dtolnay/rust-toolchain@stable
+        with: { components: llvm-tools-preview }
+      - uses: Swatinem/rust-cache@v2
+      - uses: taiki-e/install-action@cargo-llvm-cov
+      - name: Linux system libraries for Tauri
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev libudev-dev libdbus-1-dev pkg-config
+      - name: UI unit tests with coverage (thresholds in app/vite.config.ts)
+        working-directory: app
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm gen:fixture
+          pnpm vitest run --coverage
+      - name: Rust unit tests with coverage
+        run: |
+          scripts/coverage-rust.sh --json | tee rust-coverage.txt
+      - name: Coverage summary
+        run: |
+          {
+            echo "## Coverage"
+            echo '### UI (vitest, v8)'; echo '```'
+            node -e 'const t=require("./app/coverage/coverage-summary.json").total;for(const k of ["lines","statements","functions","branches"])console.log(k.padEnd(11),t[k].pct+"%")'
+            echo '```'
+            echo '### Rust (cargo llvm-cov)'; echo '```'; tail -n 20 rust-coverage.txt; echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: coverage-reports
+          path: |
+            app/coverage
+            target/llvm-cov
+          retention-days: 30
+      - name: Publish badge data
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: |
+          node scripts/coverage-badges.mjs "$RUNNER_TEMP/badges"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git fetch origin badges:badges 2>/dev/null || git checkout --orphan badges
+          git worktree add "$RUNNER_TEMP/badge-wt" badges 2>/dev/null || { git worktree add --detach "$RUNNER_TEMP/badge-wt" && (cd "$RUNNER_TEMP/badge-wt" && git checkout --orphan badges && git rm -rf . >/dev/null 2>&1 || true); }
+          cp "$RUNNER_TEMP"/badges/*.json "$RUNNER_TEMP/badge-wt/"
+          cd "$RUNNER_TEMP/badge-wt"
+          git add -A
+          git diff --cached --quiet || { git commit -m "Update coverage badges"; git push origin HEAD:badges; }
+
+  e2e:
+    name: e2e (${{ matrix.project }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        project: [desktop, tablet-touch, phone-touch, webkit]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with: { package_json_file: app/package.json }
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: pnpm, cache-dependency-path: app/pnpm-lock.yaml }
+      - name: Install dependencies and browsers
+        working-directory: app
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm exec playwright install --with-deps chromium webkit
+      - name: Run end-to-end tests (every test is video recorded)
+        working-directory: app
+        env: { CI: "true" }
+        run: pnpm exec playwright test --project=${{ matrix.project }}
+      - name: Upload videos and report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-${{ matrix.project }}
+          path: |
+            app/e2e-report
+            app/e2e-results
+          retention-days: 30

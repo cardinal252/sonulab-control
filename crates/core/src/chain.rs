@@ -508,4 +508,37 @@ mod tests {
         assert_eq!(blocks, 24);
         assert!(!is_block(&t, "root\\app"));
     }
+
+    #[test]
+    fn malformed_router_values_are_rejected() {
+        assert!(matches!(
+            Chain::from_tree(&Tree::default()),
+            Err(Error::NotFound(_))
+        ));
+        let mut entries = vec![json!("gate"); ENTRIES];
+        entries[3] = json!(5);
+        assert!(Chain::from_value(&json!([entries]), &[]).is_err());
+    }
+
+    #[test]
+    fn the_last_slot_moves_with_the_default_link() {
+        let mut c = chain();
+        c.fixed = vec![false; SLOTS];
+        c.slots[SLOTS - 1] = "root\\app\\gate".into();
+        let m = c.moved(SLOTS - 1, 0).unwrap();
+        assert_eq!(m.slots[0], c.slots[SLOTS - 1]);
+        assert_eq!(m.links[0], DEFAULT_LINK);
+    }
+
+    #[test]
+    fn model_pickers_over_protected_lists_are_refused() {
+        let mut text = FX.to_string();
+        text.push_str("\r\nroot\\app\\x\\model:{\"desc\":\"m\",\"value\":\"a\",\"type\":\"plist\",\"ref\":\"root\\\\sys\\\\list\"}");
+        let t = Tree::from_browse(&text).unwrap();
+        let e = t
+            .validate_model_select("root\\app\\x\\model", "a")
+            .unwrap_err()
+            .to_string();
+        assert!(e.contains("protected"), "{e}");
+    }
 }
