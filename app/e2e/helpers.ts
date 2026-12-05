@@ -29,6 +29,17 @@ export class Touch {
   async tap(x: number, y: number) { await this.send("touchStart", x, y); await this.send("touchEnd"); }
   async doubleTap(x: number, y: number, gapMs = 90) { await this.tap(x, y); await new Promise((r) => setTimeout(r, gapMs)); await this.tap(x, y); }
   async longPress(x: number, y: number, ms = 700) { await this.send("touchStart", x, y); await new Promise((r) => setTimeout(r, ms)); await this.send("touchEnd"); }
+  /** Press and hold for `holdMs` (lifting a block), then drag to `to` and let go. `onHeld` runs while the finger is still down at the end. */
+  async holdDrag(from: { x: number; y: number }, to: { x: number; y: number }, holdMs = 600, onHeld?: () => Promise<void>) {
+    await this.send("touchStart", from.x, from.y);
+    await new Promise((r) => setTimeout(r, holdMs));
+    for (let i = 1; i <= 14; i++) {
+      await this.send("touchMove", from.x + ((to.x - from.x) * i) / 14, from.y + ((to.y - from.y) * i) / 14);
+      await new Promise((r) => setTimeout(r, 16));
+    }
+    if (onHeld) await onHeld();
+    await this.send("touchEnd");
+  }
   /** Drag a finger in `steps` moves so pointermove handlers (and scrolling) see a gesture, not a jump. */
   async drag(from: { x: number; y: number }, to: { x: number; y: number }, steps = 12) {
     await this.send("touchStart", from.x, from.y);

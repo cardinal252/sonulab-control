@@ -419,7 +419,8 @@ describe("ChainStrip gestures", () => {
     vi.advanceTimersByTime(700);
     expect(screen.queryByTestId("chain-menu")).toBeNull();
     await ptr(gate, "pointerdown", { pointerType: "touch", clientX: 40, clientY: 40 });
-    vi.advanceTimersByTime(700);
+    vi.advanceTimersByTime(700); // lifted (editing is on): the menu opens when the finger lets go without moving
+    await ptr(gate, "pointerup", { pointerType: "touch", clientX: 40, clientY: 40 });
     await tick();
     expect(screen.queryByTestId("chain-menu")).not.toBeNull();
     // lifting the finger right after the press clicks the scrim: the menu stays

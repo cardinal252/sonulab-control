@@ -1,6 +1,6 @@
 // Touch gestures (tap, double-tap, long-press, finger drags) sent as real touch events, on tablet and phone sizes.
-// HTML5 drag-and-drop is a mouse/pen feature and does not fire from touch in browsers, so on touch the app offers the
-// long-press menu and keyboard-free alternatives; those are what is verified here.
+// A finger does not start an HTML drag, so a press held for about 0.4 s lifts a block and a pointer-driven drag takes
+// over; letting go without moving opens the block menu. Both are verified here.
 import { expect, test } from "@playwright/test";
 import { Touch, centre, openDemo, tile, tiles } from "./helpers";
 
@@ -118,4 +118,36 @@ test("controls meet the minimum touch target size", async ({ page }) => {
 test("layout adapts: the chain never scrolls the page sideways", async ({ page }) => {
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   expect(overflow).toBeLessThanOrEqual(1);
+});
+
+test("hold a block, then drag it onto a Parallel slot (including under a locked Delay) with a finger", async ({ page }, info) => {
+  test.skip(info.project.name === "phone-touch", "the phone scrolls the chain sideways, so the blocks are not all on screen");
+  const t = await Touch.on(page);
+  for (const target of [/^Delay$/, /^Amp$/]) {
+    await page.reload();
+    await page.getByTestId("connect-demo").tap();
+    await expect(page.getByTestId("chain")).toBeVisible();
+    const src = await centre(tile(page, /^Overdrive$/));
+    let slotBox: { x: number; y: number; width: number; height: number } | null = null;
+    // lift the block, then find the Parallel slot that appeared under the target
+    await t.holdDrag(src, { x: src.x + 4, y: src.y + 4 }, 600, async () => {
+      const wanted = await tile(page, target).getAttribute("data-slot");
+      slotBox = await page.locator(`[data-testid=parallel-slot][data-after="${wanted}"]`).boundingBox();
+    });
+    expect(slotBox, "the Parallel slot opens while a block is lifted").not.toBeNull();
+    await expect(page.getByTestId("chain-menu")).toBeVisible(); // letting go without moving opens the menu
+    await page.keyboard.press("Escape");
+    await expect(page.getByTestId("chain-menu")).toBeHidden();
+    const b = slotBox!;
+    await t.holdDrag(src, { x: b.x + b.width / 2, y: b.y + b.height / 2 }, 600);
+    await expect(page.getByTestId("parallel-group")).toHaveCount(1);
+    await expect(page.getByTestId("parallel-group")).toHaveAttribute("aria-label", new RegExp(target.source.replace(/[\^$]/g, "")));
+  }
+});
+
+test("hold a block without moving, then let go: the block menu opens", async ({ page }) => {
+  const t = await Touch.on(page);
+  const c = await centre(tiles(page).first());
+  await t.longPress(c.x, c.y, 700);
+  await expect(page.getByTestId("chain-menu")).toBeVisible();
 });

@@ -375,7 +375,26 @@ describe("chain edge cases", () => {
       const r = parallelLane(mk([1, 2, 3, 6]), 6, 1, t);
       expect(r.slots[2]).toBe(B(6));
       expect(r.slots[3]).toBe(B(2));
-      expect(() => parallelLane(mk([1, 2, 3, 6], [2]), 6, 1, t)).toThrow("locked");
+    });
+    it("with a locked block right after the target, puts the block before it instead", () => {
+      // slot 2 is locked, so block 6 cannot go after slot 1: it takes slot 0 and runs in parallel with 1
+      const r = parallelLane(mk([1, 2, 3, 6], [2]), 6, 1, t);
+      expect(r.slots[0]).toBe(B(6));
+      expect(r.slots[1]).toBe(B(1));
+      expect(r.slots[2]).toBe(B(2));
+      expect(r.links[0]).toBe(PARALLEL_LINK);
+    });
+    it("runs a block in parallel with a locked Delay that is followed by a locked Reverb", () => {
+      // 10 is movable, 11 (Delay) and 12 (Reverb) are locked; slot 9 is free
+      const r = parallelLane(mk([3, 10, 11, 12], [11, 12]), 3, 11, t);
+      expect(r.slots[11]).toBe(B(11));
+      expect(r.slots[12]).toBe(B(12));
+      expect(r.slots[9]).toBe(B(10)); // the movable block made room by shifting left
+      expect(parallelGroups(r).map((g) => g.map((i) => r.slots[i]))).toEqual([[B(3), B(11)]]);
+    });
+    it("gives up when there is no free slot on either side of a locked neighbour", () => {
+      const all = Array.from({ length: SLOTS }, (_, i) => i);
+      expect(() => parallelLane(mk(all.filter((i) => i !== 6), [2]), 6, 1, t)).toThrow();
     });
   });
 });

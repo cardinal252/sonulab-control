@@ -207,6 +207,11 @@ export function insertedAt(c: Chain, wire: number, path: string, tree: Tree): Ch
     }
   }
   // Otherwise the new block takes the slot just before the wire and earlier blocks shift left.
+  return shiftedLeft(c, wire, path, slots, links);
+}
+
+/** The new block takes the slot just before `wire`; earlier blocks shift left into the nearest free slot, skipping fixed ones. */
+function shiftedLeft(c: Chain, wire: number, path: string, slots: string[], links: string[]): Chain {
   const take = wire - 1;
   if (take < 0) fail("No free slot to shift into.");
   if (c.fixed[take]) fail(LOCKED_NOTICE);
@@ -256,8 +261,21 @@ export function parallelLane(c: Chain, from: number, last: number, tree: Tree): 
   if (c.fixed[from]) fail(LOCKED_NOTICE);
   if (nextOccupied(c, last) === from) return withLink(c, last, true); // already right after it
   const path = c.slots[from];
-  const at = insertedAt(removed(c, from), last + 1, path, tree);
-  const lo = prevOccupied(at, at.slots.indexOf(path));
-  if (lo < 0) fail("No room next to that block.");
-  return withLink(at, lo, true);
+  const base = removed(c, from);
+  try {
+    const at = insertedAt(base, last + 1, path, tree);
+    const lo = prevOccupied(at, at.slots.indexOf(path));
+    if (lo < 0) fail("No room next to that block.");
+    return withLink(at, lo, true);
+  } catch (e) {
+    // The slot after the block is locked or there is no room there (a locked Delay or Reverb cannot move out of the way):
+    // put the block just before the group instead and run it in parallel with the group's first block.
+    let first = last;
+    for (let p = prevOccupied(base, first); p >= 0 && base.links[p] === PARALLEL_LINK; p = prevOccupied(base, first)) first = p;
+    if (first === 0) throw e;
+    let at: Chain;
+    try { at = shiftedLeft(base, first, path, [...base.slots], [...base.links]); } catch { throw e; }
+    const s = at.slots.indexOf(path);
+    return withLink(at, s, true);
+  }
 }

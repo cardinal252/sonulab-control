@@ -83,7 +83,7 @@ Save as, new, reorder and delete have only been tried on a real pedal over USB; 
 
 ### Parallel routing
 
-A block can run alongside the next one instead of after it: right-click it and choose to run it in parallel with the next block, or drag it to the dashed "Parallel" slot that opens under a block while you drag. The chain then splits into two lanes that rejoin afterwards. Parallel routing works on the pedal but has only been lightly tested there; see [docs/write-policy.md](docs/write-policy.md).
+A block can run alongside the next one instead of after it: right-click it and choose to run it in parallel with the next block, or drag it to the dashed + slot (tile-sized) that opens under a block while you drag. While you drag, dashed guides between blocks show where it can be inserted. On a touch screen, hold a block for a moment to lift it, then drag; let go without moving for the block menu. The chain then splits into two lanes that rejoin afterwards. Parallel routing works on the pedal but has only been lightly tested there; see [docs/write-policy.md](docs/write-policy.md).
 
 ![Parallel routing: Chorus and Overdrive in two lanes](docs/screenshots/parallel.png)
 

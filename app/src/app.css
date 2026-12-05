@@ -9,7 +9,8 @@
 }
 * { box-sizing: border-box; }
 html, body, #app { height: 100%; margin: 0; }
-body { background: var(--color-bg); color: var(--color-text); font-size: 13px; letter-spacing: -0.01em; -webkit-font-smoothing: antialiased; overflow: hidden; }
+body { background: var(--color-bg); color: var(--color-text); font-size: 13px; letter-spacing: -0.01em; -webkit-font-smoothing: antialiased; overflow: hidden; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+input, textarea, [contenteditable] { -webkit-user-select: text; user-select: text; }
 button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; padding: 0; }
 button:disabled { cursor: default; }
 button:focus-visible, input:focus-visible, select:focus-visible, [tabindex]:focus-visible { outline: 3px solid color-mix(in srgb, var(--color-accent) 40%, transparent); outline-offset: 1px; }

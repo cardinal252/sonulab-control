@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### Fixed
+- Touch (iPad, phone): blocks can be dragged again. Hold a block to lift it, then drag to a slot, a wire, the bin or a Parallel slot; release without moving for the menu. iOS no longer selects text or shows Copy / Look Up on a long-press.
+- Dropping a block on the Parallel slot next to a locked block (the block before Delay, Delay itself) no longer fails with "locked in place".
+
+### Changed
+- The open Parallel slot is a tile-sized dashed "+", and dragging shows dashed insertion guides between blocks.
+
 ## 0.4.0 - 2026-12-05
 
 ### Added
