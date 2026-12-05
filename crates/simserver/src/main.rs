@@ -214,15 +214,14 @@ mod tests {
     use stomp_core::net::TcpTransport;
     use stomp_core::Transport;
 
-    fn shared(name: &str) -> (Arc<Shared>, std::path::PathBuf) {
-        let path =
-            std::env::temp_dir().join(format!("stompsim-test-{}-{name}.log", std::process::id()));
-        let _ = std::fs::remove_file(&path);
-        let file = OpenOptions::new()
-            .create(true)
-            .append(true)
-            .open(&path)
-            .unwrap();
+    /// A log file with a unique name that is removed when the returned path is dropped.
+    fn shared(name: &str) -> (Arc<Shared>, tempfile::TempPath) {
+        let (file, path) = tempfile::Builder::new()
+            .prefix(&format!("stompsim-test-{name}-"))
+            .suffix(".log")
+            .tempfile()
+            .unwrap()
+            .into_parts();
         let sh = Arc::new(Shared {
             tree: Mutex::new(Tree::from_browse(FIXTURE).unwrap()),
             log: Mutex::new(file),
@@ -281,7 +280,7 @@ mod tests {
         ] {
             assert!(log.contains(needle), "{needle} missing from {log}");
         }
-        let _ = std::fs::remove_file(path);
+        drop(path);
     }
 
     #[test]
@@ -316,6 +315,6 @@ mod tests {
         assert!(log.contains("TX 1 line(s)"));
         assert!(log.contains("== session closed"));
         assert!(!log.contains("RX read"));
-        let _ = std::fs::remove_file(path);
+        drop(path);
     }
 }
