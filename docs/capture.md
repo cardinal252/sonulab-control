@@ -17,3 +17,18 @@ verbs the fake does not implement yet (their exact text is what we need).
 Checklist: 1) toggle a block on/off; 2) change one slider; 3) change a dropdown;
 4) drag a block to a new slot; 5) remove a block; 6) add a block to an empty slot;
 7) switch preset; 8) rename a preset; 9) save a preset; 10) reorder presets.
+
+## Still to capture (not yet seen)
+Do each one ALONE against `stompsim`, then read `traces/capture.log` for `!! UNHANDLED` and `>> WRITE` lines.
+- **F1-F4 assignment**: on VoidX (or on the real pedal with `stompctl tree root > before.txt`, change one knob's assignment on the pedal, `stompctl tree root > after.txt`, `diff`): long-press a knob and pick another parameter. Note which node changed (a `lnk` value? something under `root\app\output\pst`?) and whether it is per preset.
+- **Create, rename and delete a preset** (VoidX lists every slot, Empty ones with a pencil, and has up/down arrows and a delete): the exact write for the pencil on an Empty slot, for a rename, and for delete, and whether the content goes through `dwrite`. Use the recording proxy below (`stompsim --forward`) against the real pedal, one action at a time; the app's own save-with-a-new-name write was NOT taken by the real pedal. Read-only first; any real write to stored presets needs the user's go-ahead (write-policy.md).
+
+## Recording what VoidX sends to the REAL pedal (proxy)
+The fake pedal accepts anything, so it cannot show what the real one needs (save as, found 2026-12-05: the plain "save with a new name" write that VoidX sent to the fake did nothing on the pedal). `stompsim --forward HOST:PORT` is a recording proxy: VoidX talks to it, every request goes to the real pedal unchanged, the pedal's answers go back, and the requests (not the reads) and the first line of each answer are logged. Anything under `root\sys` is logged as `<redacted: system area>`. It really writes to the pedal, so only do what you would do in VoidX anyway, and the pedal must be on Wi-Fi.
+```bash
+./target/debug/stompsim --port 5556 --forward usb              # terminal 1 (or HOST:PORT from `stompctl scan`)
+dns-sd -P voidxPROXY1 _http._tcp local 5556 fakeproxy.local 127.0.0.1 id=voidx name="Proxy Stomp" MAC=02:00:00:00:00:02   # terminal 2
+```
+Pick "Proxy Stomp" in VoidX, do one action at a time, then read `traces/capture.log`. Quit the app and `stompctl` first: the pedal takes one client at a time.
+
+**Captured (delete, 2026-12-05):** VoidX deleting a middle preset is one `dwrite` of a blank record (see protocol.md); it is now the app's delete. Reorder (`dmove`) was captured the same day (see protocol.md). Next to capture: anything else on the unconfirmed list in write-policy.md.

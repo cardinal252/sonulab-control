@@ -13,6 +13,8 @@ pub struct SimDevice {
     base: Tree,
     /// Number of `save` requests received (lets tests assert a save happened).
     pub saves: usize,
+    /// Content of presets stored with `dstore`, by name (the others are canned variants).
+    stored: std::collections::HashMap<String, Vec<(String, Value)>>,
     /// Number of frames handled (handy for asserting on traffic in tests).
     pub frames_handled: usize,
 }
@@ -23,6 +25,7 @@ impl SimDevice {
         Ok(Self {
             base: tree.clone(),
             saves: 0,
+            stored: Default::default(),
             tree,
             frames_handled: 0,
         })
@@ -60,6 +63,16 @@ impl SimDevice {
                 "dmove" => {
                     let (path, body) = split_path_json(rest);
                     if let Some(l) = self.dmove(path, body) {
+                        out.push(l);
+                    }
+                }
+                "midi" => {
+                    let (path, body) = split_path_json(rest);
+                    out.extend(self.midi(path, body));
+                }
+                "dwrite" => {
+                    let (path, body) = split_path_json(rest);
+                    if let Some(l) = self.dwrite(path, body) {
                         out.push(l);
                     }
                 }
@@ -110,6 +123,9 @@ impl SimDevice {
                 Some(name) if save && (name.is_empty() || current.as_str() == Some(name)) => {
                     self.saves += 1
                 }
+                // Save as (captured from VoidX): a save under an unused name stores the current state in the
+                // first empty slot and makes it the active preset.
+                Some(name) if save && self.save_as(name) => {}
                 Some(_) if save => {}
                 Some(name) if self.tree.validate_preset_select(name).is_ok() => {
                     self.load_preset(name)
@@ -123,6 +139,11 @@ impl SimDevice {
             let name = requested.as_ref().and_then(Value::as_str).unwrap_or("");
             if let Ok(v) = self.tree.validate_model_select(path, name) {
                 self.tree.set_value(path, json!(v));
+            }
+        } else if crate::policy::is_controller_link(path) {
+            // Simulated knob assignment (a guess, see `Client::assign_knob`): a link holds a path.
+            if let Some(v) = requested.filter(Value::is_string) {
+                self.tree.set_value(path, v);
             }
         } else if path == WIFI_SSID || path == WIFI_PASSWORD {
             // Simulated provisioning: the real state strings are unconfirmed, so this only
@@ -151,6 +172,13 @@ impl SimDevice {
     /// small deterministic variant per preset (block on/offs and a swapped chain) so the
     /// UI has something to reconcile. The real device loads that preset's stored values.
     fn load_preset(&mut self, name: &str) {
+        if let Some(values) = self.stored.get(name).cloned() {
+            for (p, v) in values {
+                self.tree.set_value(&p, v);
+            }
+            self.tree.set_value(PRESET, json!(name));
+            return;
+        }
         let base: Vec<(String, Value)> = self
             .base
             .subtree("root\\app")
@@ -183,8 +211,182 @@ impl SimDevice {
         }
     }
 
-    /// `dmove root\presets:{"index":i,"index2":j}`. UNCONFIRMED GUESS: the real reply is
-    /// not known; the simulator answers with the new `root\presets` list.
+    /// Store the current `root\\app` state under a new name in the first empty slot.
+    fn save_as(&mut self, name: &str) -> bool {
+        let Some(mut list) = self
+            .tree
+            .get("root\\presets")
+            .and_then(|n| n.value.as_array().cloned())
+        else {
+            return false;
+        };
+        if list.iter().any(|p| p.as_str() == Some(name)) {
+            return false;
+        }
+        let Some(slot) = list.iter().position(|p| p.as_str() == Some("")) else {
+            return false;
+        };
+        let content: Vec<(String, Value)> = self
+            .tree
+            .subtree("root\\app")
+            .filter(|n| n.path != PRESET)
+            .map(|n| (n.path.clone(), n.value.clone()))
+            .collect();
+        list[slot] = json!(name);
+        self.tree.set_value("root\\presets", Value::Array(list));
+        self.stored.insert(name.to_string(), content);
+        self.tree.set_value(PRESET, json!(name));
+        self.saves += 1;
+        true
+    }
+
+    /// `dwrite root\presets:{"index":i,"chunk":-1,"value":"<zeros>"}`: a blank record empties the slot
+    /// (confirmed on the pedal 2026-12-05, which does not shift later presets) and forgets what was
+    /// stored under that name. Echoes the request without the value, like the pedal. Anything else is
+    /// ignored.
+    fn dwrite(&mut self, path: &str, body: Option<&str>) -> Option<String> {
+        if path != "root\\presets" {
+            return None;
+        }
+        let v: Value = serde_json::from_str(body?).ok()?;
+        let i = v.get("index")?.as_u64()? as usize;
+        let blank = v
+            .get("value")
+            .and_then(Value::as_str)
+            .is_some_and(|z| !z.is_empty() && z.bytes().all(|b| b == b'0'));
+        if blank {
+            let mut list = self.tree.get(path)?.value.as_array()?.clone();
+            if let Some(name) = list.get(i).and_then(Value::as_str).map(String::from) {
+                if !name.is_empty() {
+                    self.stored.remove(&name);
+                    list[i] = json!("");
+                    self.tree.set_value(path, Value::Array(list));
+                }
+            }
+        }
+        Some(format!(
+            "{}:{}",
+            path,
+            r#"{"index":"#.to_string() + &i.to_string() + r#","chunk":-1}"#
+        ))
+    }
+
+    /// Step to the next (`+1`) or previous (`-1`) stored preset, wrapping.
+    fn step_preset(&mut self, dir: i64) -> Option<String> {
+        let names: Vec<String> = self
+            .tree
+            .get("root\\presets")?
+            .value
+            .as_array()?
+            .iter()
+            .filter_map(|v| v.as_str().filter(|s| !s.is_empty()).map(String::from))
+            .collect();
+        let cur = self.tree.get(PRESET)?.value.as_str()?.to_string();
+        let i = names.iter().position(|n| *n == cur)? as i64;
+        let next = names[(i + dir).rem_euclid(names.len() as i64) as usize].clone();
+        self.load_preset(&next);
+        Some(next)
+    }
+
+    /// `midi root:{"status":<0xCn|0xBn>,"data1":..,"data2":..}`: stands in for a MIDI message arriving at
+    /// the pedal. UNCONFIRMED GUESS (see `Client::send_midi`): the real pedal is reached through its
+    /// MIDI input, not this verb. Answers `root\midi:{"value":"<what happened>"}`.
+    fn midi(&mut self, _path: &str, body: Option<&str>) -> Vec<String> {
+        let Some(v) = body.and_then(|b| serde_json::from_str::<Value>(b).ok()) else {
+            return vec![];
+        };
+        let (Some(status), Some(d1), d2) = (
+            v.get("status").and_then(Value::as_u64),
+            v.get("data1").and_then(Value::as_u64),
+            v.get("data2").and_then(Value::as_u64).unwrap_or(0),
+        ) else {
+            return vec![];
+        };
+        let note = self.apply_midi(status, d1, d2);
+        vec![format!("root\\midi:{}", json!({ "value": note }))]
+    }
+
+    fn apply_midi(&mut self, status: u64, d1: u64, d2: u64) -> String {
+        let listens = self
+            .tree
+            .get("root\\settings\\misc\\midi_a")
+            .and_then(|n| n.value.as_str().and_then(|s| s.parse::<u64>().ok()))
+            .unwrap_or(0);
+        if (status & 0x0F) != listens {
+            return format!("ignored: the pedal listens on channel {}", listens + 1);
+        }
+        match status & 0xF0 {
+            0xC0 => {
+                let slot = self
+                    .tree
+                    .iter()
+                    .find(|n| matches!(&n.kind, Kind::Ctrl { src, .. } if src == "midipc"))
+                    .and_then(|n| n.value.as_array().cloned())
+                    .and_then(|a| {
+                        a.iter()
+                            .enumerate()
+                            .position(|(i, p)| p.as_u64() == Some(d1) && (i == 0 || d1 != 0))
+                    });
+                let name = slot.and_then(|i| {
+                    self.tree
+                        .get("root\\presets")?
+                        .value
+                        .get(i)?
+                        .as_str()
+                        .filter(|s| !s.is_empty())
+                        .map(String::from)
+                });
+                match name {
+                    Some(n) => {
+                        self.load_preset(&n);
+                        format!("switched to preset {n}")
+                    }
+                    None => format!("ignored: no preset answers to PC {d1}"),
+                }
+            }
+            0xB0 => {
+                let target = self.tree.iter().find_map(|n| match &n.kind {
+                    Kind::Ctrl { reference, src }
+                        if src == "midicc" && n.value.as_f64() == Some(d1 as f64) =>
+                    {
+                        Some(reference.clone())
+                    }
+                    _ => None,
+                });
+                let Some(t) = target else {
+                    return format!("ignored: no control is mapped to CC {d1}");
+                };
+                match self.tree.get(&t).map(|n| n.kind.clone()) {
+                    Some(Kind::Action { .. }) => {
+                        let dir = if t.ends_with("pst_up") { 1 } else { -1 };
+                        match self.step_preset(dir) {
+                            Some(n) => format!("switched to preset {n}"),
+                            None => "ignored: no preset to step to".into(),
+                        }
+                    }
+                    Some(Kind::Enum { options, .. })
+                        if options.iter().any(|o| o == "ON")
+                            && options.iter().any(|o| o == "OFF") =>
+                    {
+                        let on = d2 >= 64;
+                        self.tree
+                            .set_value(&t, json!(if on { "ON" } else { "OFF" }));
+                        format!("set {t} {}", if on { "ON" } else { "OFF" })
+                    }
+                    Some(Kind::Float { min, max, .. }) => {
+                        let x = min + (max - min) * (d2.min(127) as f64 / 127.0);
+                        self.tree.set_value(&t, json!(x));
+                        format!("set {t} to {x:.2}")
+                    }
+                    _ => format!("ignored: CC {d1} targets something it cannot set"),
+                }
+            }
+            _ => "ignored: only program change and control change are supported".into(),
+        }
+    }
+
+    /// `dmove root\presets:{"index":i,"index2":j}`: takes the preset out of `i` and puts it in `j`. The
+    /// real pedal (captured 2026-12-05) just echoes the request, so the list has to be read back.
     fn dmove(&mut self, path: &str, body: Option<&str>) -> Option<String> {
         if path != "root\\presets" {
             return None;
@@ -200,11 +402,7 @@ impl SimDevice {
             list.insert(j, item);
             self.tree.set_value(path, Value::Array(list));
         }
-        Some(format!(
-            "{}:{}",
-            path,
-            json!({ "value": self.tree.get(path)?.value })
-        ))
+        Some(format!("dmove {path}:{}", body?))
     }
 }
 
@@ -235,13 +433,29 @@ mod tests {
         assert_eq!(req(&mut d, "write root\\nope:{\"value\":1}"), "");
         let gate = req(&mut d, "write root\\app\\gate\\on_off");
         assert!(gate.starts_with("root\\app\\gate\\on_off:"));
-        // saving a preset under another name changes nothing
+        // saving under the name of a different existing preset changes nothing
         let saves = d.saves;
+        req(
+            &mut d,
+            "write root\\app\\preset:{\"value\":\"Ambient Clean - CR\",\"save\":\"save\"}",
+        );
+        assert_eq!(d.saves, saves);
+        // saving under an unused name is a save as: first empty slot, now the active preset
         req(
             &mut d,
             "write root\\app\\preset:{\"value\":\"zzz\",\"save\":\"save\"}",
         );
-        assert_eq!(d.saves, saves);
+        assert_eq!(d.saves, saves + 1);
+        assert_eq!(d.tree().get("root\\app\\preset").unwrap().value, "zzz");
+        assert!(d
+            .tree()
+            .get("root\\presets")
+            .unwrap()
+            .value
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|v| v == "zzz"));
         // a router write that fails validation keeps the old value
         let before = d.tree().get("root\\app\\router").unwrap().value.clone();
         req(&mut d, "write root\\app\\router:{\"value\":[[\"x\"]]}");
@@ -263,7 +477,7 @@ mod tests {
         // out of range indices leave the list alone but still answer
         let before = d.tree().get("root\\presets").unwrap().value.clone();
         let r = req(&mut d, "dmove root\\presets:{\"index\":0,\"index2\":99999}");
-        assert!(r.starts_with("root\\presets:"));
+        assert!(r.starts_with("dmove root\\presets:"));
         assert_eq!(d.tree().get("root\\presets").unwrap().value, before);
     }
 

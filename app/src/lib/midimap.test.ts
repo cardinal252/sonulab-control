@@ -7,7 +7,7 @@ const tree = () => new Tree(fx.nodes as any);
 
 describe("MIDI map", () => {
   it("names preset slots 01A, 01B, 01C, 02A …", () => {
-    expect([0, 1, 2, 3, 59].map(presetSlotName)).toEqual(["01A", "01B", "01C", "02A", "20C"]);
+    expect([0, 1, 2, 3, 59].map((i) => presetSlotName(i))).toEqual(["01A", "01B", "01C", "02A", "20C"]);
   });
   it("turns target paths into names a person would use", () => {
     const t = tree();

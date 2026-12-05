@@ -318,6 +318,217 @@ const slotEl = (i: number) => screen.getAllByTestId("slot-drop")[i];
 const tileAt = (i: number) => slotEl(i).querySelector("[data-testid=chain-slot]") as HTMLElement | null;
 const label = (i: number) => tileAt(i)?.getAttribute("aria-label") ?? "";
 
+describe("a unit with one footswitch (Core)", () => {
+  it("lists presets without banks or letters and Live shows no footswitch row", async () => {
+    await openDemo();
+    expect(document.querySelectorAll("li.bank").length).toBeGreaterThan(0);
+    store.tree!.apply([{ path: "root\\sys\\_name", value: "StompStation Core" }]);
+    store.rev++;
+    await tick();
+    expect(document.querySelectorAll("li.bank")).toHaveLength(0);
+    expect(document.querySelector("aside .lbl")).toBeNull();
+    expect(screen.getByTestId("current-preset").textContent).toContain("Preset 01");
+    expect(screen.getByTestId("current-preset").textContent).not.toContain("01A");
+    await fireEvent.click(screen.getByTestId("live"));
+    await screen.findByTestId("live-view");
+    expect(screen.queryAllByTestId("live-fs")).toHaveLength(0);
+    expect(screen.getByTestId("live-sub").textContent).toBe("Preset 01");
+    expect(screen.getAllByTestId("live-knob")).toHaveLength(4);
+  });
+});
+
+describe("empty preset slots, creating and deleting presets", () => {
+  const filled = () => screen.getAllByTestId("preset-item").map((r) => r.querySelector(".nm")!.textContent);
+  const empties = () => screen.getAllByTestId("preset-empty");
+  async function create(slot: number, name?: string) {
+    await fireEvent.click(empties()[slot]);
+    const input = (await screen.findByTestId("name-input")) as HTMLInputElement;
+    if (name !== undefined) await fireEvent.input(input, { target: { value: name } });
+    return input;
+  }
+  it("shows every slot: empty ones as dimmed Empty rows in their banks, with no New/Copy/Paste buttons", async () => {
+    await editing();
+    expect(empties().length).toBe(24);
+    expect(empties()[0].textContent).toContain("Empty");
+    expect(empties()[0].getAttribute("aria-label")).toContain("13A");
+    expect(screen.queryByTestId("preset-new")).toBeNull();
+    expect(screen.queryByTestId("preset-saveas")).toBeNull();
+    expect(screen.queryByTestId("preset-copy")).toBeNull();
+    expect(screen.queryByTestId("preset-paste")).toBeNull();
+    expect(document.querySelectorAll("li.bank").length).toBe(20);
+    // searching hides the empty slots
+    await fireEvent.input(screen.getByPlaceholderText("Search"), { target: { value: "blues" } });
+    expect(screen.queryAllByTestId("preset-empty")).toHaveLength(0);
+    await fireEvent.input(screen.getByPlaceholderText("Search"), { target: { value: "" } });
+  });
+  it("clicking an Empty row asks for the name first and creates a BLANK preset there, then switches to it", async () => {
+    await editing();
+    const before = store.tree!.get("root\\app\\router")!.value;
+    const input = await create(3); // the fourth empty slot, not the first
+    expect(input.value).toBe(""); // no name carried over from the current preset
+    await fireEvent.input(input, { target: { value: "My Tone" } });
+    await fireEvent.click(screen.getByTestId("name-ok"));
+    await waitFor(() => expect(screen.getByTestId("current-preset").textContent).toContain("My Tone"));
+    const list = store.tree!.get("root\\presets")!.value as string[];
+    expect(list[36 + 3]).toBe("My Tone");
+    expect(list[36]).toBe("");
+    // the sound starts blank: every slot that is not fixed is empty, and it is not the chain it started from
+    const after = (store.tree!.get("root\\app\\router")!.value as string[][])[0];
+    expect(after.filter((_, i) => i % 2 === 0 && after[i]).length).toBeLessThan((before as string[][])[0].filter((_, i) => i % 2 === 0 && (before as string[][])[0][i]).length);
+    expect(store.dirty).toBe(false);
+    expect(empties()).toHaveLength(23);
+  });
+  it("refuses a duplicate or empty name and can be cancelled; needs editing on", async () => {
+    await editing();
+    await create(0, "standard clean stereo - cr");
+    await fireEvent.click(screen.getByTestId("name-ok"));
+    await waitFor(() => expect(screen.getByTestId("write-error").textContent).toContain("already exists"));
+    await fireEvent.input(screen.getByTestId("name-input"), { target: { value: "  " } });
+    expect((screen.getByTestId("name-ok") as HTMLButtonElement).disabled).toBe(true);
+    await fireEvent.click(screen.getByTestId("name-cancel"));
+    expect(screen.queryByTestId("name-dialog")).toBeNull();
+    store.setEditing(false);
+    await tick();
+    await fireEvent.click(empties()[0]);
+    expect(screen.queryByTestId("name-dialog")).toBeNull();
+    expect(screen.getByTestId("notice").textContent).toContain("Enable editing");
+    store.setEditing(true);
+    store.source = "usb";
+    // on a pedal any empty slot works (the first directly, a later one by a swap; confirmed 2026-12-05)
+    await fireEvent.click(empties()[1]);
+    expect(await screen.findByTestId("name-dialog")).toBeTruthy();
+    await fireEvent.click(screen.getByTestId("name-cancel"));
+    await fireEvent.click(empties()[0]);
+    expect(await screen.findByTestId("name-dialog")).toBeTruthy();
+    await fireEvent.click(screen.getByTestId("name-cancel"));
+    store.source = "sim";
+  });
+  it("delete asks first, empties the slot and selects the next preset when the active one goes", async () => {
+    await editing();
+    const rows = () => screen.getAllByTestId("preset-item");
+    // there are no bin icons: Delete is on the right-click menu
+    expect(screen.queryAllByTestId("preset-delete")).toHaveLength(0);
+    const del = async (i: number) => {
+      await fireEvent.contextMenu(rows()[i]);
+      await fireEvent.click(await screen.findByTestId("pmenu-delete"));
+    };
+    expect(rows()).toHaveLength(36);
+    // a preset that is not active
+    await del(2);
+    expect((await screen.findByTestId("delete-dialog")).textContent).toContain("Brit Lead - HP42");
+    expect(screen.queryByTestId("delete-active-note")).toBeNull();
+    await fireEvent.click(screen.getByTestId("delete-cancel"));
+    expect(filled()).toContain("Brit Lead - HP42");
+    await del(2);
+    await fireEvent.click(await screen.findByTestId("delete-confirm"));
+    await waitFor(() => expect(filled()).not.toContain("Brit Lead - HP42"));
+    expect(empties()).toHaveLength(25);
+    expect((store.tree!.get("root\\presets")!.value as string[])[2]).toBe("");
+    // the active one: the next one is selected
+    store.dirty = true;
+    await del(0);
+    expect(await screen.findByTestId("delete-active-note")).toBeTruthy();
+    await fireEvent.click(screen.getByTestId("delete-confirm"));
+    await waitFor(() => expect(screen.getByTestId("current-preset").textContent).toContain("Arena Rock Stereo - CR"));
+    expect(store.dirty).toBe(false);
+    expect(filled()).not.toContain("Standard Clean Stereo - CR");
+  });
+  it("delete is refused while locked and allowed on a real pedal; the last preset cannot be deleted", async () => {
+    await editing();
+    store.setEditing(false);
+    await tick();
+    store.beginDelete(0);
+    expect(store.notice).toContain("Enable editing");
+    store.setEditing(true);
+    store.source = "usb"; // allowed on a pedal since 2026-12-05: the dialog opens
+    store.beginDelete(0);
+    expect(store.deleteDialog).not.toBeNull();
+    store.cancelDelete();
+    store.source = "sim";
+    const list = (store.tree!.get("root\\presets")!.value as string[]).map((n, i) => (i === 0 ? n : ""));
+    store.tree!.apply([{ path: "root\\presets", value: list }]);
+    store.rev++;
+    store.beginDelete(0);
+    expect(store.notice).toContain("last preset");
+    expect(store.deleteDialog).toBeNull();
+  });
+  it("the context menu: Switch and Delete on a preset, Create here on an Empty slot", async () => {
+    await editing();
+    const rows = () => screen.getAllByTestId("preset-item");
+    await fireEvent.contextMenu(rows()[1]);
+    expect((await screen.findByTestId("preset-menu")).getAttribute("aria-label")).toContain("Arena Rock Stereo - CR");
+    expect(screen.queryByTestId("pmenu-create")).toBeNull();
+    await fireEvent.keyDown(window, { key: "Escape" });
+    expect(screen.queryByTestId("preset-menu")).toBeNull();
+    await fireEvent.contextMenu(rows()[1]);
+    await fireEvent.click(await screen.findByTestId("pmenu-switch"));
+    await waitFor(() => expect(rows()[1].getAttribute("aria-current")).toBe("true"));
+    await fireEvent.contextMenu(rows()[1]); // the current one has no Switch
+    expect(screen.queryByTestId("pmenu-switch")).toBeNull();
+    await fireEvent.click(await screen.findByTestId("pmenu-delete"));
+    expect(await screen.findByTestId("delete-dialog")).toBeTruthy();
+    await fireEvent.click(screen.getByTestId("delete-cancel"));
+    await fireEvent.contextMenu(empties()[2]);
+    await fireEvent.click(await screen.findByTestId("pmenu-create"));
+    expect(await screen.findByTestId("name-dialog")).toBeTruthy();
+    expect(store.nameDialog?.slot).toBe(38);
+    await fireEvent.click(screen.getByTestId("name-cancel"));
+  });
+  it("the context menu's Save as stores a copy of that preset in the first empty slot and switches to it", async () => {
+    await editing();
+    const rows = () => screen.getAllByTestId("preset-item");
+    const first = (store.tree!.get("root\\presets")!.value as string[]).indexOf("");
+    // on a preset that is not the active one: it is loaded first, then copied
+    await fireEvent.contextMenu(rows()[1]);
+    await fireEvent.click(await screen.findByTestId("pmenu-saveas"));
+    const input = (await screen.findByTestId("name-input")) as HTMLInputElement;
+    expect(input.value).toMatch(/copy$/);
+    expect(store.nameDialog?.slot).toBe(first);
+    expect(screen.getByTestId("name-dialog").textContent).toContain("Save");
+    await fireEvent.input(input, { target: { value: "Saved Copy" } });
+    await fireEvent.click(screen.getByTestId("name-ok"));
+    await waitFor(() => expect(screen.getByTestId("current-preset").textContent).toContain("Saved Copy"));
+    const list = store.tree!.get("root\\presets")!.value as string[];
+    expect(list[first]).toBe("Saved Copy");
+    expect(list[1]).toBe("Arena Rock Stereo - CR"); // the one copied is still there
+    expect(store.dirty).toBe(false);
+    // on the active preset: its unsaved edits go into the copy
+    store.setValue("root\\app\\gate\\on_off", "ON");
+    await tick();
+    const active = rows().find((r) => r.getAttribute("aria-current") === "true")!;
+    await fireEvent.contextMenu(active);
+    await fireEvent.click(await screen.findByTestId("pmenu-saveas"));
+    await fireEvent.input(await screen.findByTestId("name-input"), { target: { value: "Edited Copy" } });
+    await fireEvent.click(screen.getByTestId("name-ok"));
+    await waitFor(() => expect(screen.getByTestId("current-preset").textContent).toContain("Edited Copy"));
+    expect(store.tree!.get("root\\app\\gate\\on_off")?.value).toBe("ON");
+    expect(store.prompt).toBeNull();
+  });
+  it("a long press on touch opens the menu and does not also switch preset", async () => {
+    vi.useFakeTimers();
+    try {
+      await editing();
+      const row = screen.getAllByTestId("preset-item")[1];
+      await fireEvent.pointerDown(row, { pointerType: "touch", clientX: 10, clientY: 10 });
+      vi.advanceTimersByTime(600);
+      await tick();
+      expect(screen.getByTestId("preset-menu")).toBeTruthy();
+      await fireEvent.click(row); // the click that follows lifting the finger
+      expect(store.tree!.get("root\\app\\preset")?.value).toBe("Standard Clean Stereo - CR");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+  it("a one-footswitch unit shows plain numbers on its empty slots", async () => {
+    await editing();
+    store.tree!.apply([{ path: "root\\sys\\_name", value: "StompStation Core" }]);
+    store.rev++;
+    await tick();
+    expect(document.querySelectorAll("li.bank")).toHaveLength(0);
+    expect(empties()[0].getAttribute("aria-label")).toContain("37");
+  });
+});
+
 describe("presets (phase 2)", () => {
   it("clicking a preset switches to it and reloads the chain", async () => {
     await editing();
@@ -1279,6 +1490,92 @@ describe("settings view", () => {
     await nav("MIDI");
     expect(screen.getAllByTestId("midi-cc-input").length).toBeGreaterThan(0);
     store.setDevMode(false);
+  });
+  it("MIDI test sends a program change and a control change in the simulator and logs what the pedal did", async () => {
+    await open();
+    await nav("MIDI");
+    expect((screen.getByTestId("midi-channel") as HTMLInputElement).value).toBe("1"); // the pedal's channel
+    await fireEvent.change(screen.getByTestId("midi-number"), { target: { value: "1" } });
+    await fireEvent.click(screen.getByTestId("midi-send"));
+    await waitFor(() => expect(screen.getAllByTestId("midi-log-row")[0].textContent).toContain("switched to preset"));
+    expect(store.tree!.get("root\\app\\preset")?.value).toBe("Arena Rock Stereo - CR");
+    await fireEvent.click(screen.getByTestId("midi-kind-cc"));
+    await fireEvent.change(screen.getByTestId("midi-number"), { target: { value: "9" } });
+    await fireEvent.change(screen.getByTestId("midi-value"), { target: { value: "127" } });
+    await fireEvent.click(screen.getByTestId("midi-send"));
+    await waitFor(() => expect(store.tree!.get("root\\app\\gate\\on_off")?.value).toBe("ON"));
+    expect(screen.getAllByTestId("midi-log-row")[0].textContent).toContain("CC 9 = 127");
+    expect(store.dirty).toBe(true);
+    // another channel is ignored, and the log says so
+    await fireEvent.change(screen.getByTestId("midi-channel"), { target: { value: "5" } });
+    await fireEvent.click(screen.getByTestId("midi-send"));
+    await waitFor(() => expect(screen.getAllByTestId("midi-log-row")[0].textContent).toContain("listens on channel 1"));
+    // out-of-range entries are clamped
+    await fireEvent.change(screen.getByTestId("midi-value"), { target: { value: "999" } });
+    expect((screen.getByTestId("midi-value") as HTMLInputElement).value).toBe("127");
+  });
+  it("MIDI test needs editing on and is refused on a real pedal", async () => {
+    await open();
+    await nav("MIDI");
+    store.setEditing(false);
+    await tick();
+    expect((screen.getByTestId("midi-send") as HTMLButtonElement).disabled).toBe(true);
+    await store.sendMidi("pc", 1, 1);
+    expect(store.notice).toContain("Enable editing");
+    store.setEditing(true);
+    store.source = "usb";
+    await store.sendMidi("pc", 1, 1);
+    expect(store.notice).toContain("simulator only");
+    expect(store.midiLog).toHaveLength(0);
+    store.source = "sim";
+  });
+  it("Live knobs (F1-F4) show their mapping and can be reassigned only with Development features on", async () => {
+    await open();
+    await nav("MIDI");
+    expect(screen.getAllByTestId("knob-row")).toHaveLength(4);
+    const sel = () => screen.getAllByTestId("knob-select")[0] as HTMLSelectElement;
+    expect(sel().disabled).toBe(true);
+    expect(screen.getByTestId("knob-note").textContent).toContain("Read-only");
+    store.setDevMode(true);
+    await tick();
+    expect(sel().disabled).toBe(false);
+    await fireEvent.change(sel(), { target: { value: "root\\app\\gate\\threshold" } });
+    await waitFor(() => expect(store.tree!.get("root\\app\\output\\pst\\ctl1\\lnk1")?.value).toBe("root\\app\\gate\\threshold"));
+    expect(sel().value).toBe("root\\app\\gate\\threshold");
+    expect(store.dirty).toBe(true);
+    await fireEvent.change(sel(), { target: { value: "" } });
+    await waitFor(() => expect(store.tree!.get("root\\app\\output\\pst\\ctl1\\lnk1")?.value).toBe(""));
+    store.source = "usb";
+    await store.assignKnob(1, "root\\app\\gate\\threshold");
+    expect(store.notice).toContain("simulator only");
+    expect(store.tree!.get("root\\app\\output\\pst\\ctl1\\lnk1")?.value).toBe("");
+    store.source = "sim";
+    store.setDevMode(false);
+  });
+  it("on a pedal the unconfirmed features (MIDI test, knob assignment, Settings actions, model picker) are hidden until Development features is on", async () => {
+    await open();
+    store.source = "usb";
+    store.setDevMode(false);
+    await nav("MIDI");
+    expect(screen.getByTestId("midi-map")).toBeTruthy();
+    expect(screen.queryByTestId("midi-test")).toBeNull();
+    expect(screen.queryAllByTestId("knob-row")).toHaveLength(0);
+    // the Chain section holds only the actions, so its entry is hidden too
+    expect(within(screen.getByRole("navigation", { name: "Settings sections" })).queryByText("Chain")).toBeNull();
+    store.setDevMode(true);
+    await tick();
+    await nav("MIDI");
+    expect(screen.getByTestId("midi-test")).toBeTruthy();
+    expect(screen.getAllByTestId("knob-row")).toHaveLength(4);
+    await nav("Chain");
+    expect(screen.getAllByTestId("action").length).toBeGreaterThan(0);
+    expect(screen.getAllByTestId("danger-action").length).toBeGreaterThan(0);
+    // the simulator and the demo always show them
+    store.setDevMode(false);
+    store.source = "sim";
+    await tick();
+    await nav("MIDI");
+    expect(screen.getByTestId("midi-test")).toBeTruthy();
   });
   it("input and output rows come from the tree; connected rows are read-only status", async () => {
     await open();

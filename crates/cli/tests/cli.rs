@@ -141,3 +141,99 @@ fn ports_lists_without_hardware() {
     // Whatever the OS reports (usually nothing matching a StompStation), it must not fail.
     assert!(ctl(&["ports"]).status.success());
 }
+
+#[test]
+fn save_as_needs_both_flags_and_reports_the_slot_read_back_from_the_device() {
+    let addr = serve();
+    let w = ["--wifi", &addr];
+    // nothing is sent without both flags
+    for flags in [&[][..], &["--allow-write"][..], &["--experimental"][..]] {
+        let mut a: Vec<&str> = w.to_vec();
+        a.extend_from_slice(flags);
+        a.extend_from_slice(&["save-as", "Test One"]);
+        let o = ctl(&a);
+        assert_eq!(o.status.code(), Some(3), "{flags:?}");
+    }
+    let o = ctl(&[
+        "--wifi",
+        &addr,
+        "--allow-write",
+        "--experimental",
+        "save-as",
+        "Test One",
+    ]);
+    let out = text(&o.stdout);
+    assert!(o.status.success(), "{out} {}", text(&o.stderr));
+    assert!(out.contains("stored \"Test One\""), "{out}");
+    assert!(out.contains("-> \"Test One\""), "{out}");
+    assert!(out.contains("active preset now: \"Test One\""), "{out}");
+    // a name that is already in use is refused by the same validation as the app
+    let o = ctl(&[
+        "--wifi",
+        &addr,
+        "--allow-write",
+        "--experimental",
+        "save-as",
+        "Ambient Clean - CR",
+    ]);
+    assert!(!o.status.success());
+}
+
+const EXP: [&str; 2] = ["--allow-write", "--experimental"];
+
+#[test]
+fn move_and_delete_preset_need_both_flags_and_numeric_slots() {
+    let addr = serve();
+    for cmd in [&["move-preset", "0", "1"][..], &["delete-preset", "0"][..]] {
+        for flags in [&[][..], &["--allow-write"][..], &["--experimental"][..]] {
+            let mut a = vec!["--wifi", addr.as_str()];
+            a.extend_from_slice(flags);
+            a.extend_from_slice(cmd);
+            assert_eq!(ctl(&a).status.code(), Some(3), "{a:?}");
+        }
+    }
+    for cmd in [
+        &["move-preset", "x", "1"][..],
+        &["move-preset", "0", "y"][..],
+        &["delete-preset", "z"][..],
+        &["save-as", "Name", "q"][..],
+    ] {
+        let mut a = vec!["--wifi", addr.as_str()];
+        a.extend_from_slice(&EXP);
+        a.extend_from_slice(cmd);
+        let o = ctl(&a);
+        assert_eq!(o.status.code(), Some(1), "{a:?} {}", text(&o.stderr));
+        assert!(text(&o.stderr).contains("must be"), "{a:?}");
+    }
+}
+
+#[test]
+fn move_and_delete_preset_report_what_changed_on_the_simulated_pedal() {
+    let addr = serve();
+    let run = |cmd: &[&str]| {
+        let mut a = vec!["--wifi", addr.as_str()];
+        a.extend_from_slice(&EXP);
+        a.extend_from_slice(cmd);
+        ctl(&a)
+    };
+    // out-of-range slots are refused by the client, not silently ignored
+    assert!(!run(&["move-preset", "0", "9999"]).status.success());
+    assert!(!run(&["delete-preset", "9999"]).status.success());
+
+    let o = run(&["move-preset", "3", "4"]);
+    let out = text(&o.stdout);
+    assert!(o.status.success(), "{out} {}", text(&o.stderr));
+    assert!(out.contains("moved slot 3 to slot 4"), "{out}");
+
+    let o = run(&["delete-preset", "3"]);
+    let out = text(&o.stdout);
+    assert!(o.status.success(), "{out} {}", text(&o.stderr));
+    assert!(out.contains("slot 3 holds"), "{out}");
+    assert!(out.contains("deleted: slot 3 is now"), "{out}");
+
+    // save-as into an explicit empty slot
+    let o = run(&["save-as", "Slot Thirty Six", "36"]);
+    let out = text(&o.stdout);
+    assert!(o.status.success(), "{out} {}", text(&o.stderr));
+    assert!(out.contains("slot 36"), "{out}");
+}

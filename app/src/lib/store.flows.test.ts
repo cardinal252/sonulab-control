@@ -155,6 +155,21 @@ describe("tuner", () => {
     await tick();
     expect(stop).toHaveBeenCalled();
   });
+  it("stops the first start when the tuner is closed and reopened before it finishes", async () => {
+    const resolvers: ((f: () => void) => void)[] = [];
+    vi.spyOn(api, "startTuner").mockImplementation(() => new Promise((r) => { resolvers.push(r); }));
+    store.openTuner();
+    store.closeTuner();
+    store.openTuner();
+    const first = vi.fn(), second = vi.fn();
+    resolvers[0](first);
+    resolvers[1](second);
+    await tick();
+    expect(first).toHaveBeenCalled(); // superseded: its listeners are released
+    expect(second).not.toHaveBeenCalled();
+    store.closeTuner();
+    expect(second).toHaveBeenCalled();
+  });
   it("returns to Live mode when opened from it", async () => {
     vi.spyOn(api, "startTuner").mockResolvedValue(() => {});
     store.enterLive();
@@ -623,6 +638,53 @@ describe("saving", () => {
   });
 });
 
+describe("creating a blank preset", () => {
+  it("asks about unsaved edits first, because the new preset does not carry them", async () => {
+    const spy = vi.spyOn(api, "storePreset");
+    store.setEditing(true);
+    const slot = (store.tree!.get("root\\presets")!.value as string[]).indexOf("");
+    store.beginStore(slot);
+    expect(store.nameDialog?.value).toBe("");
+    store.dirty = true;
+    const pending = store.confirmStore("Fresh One");
+    await Promise.resolve();
+    expect(store.prompt?.verb).toBe("create");
+    store.answerPrompt("cancel");
+    expect(await pending).toBe(false);
+    expect(spy).not.toHaveBeenCalled();
+    expect(store.nameDialog).not.toBeNull(); // the box stays open so the name is not lost
+    const again = store.confirmStore("Fresh One");
+    await Promise.resolve();
+    store.answerPrompt("discard");
+    expect(await again).toBe(true);
+    expect(spy).toHaveBeenCalledWith("Fresh One", slot, true);
+    store.dirty = false;
+  });
+});
+
+describe("save as", () => {
+  it("needs editing and an empty slot, and is allowed on a pedal in the first empty slot", async () => {
+    store.setEditing(false);
+    store.beginSaveAs("Standard Clean Stereo - CR");
+    expect(store.nameDialog).toBeNull();
+    store.setEditing(true);
+    store.beginSaveAs("No Such Preset");
+    expect(store.nameDialog).toBeNull();
+    store.source = "usb";
+    store.beginSaveAs("Standard Clean Stereo - CR");
+    expect(store.nameDialog?.copyOf).toBe("Standard Clean Stereo - CR");
+    expect(store.nameDialog?.slot).toBe((store.tree!.get("root\\presets")!.value as string[]).indexOf(""));
+    store.cancelStore();
+    // every slot full
+    store.tree!.apply([{ path: "root\\presets", value: (store.tree!.get("root\\presets")!.value as string[]).map((n, i) => n || `P${i}`) }]);
+    store.rev++;
+    store.beginSaveAs("Standard Clean Stereo - CR");
+    expect(store.nameDialog).toBeNull();
+    expect(store.notice).toContain("in use");
+    store.source = "sim";
+  });
+});
+
 describe("reordering presets", () => {
   it("needs editing, a tree and a real move", async () => {
     const spy = vi.spyOn(api, "movePreset");
@@ -658,10 +720,16 @@ describe("reordering presets", () => {
     await store.movePreset(0, 1);
     expect(store.writeError).toBe("odd");
   });
-  it("is simulator-only on hardware", async () => {
+  it("is sent on hardware, including a move or swap that involves an Empty slot", async () => {
     await connectAs("ble");
+    const mv = vi.spyOn(api, "movePreset").mockResolvedValue([]);
+    const sw = vi.spyOn(api, "swapPresets").mockResolvedValue([]);
+    const empty = (store.tree!.get("root\\presets")!.value as string[]).indexOf("");
     await store.movePreset(0, 1);
-    expect(store.notice).toMatch(/Reordering presets is simulator only/);
+    await store.movePreset(0, empty);
+    await store.swapPreset(empty, 0);
+    expect(mv).toHaveBeenCalledTimes(2);
+    expect(sw).toHaveBeenCalledTimes(1);
   });
 });
 

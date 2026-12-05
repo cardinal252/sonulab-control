@@ -14,7 +14,12 @@ fn usage() -> ! {
          tree [PATH]               print the node tree (default root\\app)\n  \
          read PATH                 read one node's value\n  \
          browse PATH               raw browse output\n  \
-         write PATH JSON           write a verified value (needs --allow-write; no chain, sys or settings)\n\n\
+         write PATH JSON           write a verified value (needs --allow-write; no chain, sys or settings)\n  \
+         select NAME               make NAME the active preset (needs --allow-write)\n  \
+         move-preset FROM TO       EXPERIMENTAL: take the preset in FROM and put it in TO (from 0; needs --allow-write --experimental)\n  \
+         delete-preset SLOT        EXPERIMENTAL: erase the preset in SLOT (from 0; needs --allow-write --experimental)\n  \
+         new-preset NAME [SLOT]    EXPERIMENTAL: a BLANK preset (chain cleared, defaults) stored as NAME (needs --allow-write --experimental)\n  \
+         save                      overwrite the active stored preset with its current state (needs --allow-write)\n         save-as NAME [SLOT]       EXPERIMENTAL: store the current preset under NAME in the first empty slot (or the empty SLOT, from 0)\n                            (needs --allow-write and --experimental; the app refuses this on a pedal until it is confirmed)\n\n\
          --ble connects over Bluetooth LE instead of USB (the terminal needs Bluetooth permission).\n\
          --wifi connects over the network: give HOST:PORT, or omit it to use the first pedal `scan` finds."
     );
@@ -31,6 +36,7 @@ fn main() {
 fn run() -> stomp_core::Result<()> {
     let mut args: Vec<String> = std::env::args().skip(1).collect();
     let allow_write = take_flag(&mut args, "--allow-write");
+    let experimental = take_flag(&mut args, "--experimental");
     let port = take_opt(&mut args, "--port");
     let ble = take_flag(&mut args, "--ble");
     let wifi = take_opt_or_flag(&mut args, "--wifi");
@@ -144,6 +150,141 @@ fn run() -> stomp_core::Result<()> {
             // Same validation as the app: only the target node's metadata is needed.
             let mut t = c.browse(p)?;
             println!("{}", c.write_checked(&mut t, p, &v)?);
+        }
+        ("select", [name]) => {
+            if !allow_write {
+                eprintln!("refusing: select changes the pedal's active preset; pass --allow-write");
+                std::process::exit(3);
+            }
+            let mut t = c.browse("root")?;
+            c.select_preset(&mut t, name)?;
+            println!("active preset now: {}", c.read_value("root\\app\\preset")?);
+        }
+        ("move-preset", [from, to]) => {
+            if !(allow_write && experimental) {
+                eprintln!("refusing: move-preset reorders stored presets and is not yet enabled on the pedal; pass --allow-write --experimental");
+                std::process::exit(3);
+            }
+            let num = |s: &String| -> stomp_core::Result<usize> {
+                s.parse().map_err(|_| {
+                    stomp_core::Error::Rejected("FROM and TO must be numbers (from 0)".into())
+                })
+            };
+            let (from, to) = (num(from)?, num(to)?);
+            let mut t = c.browse("root")?;
+            let list = |t: &stomp_core::Tree| -> Vec<String> {
+                t.get("root\\presets")
+                    .and_then(|n| n.value.as_array())
+                    .map(|a| {
+                        a.iter()
+                            .map(|v| v.as_str().unwrap_or("").to_string())
+                            .collect()
+                    })
+                    .unwrap_or_default()
+            };
+            let before = list(&t);
+            c.move_preset(&mut t, from, to)?;
+            let after = list(&c.browse("root\\presets")?);
+            for (i, (a, b)) in before.iter().zip(after.iter()).enumerate() {
+                if a != b {
+                    println!("  slot {i}: {a:?} -> {b:?}");
+                }
+            }
+            println!("moved slot {from} to slot {to}");
+        }
+        ("save", []) => {
+            if !allow_write {
+                eprintln!("refusing: save overwrites the active stored preset; pass --allow-write");
+                std::process::exit(3);
+            }
+            let t = c.browse("root")?;
+            c.save_preset(&t)?;
+            println!("saved the active preset in place");
+        }
+        ("delete-preset", [slot]) => {
+            if !(allow_write && experimental) {
+                eprintln!("refusing: delete-preset erases a stored preset and is not yet enabled on the pedal; pass --allow-write --experimental");
+                std::process::exit(3);
+            }
+            let slot: usize = slot.parse().map_err(|_| {
+                stomp_core::Error::Rejected("SLOT must be a number (from 0)".into())
+            })?;
+            let mut t = c.browse("root")?;
+            let list = |t: &stomp_core::Tree| -> Vec<String> {
+                t.get("root\\presets")
+                    .and_then(|n| n.value.as_array())
+                    .map(|a| {
+                        a.iter()
+                            .map(|v| v.as_str().unwrap_or("").to_string())
+                            .collect()
+                    })
+                    .unwrap_or_default()
+            };
+            let before = list(&t);
+            println!(
+                "slot {slot} holds {:?}",
+                before.get(slot).cloned().unwrap_or_default()
+            );
+            c.delete_preset(&mut t, slot)?;
+            let after = list(&c.browse("root\\presets")?);
+            for (i, (a, b)) in before.iter().zip(after.iter()).enumerate() {
+                if a != b {
+                    println!("  slot {i}: {a:?} -> {b:?}");
+                }
+            }
+            println!(
+                "deleted: slot {slot} is now {:?}",
+                after.get(slot).cloned().unwrap_or_default()
+            );
+        }
+        (cmd @ ("save-as" | "new-preset"), [name, rest @ ..]) if rest.len() <= 1 => {
+            if !(allow_write && experimental) {
+                eprintln!("refusing: save-as writes a stored preset and is unconfirmed on the pedal; pass --allow-write --experimental");
+                std::process::exit(3);
+            }
+            let mut t = c.browse("root")?;
+            let names = |t: &stomp_core::Tree| -> Vec<String> {
+                t.get("root\\presets")
+                    .and_then(|n| n.value.as_array())
+                    .map(|a| {
+                        a.iter()
+                            .map(|v| v.as_str().unwrap_or("").to_string())
+                            .collect()
+                    })
+                    .unwrap_or_default()
+            };
+            let before = names(&t);
+            let was = t
+                .get("root\\app\\preset")
+                .map(|n| n.value.to_string())
+                .unwrap_or_default();
+            println!("current preset: {was}");
+            println!(
+                "empty slots before: {}",
+                before.iter().filter(|n| n.is_empty()).count()
+            );
+            let target = match rest.first() {
+                Some(t) => Some(t.parse::<usize>().map_err(|_| {
+                    stomp_core::Error::Rejected("SLOT must be a number (from 0)".into())
+                })?),
+                None => None,
+            };
+            let (slot, _) = if cmd == "new-preset" {
+                c.new_preset(&mut t, name, target)?
+            } else {
+                c.store_preset(&mut t, name, target)?
+            };
+            // Read the list back fresh from the pedal rather than trusting what was just recorded.
+            let after = names(&c.browse("root\\presets")?);
+            println!(
+                "stored {name:?}: the pedal reports it in slot {slot} (slot numbers start at 0)"
+            );
+            for (i, (a, b)) in before.iter().zip(after.iter()).enumerate() {
+                if a != b {
+                    println!("  slot {i}: {a:?} -> {b:?}");
+                }
+            }
+            println!("active preset now: {}", c.read_value("root\\app\\preset")?);
         }
         _ => usage(),
     }

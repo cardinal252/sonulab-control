@@ -72,10 +72,28 @@ export function presetList(tree: Tree): { index: number; name: string }[] {
   return (Array.isArray(v) ? v : []).map((name: string, index: number) => ({ index, name })).filter((p) => p.name);
 }
 
+/** Every preset slot in order, empty ones with an empty name (the pedal has 60). */
+export function presetSlots(tree: Tree): { index: number; name: string }[] {
+  const v = tree.get("root\\presets")?.value;
+  return (Array.isArray(v) ? v : []).map((name: unknown, index: number) => ({ index, name: typeof name === "string" ? name : "" }));
+}
+
 export function currentPreset(tree: Tree): string { return String(tree.get("root\\app\\preset")?.value ?? ""); }
 
-/** Bank label like 01A: three presets per bank. */
-export function presetLabel(index: number): string {
+/**
+ * How many footswitches the connected unit has, which decides whether presets are grouped in banks.
+ * The PRO has three (banks of A, B, C); the Core has one, so there are no banks. It is read from the
+ * unit's name (`root\\sys\\_name`); a name that is missing or not recognised counts as three, the
+ * layout this app was built and measured on. The Core's real name has not been seen.
+ */
+export function footswitchCount(tree: Tree | null | undefined): 1 | 3 {
+  const name = String(tree?.get("root\\sys\\_name")?.value ?? "");
+  return /\bcore\b/i.test(name) && !/\bpro\b/i.test(name) ? 1 : 3;
+}
+
+/** Label for a preset slot: 01A (bank 1, switch A) with three footswitches, plain 01 with one. */
+export function presetLabel(index: number, per: 1 | 3 = 3): string {
+  if (per === 1) return String(index + 1).padStart(2, "0");
   return `${String(Math.floor(index / 3) + 1).padStart(2, "0")}${"ABC"[index % 3]}`;
 }
 

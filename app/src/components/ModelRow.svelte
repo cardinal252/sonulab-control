@@ -19,10 +19,10 @@
 </script>
 
 <svelte:window onkeydown={(e) => { if (open && e.key === "Escape") close(); }} />
-<button type="button" class="row" aria-haspopup="listbox" aria-expanded={open} data-testid="model-row" onclick={() => (open = true)}>
+<button type="button" class="row" aria-haspopup="listbox" aria-expanded={open} data-testid="model-row" disabled={!store.unconfirmedUi} title={store.unconfirmedUi ? undefined : "Choosing models is not confirmed on the pedal yet (turn on Development features in Settings > About to try)"} onclick={() => { if (store.unconfirmedUi) open = true; }}>
   <span class="lbl">{node.desc}</span>
   <span class="cur" data-testid="model-current">{current}</span>
-  <svg width="8" height="14" viewBox="0 0 8 14" fill="none" stroke="var(--color-text-tertiary)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 1l6 6-6 6" /></svg>
+  {#if store.unconfirmedUi}<svg width="8" height="14" viewBox="0 0 8 14" fill="none" stroke="var(--color-text-tertiary)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 1l6 6-6 6" /></svg>{/if}
 </button>
 {#if open}
   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->

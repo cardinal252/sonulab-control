@@ -2,7 +2,7 @@
 // dialogs, pickers and the settings pages. Uses the in-memory demo device like App.test.ts.
 import { tick } from "svelte";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/svelte";
+import { cleanup, createEvent, fireEvent, render, screen, waitFor, within } from "@testing-library/svelte";
 import fx from "../public/tree.json";
 import App from "./App.svelte";
 import { store } from "./lib/store.svelte";
@@ -233,6 +233,66 @@ describe("PresetList", () => {
     await fireEvent.input(search, { target: { value: "blues" } });
     await waitFor(() => expect(screen.getAllByTestId("preset-item").length).toBeLessThan(5));
     await fireEvent.input(search, { target: { value: "" } });
+  });
+  it("dropping on the middle of a preset swaps them; on an edge slots it in between", async () => {
+    await openDemo();
+    const names = () => screen.getAllByTestId("preset-item").map((r) => r.querySelector(".nm")!.textContent);
+    const drop = () => screen.getAllByTestId("preset-drop");
+    // jsdom's drag events carry no coordinates, so build them with a clientY inside a 40px row at top 100
+    const send = (type: "dragOver" | "drop", el: Element, frac: number) => {
+      el.getBoundingClientRect = () => ({ top: 100, height: 40, left: 0, right: 0, bottom: 140, width: 0, x: 0, y: 100, toJSON() {} }) as DOMRect;
+      const ev = createEvent[type](el);
+      Object.defineProperty(ev, "clientY", { value: 100 + 40 * frac });
+      return fireEvent(el, ev);
+    };
+    const start = names();
+    // middle of row 3: swap rows 0 and 3
+    await fireEvent.dragStart(screen.getAllByTestId("preset-item")[0]);
+    await send("dragOver", drop()[3], 0.5);
+    expect(drop()[3].classList.contains("swap")).toBe(true);
+    await send("drop", drop()[3], 0.5);
+    await waitFor(() => expect(names()[3]).toBe(start[0]));
+    expect(names().slice(0, 4)).toEqual([start[3], start[1], start[2], start[0]]);
+    // top edge of row 2: row 3's preset slots in before row 2 (the others shift down)
+    const s2 = names();
+    await fireEvent.dragStart(screen.getAllByTestId("preset-item")[3]);
+    await send("dragOver", drop()[2], 0.1);
+    expect(drop()[2].classList.contains("before")).toBe(true);
+    await send("drop", drop()[2], 0.1);
+    await waitFor(() => expect(names()[2]).toBe(s2[3]));
+    expect(names().slice(0, 4)).toEqual([s2[0], s2[1], s2[3], s2[2]]);
+    // bottom edge of row 0: row 2's preset slots in after row 0
+    const s3 = names();
+    await fireEvent.dragStart(screen.getAllByTestId("preset-item")[2]);
+    await send("dragOver", drop()[0], 0.9);
+    expect(drop()[0].classList.contains("after")).toBe(true);
+    await send("drop", drop()[0], 0.9);
+    await waitFor(() => expect(names()[1]).toBe(s3[2]));
+    expect(names().slice(0, 4)).toEqual([s3[0], s3[2], s3[1], s3[3]]);
+    // dropping in its own place does nothing
+    const s4 = names();
+    await fireEvent.dragStart(screen.getAllByTestId("preset-item")[1]);
+    await send("drop", drop()[0], 0.9);
+    expect(names()).toEqual(s4);
+  });
+  it("dropping a preset on an Empty slot moves it there and leaves its old slot empty", async () => {
+    await openDemo();
+    const list = () => store.tree!.get("root\\presets")!.value as string[];
+    const moved = list()[0];
+    const target = screen.getAllByTestId("preset-empty")[2].closest("li")!; // slot 38
+    target.getBoundingClientRect = () => ({ top: 100, height: 40, left: 0, right: 0, bottom: 140, width: 0, x: 0, y: 100, toJSON() {} }) as DOMRect;
+    await fireEvent.dragStart(screen.getAllByTestId("preset-item")[0]);
+    const over = createEvent.dragOver(target);
+    Object.defineProperty(over, "clientY", { value: 120 });
+    fireEvent(target, over);
+    const drop = createEvent.drop(target);
+    Object.defineProperty(drop, "clientY", { value: 120 });
+    fireEvent(target, drop);
+    await waitFor(() => expect(list()[38]).toBe(moved));
+    expect(list()[0]).toBe("");
+    expect(list()[36]).toBe("");
+    // an Empty row cannot itself be dragged
+    expect(screen.getAllByTestId("preset-empty")[0].getAttribute("draggable")).toBe("false");
   });
   it("marks the current preset dirty", async () => {
     await openDemo();

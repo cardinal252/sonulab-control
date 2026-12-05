@@ -12,6 +12,8 @@
   import LiveView from "./components/LiveView.svelte";
   import SettingsView from "./components/SettingsView.svelte";
   import UnsavedDialog from "./components/UnsavedDialog.svelte";
+  import NameDialog from "./components/NameDialog.svelte";
+  import DeleteDialog from "./components/DeleteDialog.svelte";
   import WriteError from "./components/WriteError.svelte";
 
   onMount(() => {
@@ -45,10 +47,14 @@
   <LiveView />
   <WriteError />
   <UnsavedDialog />
+  <NameDialog />
+  <DeleteDialog />
 {:else if store.status === "connected" && store.tree && store.view === "settings"}
   <SettingsView />
   <WriteError />
   <UnsavedDialog />
+  <NameDialog />
+  <DeleteDialog />
 {:else if store.status === "connected" && store.tree}
   <div class="shell">
     <Header />
@@ -65,6 +71,8 @@
   </div>
   <WriteError />
   <UnsavedDialog />
+  <NameDialog />
+  <DeleteDialog />
 {:else}
   <ConnectScreen />
 {/if}

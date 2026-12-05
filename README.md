@@ -62,6 +62,25 @@ Parameters can be shown as dials, as above, or as sliders (choose the default co
 |---|---|
 | ![Tablet layout](docs/screenshots/tablet.png) | <img src="docs/screenshots/phone.png" alt="Phone layout" width="260"> |
 
+### Presets
+
+Right-click a preset in the list (or long-press it on a touch screen) for its menu. Editing must be unlocked for anything that changes the pedal's stored presets.
+
+- **Switch to this preset** loads it. If the current preset has unsaved edits you are asked whether to save them, discard them, or cancel.
+- **Save as…** stores a copy of the sound, including any unsaved edits, under a new name in the first empty slot, and switches to it.
+- **Delete…** empties the slot after a confirmation. Later presets do not shift, and the last remaining preset cannot be deleted.
+- **Create a preset here…** (on an empty slot, or just click it) asks for a name first and starts a blank preset there, not a copy of the current sound.
+- **Reorder** by dragging a preset: drop it on the middle of another to swap them, or on the top or bottom edge to move it between two.
+- **Save** in the toolbar stores your edits to the current preset on the pedal. An orange dot in the list and "Edited" under the preset name show that there is something unsaved.
+
+| Preset menu | Save as |
+|---|---|
+| ![Preset menu: switch, save as, delete](docs/screenshots/preset-menu.png) | ![Save as: name the copy](docs/screenshots/preset-saveas.png) |
+| **Delete** | **Unsaved changes** |
+| ![Delete confirmation](docs/screenshots/preset-delete.png) | ![Save, discard or cancel when switching presets](docs/screenshots/preset-unsaved.png) |
+
+Save as, new, reorder and delete have only been tried on a real pedal over USB; the plain Save of the current preset has not yet been tried on one. See [docs/write-policy.md](docs/write-policy.md).
+
 ### Parallel routing
 
 A block can run alongside the next one instead of after it: right-click it and choose to run it in parallel with the next block, or drag it to the dashed "Parallel" slot that opens under a block while you drag. The chain then splits into two lanes that rejoin afterwards. Parallel routing works on the pedal but has only been lightly tested there; see [docs/write-policy.md](docs/write-policy.md).

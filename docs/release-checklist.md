@@ -1,8 +1,9 @@
 # Release checklist: manual hardware smoke test
 
 Run with a real StompStation PRO. Close VoidX-Control first (the pedal accepts one connection). Use the **USB** cable first,
-then repeat the short Bluetooth section. Nothing here writes a chain, a model or a preset save to the pedal; if the app
-offers to, stop and report it.
+then repeat the short Bluetooth section. The preset-management steps write stored presets: do them only on throwaway
+presets named `ZZ ...`, and check the preset list against a note taken before you start. Model select, MIDI test, knob
+assignment and Settings actions are hidden on a pedal; if they show with Development features off, stop and report it.
 
 ## Before
 - [ ] `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`
@@ -19,11 +20,20 @@ offers to, stop and report it.
 - [ ] Global volume and tempo change; Tap tempo sets a sensible BPM
 - [ ] Select a preset from the list, with the title-bar arrows and from the Live view footswitch buttons
 
-## Refused on hardware (each should show "simulator only" and change nothing)
-- [ ] Dragging a block, using a **+** insert spot, or deleting a block
-- [ ] Choosing a different amp, drive or IR model
-- [ ] Save, and preset reorder
-- [ ] Settings actions (clear chain, load default, factory reset)
+## Chain edits
+- [ ] Drag a block, add one with a **+** spot, remove one; the chain is read back and matches the pedal
+- [ ] While dragging a block or a preset, only that one item follows the pointer
+
+## Preset management (throwaway presets only)
+- [ ] Right-click an empty slot's row: it starts a blank preset, asks for a name first, and the new preset has only the fixed amp, delay and reverb
+- [ ] Right-click a preset, Save as...: it lands in the first empty slot and becomes active; the original is unchanged
+- [ ] Drag a preset to a new place and onto an empty slot; the list read back from the pedal matches
+- [ ] Change a parameter on a ZZ preset and Save; select another preset and back: the change is kept
+- [ ] Right-click, Delete a ZZ preset: the slot is empty, later presets did not move, another preset is active
+
+## Hidden on hardware (Settings > About > Development features off)
+- [ ] No MIDI test, no Live knob assignment, no Chain page or action buttons in Settings; amp/drive/IR model rows are read-only
+- [ ] Turning Development features on shows them again (they are unconfirmed; do not use them on a pedal you care about)
 
 ## Tuner
 - [ ] Open the tuner: needle moves with a played note; change the reference pitch; switch needle/strobe

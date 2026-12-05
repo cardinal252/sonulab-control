@@ -140,4 +140,24 @@ describe("ModelRow", () => {
     await fireEvent.input(search, { target: { value: "zzzz-none" } });
     expect(screen.getByText("No matching models")).toBeTruthy();
   });
+  it("is a read-only row on a pedal until Development features is on", async () => {
+    render(App);
+    await fireEvent.click(screen.getByTestId("connect-demo"));
+    await screen.findByTestId("chain");
+    store.select("root\\app\\amp");
+    await tick();
+    store.source = "usb";
+    store.setDevMode(false);
+    await tick();
+    const row = screen.getAllByTestId("model-row")[0] as HTMLButtonElement;
+    expect(row.disabled).toBe(true);
+    expect(row.getAttribute("title")).toContain("not confirmed");
+    await fireEvent.click(row);
+    expect(screen.queryByPlaceholderText("Search models")).toBeNull();
+    store.setDevMode(true);
+    await tick();
+    expect((screen.getAllByTestId("model-row")[0] as HTMLButtonElement).disabled).toBe(false);
+    store.setDevMode(false);
+    store.source = "sim";
+  });
 });

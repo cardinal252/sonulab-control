@@ -1,4 +1,4 @@
-import { presetList, type Node, type Tree } from "./model";
+import { footswitchCount, isEditable, presetList, type Node, type Tree } from "./model";
 import { blockName } from "./blocks";
 
 /**
@@ -59,10 +59,25 @@ export const liveParamPaths = (tree: Tree): string[] => liveKnobs(tree).flatMap(
 export function bankSwitches(tree: Tree, current: string) {
   const list = presetList(tree);
   const cur = list.find((p) => p.name === current);
+  // A unit with one footswitch has no banks: no letters and no row of buttons.
+  if (footswitchCount(tree) === 1) return { banked: false, bank: 0, letter: "", buttons: [] as { key: string; preset: string | null }[] };
   const bank = cur ? Math.floor(cur.index / 3) : 0;
   return {
+    banked: true,
     bank,
     letter: cur ? "ABC"[cur.index % 3] : "",
     buttons: [0, 1, 2].map((k) => ({ key: "ABC"[k], preset: list.find((p) => p.index === bank * 3 + k)?.name ?? null })),
   };
+}
+
+/** The parameters a knob can drive: editable floats under `root\\app`, labelled "Block · Parameter", sorted. */
+export function assignableParams(tree: Tree): { path: string; label: string }[] {
+  const out: { path: string; label: string }[] = [];
+  for (const n of tree.nodes.values()) {
+    if (n.type !== "float" || !n.path.startsWith("root\\app\\") || !isEditable(n) || n.path.includes("\\_")) continue;
+    const parent = n.path.slice(0, n.path.lastIndexOf("\\"));
+    if (!tree.get(parent)) continue;
+    out.push({ path: n.path, label: `${blockName(tree, parent)} · ${n.desc}` });
+  }
+  return out.sort((a, b) => a.label.localeCompare(b.label));
 }

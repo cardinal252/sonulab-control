@@ -2,7 +2,7 @@
 // the volume, program changes (PC) per preset, and the clock that sets the tempo. Read-only: the writes are
 // not confirmed on a real pedal, and `root\_ccN` / `root\cpst` are outside what the hardware gate allows.
 import { blockName } from "./blocks";
-import type { Node, Tree } from "./model";
+import { footswitchCount, presetLabel, type Node, type Tree } from "./model";
 
 export interface CcRow { cc: number; target: string; path: string }
 export interface PcRow { preset: string; program: number }
@@ -29,7 +29,7 @@ export function midiTargetName(t: Tree, path: string): string {
 }
 
 /** Slot index to the pedal's preset name: 3 per bank, A, B, C. */
-export const presetSlotName = (i: number) => `${String(Math.floor(i / 3) + 1).padStart(2, "0")}${"ABC"[i % 3]}`;
+export const presetSlotName = (i: number, per: 1 | 3 = 3) => presetLabel(i, per);
 
 export function midiMap(t: Tree): MidiMap {
   const ctrls = [...t.nodes.values()].filter((n: Node) => n.type === "ctrl");
@@ -40,7 +40,7 @@ export function midiMap(t: Tree): MidiMap {
     .sort((a, b) => a.cc - b.cc);
   const pcNode = ctrls.find((n) => n.meta.src === "midipc");
   const pc: PcRow[] = Array.isArray(pcNode?.value)
-    ? (pcNode!.value as number[]).map((program, i) => ({ preset: presetSlotName(i), program })).filter((r, i) => i === 0 || r.program !== 0)
+    ? (pcNode!.value as number[]).map((program, i) => ({ preset: presetSlotName(i, footswitchCount(t)), program })).filter((r, i) => i === 0 || r.program !== 0)
     : [];
   const clk = ctrls.find((n) => n.meta.src === "midick");
   return {

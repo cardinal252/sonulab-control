@@ -2,9 +2,9 @@
   import { store } from "../lib/store.svelte";
   const p = $derived(store.prompt);
   let box = $state<HTMLDivElement>();
-  const verbs = { switch: "switch", disconnect: "disconnect", reorder: "reorder", quit: "quit" } as const;
+  const verbs = { switch: "switch", disconnect: "disconnect", reorder: "reorder", create: "create", quit: "quit" } as const;
   const what = $derived(
-    !p ? "" : p.verb === "switch" ? `Switching to “${p.target}”` : p.verb === "disconnect" ? "Disconnecting" : p.verb === "quit" ? "Closing the app" : "Reordering presets",
+    !p ? "" : p.verb === "switch" ? `Switching to “${p.target}”` : p.verb === "disconnect" ? "Disconnecting" : p.verb === "quit" ? "Closing the app" : p.verb === "create" ? "Creating a blank preset" : "Reordering presets",
   );
   $effect(() => {
     if (p) queueMicrotask(() => (box?.querySelector<HTMLButtonElement>("[data-testid=unsaved-save]") ?? box?.querySelector<HTMLButtonElement>("[data-testid=unsaved-cancel]"))?.focus());

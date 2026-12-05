@@ -1,21 +1,70 @@
 <script lang="ts">
+  import { setDragGhost } from "../lib/dragghost";
   import { store } from "../lib/store.svelte";
   import { viewport } from "../lib/viewport.svelte";
-  import { currentPreset, presetList } from "../lib/model";
-  const all = $derived.by(() => { void store.rev; return store.tree ? presetList(store.tree) : []; }); // rev: the list changes when presets are reordered
+  import { currentPreset, presetLabel, presetSlots } from "../lib/model";
+  // Every slot, empty ones too (like VoidX); rev: the list changes when presets are reordered, created or deleted.
+  const all = $derived.by(() => { void store.rev; return store.tree ? presetSlots(store.tree) : []; });
   const current = $derived.by(() => { void store.rev; return store.tree ? currentPreset(store.tree) : ""; });
   let query = $state("");
-  const shown = $derived(all.filter((p) => p.name.toLowerCase().includes(query.trim().toLowerCase())));
+  // Searching hides the empty slots.
+  const shown = $derived(query.trim() ? all.filter((p) => p.name.toLowerCase().includes(query.trim().toLowerCase())) : all);
   const open = $derived(viewport.narrow ? store.drawerOpen : store.sidebarOpen);
-  const bank = (i: number) => Math.floor(i / 3);
-  const canReorder = $derived(store.editing && store.source === "sim");
+  const banked = $derived(store.footswitches === 3);
+  const bank = (i: number) => (banked ? Math.floor(i / 3) : 0);
+  // Draggable whenever editing is on; on a real pedal the drop explains why it is refused (store.movePreset / swapPreset).
+  const canReorder = $derived(store.editing);
   let dragFrom = $state<number | null>(null);
-  let over = $state<number | null>(null);
+  // Dropping on the middle of a preset swaps the two; on its top or bottom edge slots the dragged one in there.
+  type Hit = { index: number; mode: "swap" | "before" | "after" };
+  let over = $state<Hit | null>(null);
   const end = () => { dragFrom = null; over = null; };
-  function drop(to: number) {
+  function hit(e: DragEvent, index: number): Hit {
+    const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    const f = r.height > 0 ? (e.clientY - r.top) / r.height : 0.5;
+    return { index, mode: f < 0.25 ? "before" : f > 0.75 ? "after" : "swap" };
+  }
+  // Right-click (or long-press on touch) opens a menu for that preset, like the chain's block menu.
+  let menu = $state<{ x: number; y: number; index: number; name: string } | null>(null);
+  let pressTimer: ReturnType<typeof setTimeout> | undefined;
+  let menuOpenedAt = 0;
+  let swallowClick = false;
+  function openMenu(x: number, y: number, index: number, name: string) {
+    menuOpenedAt = Date.now();
+    menu = { x: Math.min(x, window.innerWidth - 220), y: Math.min(y, window.innerHeight - 140), index, name };
+  }
+  function ctxMenu(e: MouseEvent, index: number, name: string) { e.preventDefault(); openMenu(e.clientX, e.clientY, index, name); }
+  function pressStart(e: PointerEvent, index: number, name: string) {
+    if (e.pointerType !== "touch") return;
+    clearTimeout(pressTimer);
+    pressTimer = setTimeout(() => { swallowClick = true; openMenu(e.clientX, e.clientY, index, name); }, 550);
+  }
+  const pressEnd = () => clearTimeout(pressTimer);
+  const closeMenu = () => (menu = null);
+  // Lifting the finger after a long-press clicks what appeared under it; that must not close the menu.
+  const scrimClick = () => { if (Date.now() - menuOpenedAt > 400) closeMenu(); };
+  function rowClick(p: { index: number; name: string }) {
+    if (swallowClick) { swallowClick = false; return; }
+    if (p.name) void store.selectPreset(p.name);
+    else store.beginStore(p.index); // an Empty slot: create a preset here
+  }
+  function menuDo(act: "switch" | "create" | "saveas" | "delete") {
+    const m = menu;
+    menu = null;
+    if (!m) return;
+    if (act === "switch") void store.selectPreset(m.name);
+    else if (act === "create") store.beginStore(m.index);
+    else if (act === "saveas") store.beginSaveAs(m.name);
+    else store.beginDelete(m.index);
+  }
+  function drop(h: Hit) {
     const from = dragFrom;
     end();
-    if (from !== null && from !== to) void store.movePreset(from, to);
+    if (from === null) return;
+    if (h.mode === "swap") { if (from !== h.index) void store.swapPreset(from, h.index); return; }
+    const at = h.mode === "before" ? h.index : h.index + 1; // the gap, as a position before removal
+    const to = from < at ? at - 1 : at;
+    if (to !== from) void store.movePreset(from, to);
   }
 </script>
 
@@ -26,21 +75,44 @@
   <div class="heading">Presets</div>
   <ol>
     {#each shown as p, k (p.index)}
-      {#if k === 0 || bank(p.index) !== bank(shown[k - 1].index)}
+      {#if banked && (k === 0 || bank(p.index) !== bank(shown[k - 1].index))}
         <li class="bank" aria-hidden="true">Bank {String(bank(p.index) + 1).padStart(2, "0")}</li>
       {/if}
-      <li class="item" class:over={over === p.index && dragFrom !== p.index} ondragover={(e) => { if (dragFrom !== null) { e.preventDefault(); over = p.index; } }} ondrop={(e) => { e.preventDefault(); drop(p.index); }}>
-        <button type="button" class="row" class:current={p.name === current} aria-current={p.name === current ? "true" : undefined} data-testid="preset-item"
-          draggable={canReorder} ondragstart={() => { if (canReorder) dragFrom = p.index; }} ondragend={end}
-          onclick={() => store.selectPreset(p.name)}>
-          <span class="nm">{p.name}</span>{#if p.name === current && store.dirty}<i class="dot" data-testid="preset-dirty" title="Unsaved changes"></i>{/if}<span class="lbl">{["A", "B", "C"][p.index % 3]}</span><span class="sr-only">{String(bank(p.index) + 1).padStart(2, "0")}{["A", "B", "C"][p.index % 3]}</span>
+      {@const empty = !p.name}
+      <li class="item" class:swap={over?.index === p.index && over.mode === "swap" && dragFrom !== p.index} class:before={over?.index === p.index && over.mode === "before"} class:after={over?.index === p.index && over.mode === "after"} data-testid="preset-drop" ondragover={(e) => { if (dragFrom !== null) { e.preventDefault(); over = hit(e, p.index); } }} ondrop={(e) => { e.preventDefault(); drop(hit(e, p.index)); }}>
+        <button type="button" class="row" class:current={p.name === current} class:empty aria-current={p.name === current ? "true" : undefined} data-testid={empty ? "preset-empty" : "preset-item"}
+          aria-label={empty ? `Empty slot ${presetLabel(p.index, store.footswitches)}: create a preset here` : undefined}
+          draggable={canReorder && !empty} ondragstart={(e) => { if (!canReorder || empty) return; if (e.dataTransfer) { e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", String(p.index)); } setDragGhost(e, e.currentTarget as HTMLElement, "var(--color-surface)"); dragFrom = p.index; }} ondragend={end}
+          oncontextmenu={(e) => ctxMenu(e, p.index, p.name)} onpointerdown={(e) => pressStart(e, p.index, p.name)} onpointerup={pressEnd} onpointercancel={pressEnd} onpointerleave={pressEnd}
+          onclick={() => rowClick(p)}>
+          <span class="nm">{empty ? "Empty" : p.name}</span>{#if p.name === current && store.dirty}<i class="dot" data-testid="preset-dirty" title="Unsaved changes"></i>{/if}{#if banked}<span class="lbl">{["A", "B", "C"][p.index % 3]}</span>{/if}<span class="sr-only">{presetLabel(p.index, store.footswitches)}</span>
         </button>
       </li>
     {/each}
   </ol>
 </aside>
 
+<svelte:window onkeydown={(e) => { if (e.key === "Escape") closeMenu(); }} onscroll={closeMenu} onresize={closeMenu} />
+{#if menu}
+  <div class="scrim" role="presentation" onclick={scrimClick} oncontextmenu={(e) => { e.preventDefault(); closeMenu(); }}></div>
+  <div class="menu" role="menu" aria-label={menu.name ? `${menu.name} actions` : "Empty slot actions"} data-testid="preset-menu" style="left: {menu.x}px; top: {menu.y}px">
+    {#if !menu.name}
+      <button type="button" role="menuitem" data-testid="pmenu-create" onclick={() => menuDo("create")}>Create a preset here…</button>
+    {:else}
+      {#if menu.name !== current}<button type="button" role="menuitem" data-testid="pmenu-switch" onclick={() => menuDo("switch")}>Switch to this preset</button>{/if}
+      <button type="button" role="menuitem" data-testid="pmenu-saveas" onclick={() => menuDo("saveas")}>Save as…</button>
+      <button type="button" role="menuitem" data-testid="pmenu-delete" class="danger" onclick={() => menuDo("delete")}>Delete…</button>
+    {/if}
+  </div>
+{/if}
+
 <style>
+  .scrim { position: fixed; inset: 0; z-index: 40; }
+  .menu { position: fixed; z-index: 41; min-width: 190px; padding: 6px; border-radius: 12px; background: var(--color-separator); border: 1px solid var(--color-track); box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45); display: flex; flex-direction: column; }
+  .menu button { text-align: left; min-height: 40px; padding: 0 12px; border: 0; border-radius: 8px; background: transparent; color: inherit; font: inherit; font-size: 14px; }
+  .menu button:hover:not(:disabled) { background: var(--fill); }
+  .menu button:disabled { color: var(--color-text-tertiary); }
+  .menu .danger { color: var(--color-danger); }
   aside { width: var(--size-sidebar); flex: none; background: var(--color-sidebar); border-right: 1px solid var(--hairline); display: flex; flex-direction: column; min-height: 0; }
   aside.closed { display: none; }
   .search { padding: 14px 12px 8px; }
@@ -48,8 +120,14 @@
   .heading { padding: 6px 20px 4px; font-size: 11px; font-weight: 600; color: var(--muted); }
   ol { list-style: none; margin: 0; padding: 0 8px 12px; flex: 1; overflow: auto; }
   .bank { padding: 12px 10px 4px; font-size: 11px; font-weight: 600; color: var(--muted); }
-  .item.over { box-shadow: 0 2px 0 0 var(--color-accent); border-radius: var(--radius-control); }
-  .row { width: 100%; text-align: left; min-height: var(--size-touch); display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 10px; border-radius: var(--radius-control); font-size: 13px; }
+  .item.swap { outline: 2px solid var(--color-accent); outline-offset: -2px; border-radius: var(--radius-control); }
+  .item.before { box-shadow: 0 -2px 0 0 var(--color-accent); }
+  .item.after { box-shadow: 0 2px 0 0 var(--color-accent); }
+  .item { display: flex; align-items: center; }
+  .row { flex: 1; min-width: 0; width: 100%; text-align: left; min-height: var(--size-touch); display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 10px; border-radius: var(--radius-control); font-size: 13px; }
+  .row.empty { color: var(--color-text-tertiary); }
+  .row.empty .nm { font-style: italic; }
+  .row.empty:hover { color: var(--color-text); }
   .row.current { background: var(--color-accent); color: var(--color-white); }
   .lbl { font-size: 11px; color: var(--muted); flex: none; }
   .current .lbl { color: var(--color-white); }

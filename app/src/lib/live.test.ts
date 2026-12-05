@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import fx from "../../public/tree.json";
 import { Tree } from "./model";
-import { DEFAULT_KNOBS, KNOB_CONTROLLERS, bankSwitches, liveKnobs, liveParamPaths } from "./live";
+import { assignableParams, DEFAULT_KNOBS, KNOB_CONTROLLERS, bankSwitches, liveKnobs, liveParamPaths } from "./live";
 
 const full = () => new Tree(fx.nodes as any);
 const tiny = (nodes: [string, Record<string, unknown>][]) => new Tree(nodes.map(([path, meta]) => ({ path, meta })));
@@ -64,5 +64,25 @@ describe("bankSwitches", () => {
     expect(s.bank).toBe(0);
     expect(s.letter).toBe("");
     expect(s.buttons.map((b) => b.preset)).toEqual(["A", "B", "C"]);
+  });
+});
+
+describe("assignableParams", () => {
+  it("lists editable floats under root\\app with a block label, sorted, no read-only ones", () => {
+    const p = assignableParams(full());
+    expect(p.length).toBeGreaterThan(20);
+    expect(p.map((x) => x.label)).toEqual([...p.map((x) => x.label)].sort((a, b) => a.localeCompare(b)));
+    expect(p.find((x) => x.path === "root\\app\\gate\\threshold")?.label).toContain("Noise Gate");
+    expect(p.every((x) => x.path.startsWith("root\\app\\") && !x.path.includes("\\_"))).toBe(true);
+  });
+});
+
+describe("a unit with one footswitch", () => {
+  it("has no banks, letters or footswitch buttons", () => {
+    const t = full();
+    expect(bankSwitches(t, "Arena Rock Stereo - CR").banked).toBe(true);
+    t.apply([{ path: "root\\sys\\_name", value: "StompStation Core" }]);
+    const b = bankSwitches(t, "Arena Rock Stereo - CR");
+    expect(b).toEqual({ banked: false, bank: 0, letter: "", buttons: [] });
   });
 });

@@ -5,6 +5,8 @@
   import type { Node } from "../lib/model";
   import SettingsRow from "./SettingsRow.svelte";
   import MidiMap from "./MidiMap.svelte";
+  import KnobAssign from "./KnobAssign.svelte";
+  import MidiTest from "./MidiTest.svelte";
   import WifiCard from "./WifiCard.svelte";
   import Switch from "./Switch.svelte";
   import EditToggle from "./EditToggle.svelte";
@@ -58,13 +60,15 @@
   <div class="body">
     <nav aria-label="Settings sections">
       {#each SECTION_LABELS as l, i (l)}
+        {#if l !== "Chain" || store.unconfirmedUi}
         <button type="button" class:cur={store.settingsSection === i} aria-current={store.settingsSection === i ? "true" : undefined} onclick={() => (store.settingsSection = i)}>{l}</button>
+        {/if}
       {/each}
     </nav>
     <main>
       <h1 data-testid="settings-title">{SECTION_LABELS[store.settingsSection]}</h1>
       <div class="col">
-        {#each section?.groups ?? [] as g (g.title)}
+        {#each (section?.groups ?? []).filter((x) => x.kind === "rows" || store.unconfirmedUi) as g (g.title)}
           <div>
             <h3>{g.title}</h3>
             <div class="card">
@@ -79,7 +83,7 @@
           </div>
         {/each}
 
-        {#if store.settingsSection === 2}<MidiMap />{/if}
+        {#if store.settingsSection === 2}<MidiMap />{#if store.unconfirmedUi}<MidiTest /><KnobAssign />{/if}{/if}
 
         {#if store.settingsSection === 5}
           <div><h3>Connection</h3><div class="card">
@@ -164,7 +168,7 @@
           </div></div>
           <div><h3>Development</h3><div class="card">
             <div class="row" data-testid="dev-row"><span class="lbl">Development features</span><Switch on={store.devMode} label="Development features" testid="dev-switch" onchange={(v) => store.setDevMode(v)} /></div>
-          </div><p class="note">Shows features that aren't confirmed on the pedal yet, such as editing MIDI assignments. Writes the pedal doesn't allow are still refused on USB and Bluetooth.</p></div>
+          </div><p class="note">Shows features that aren't confirmed on the pedal yet: choosing models, the Settings actions (clear chain, load default, factory reset), the MIDI test, assigning the Live knobs and editing MIDI assignments. They work in the demo and simulator without this switch. The pedal's own protections stay on: writes it hasn't been shown to take are still refused over USB, Bluetooth and Wi-Fi.</p></div>
         {/if}
       </div>
     </main>

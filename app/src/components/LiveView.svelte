@@ -8,7 +8,7 @@
 
   const cur = $derived.by(() => { void store.rev; return store.tree ? currentPreset(store.tree) : ""; });
   const idx = $derived.by(() => { void store.rev; return store.tree ? presetList(store.tree).find((p) => p.name === cur)?.index : undefined; });
-  const sw = $derived.by(() => { void store.rev; return store.tree ? bankSwitches(store.tree, cur) : { bank: 0, letter: "", buttons: [] }; });
+  const sw = $derived.by(() => { void store.rev; return store.tree ? bankSwitches(store.tree, cur) : { banked: true, bank: 0, letter: "", buttons: [] }; });
   const bpm = $derived.by(() => { void store.rev; const n = store.tree?.get("root\\app\\output\\tempo_bpm"); const v = Number(n?.value); return Number.isFinite(v) && n ? `${v.toFixed(1)} BPM` : ""; });
   const knobs = $derived.by(() => { void store.rev; return store.tree ? liveKnobs(store.tree) : []; });
   const chain = $derived.by(() => {
@@ -41,7 +41,7 @@
 
   <main>
     <section aria-label="Active preset" class="preset">
-      <div class="sub" data-testid="live-sub">Bank {String(sw.bank + 1).padStart(2, "0")}{sw.letter ? ` · Preset ${sw.letter}` : ""}{idx !== undefined ? ` (${presetLabel(idx)})` : ""}</div>
+      <div class="sub" data-testid="live-sub">{#if sw.banked}Bank {String(sw.bank + 1).padStart(2, "0")}{sw.letter ? ` · Preset ${sw.letter}` : ""}{idx !== undefined ? ` (${presetLabel(idx)})` : ""}{:else}Preset {idx !== undefined ? presetLabel(idx, 1) : ""}{/if}</div>
       <div class="row">
         <button type="button" class="step" aria-label="Previous preset" data-testid="live-prev" onclick={() => store.stepPreset(-1)}>
           <svg width="22" height="32" viewBox="0 0 12 18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 2L2 9l7 7" /></svg>
@@ -55,7 +55,7 @@
 
     {#if bpm}<div class="tempo" data-testid="live-tempo">{bpm}</div>{/if}
 
-    <section aria-label="Footswitches" class="switches">
+    {#if sw.banked}<section aria-label="Footswitches" class="switches">
       {#each sw.buttons as b (b.key)}
         {@const on = b.preset !== null && b.preset === cur}
         <button type="button" class="fs" class:on disabled={b.preset === null} aria-pressed={on} aria-label={b.preset ? `${b.key}: ${b.preset}` : `${b.key}: empty`} data-testid="live-fs" onclick={() => b.preset && store.selectPreset(b.preset)}>
@@ -64,7 +64,7 @@
           <span class="hint">{on ? "Active" : b.preset ? "Tap to switch" : ""}</span>
         </button>
       {/each}
-    </section>
+    </section>{/if}
 
     <section aria-label="Knobs" class="knobs">
       {#each knobs as k (k.n)}

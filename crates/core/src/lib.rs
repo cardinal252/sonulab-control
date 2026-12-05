@@ -19,7 +19,7 @@ pub mod sim;
 pub mod tuner;
 
 pub use chain::Chain;
-pub use client::{Client, DeviceInfo, Transport};
+pub use client::{Client, DeviceInfo, MidiMessage, Transport};
 pub use error::{Error, Result};
 pub use node::{is_protected_path, Kind, Node, Tree};
 pub use policy::{hardware_write_allowed, WriteKind};

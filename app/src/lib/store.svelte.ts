@@ -1,11 +1,11 @@
 import * as api from "./api";
 import { TunerSmoother, type TunerSample } from "./tuner";
-import { Tree, chainSlots, currentPreset, isBlockOn, isEditable, validateWrite } from "./model";
+import { Tree, chainSlots, footswitchCount, currentPreset, presetList as presetListOf, presetSlots, isBlockOn, isEditable, validateWrite } from "./model";
 import { LOCKED_NOTICE, parallelLane, ROUTER, chainToValue, inserted, insertedAt, moved, parseChain, removed, seriesGroup, swapped, withLink } from "./chain";
 import { availability, effectiveBlock, freeInstance, type PickerEntry } from "./blocks";
 import { applyAppearance, checkedAccent, loadAccent, loadControlStyle, loadDevMode, saveDevMode, loadSidebar, loadTheme, loadTunerStyle, saveAccent, saveControlStyle, saveSidebar, saveTheme, saveTunerStyle, type ControlStyle, type Theme, type TunerStyle } from "./prefs";
 import { hardwareBlock } from "./policy";
-import { liveParamPaths } from "./live";
+import { KNOB_CONTROLLERS, liveParamPaths } from "./live";
 export { hardwareWritable } from "./policy";
 const POLL_MS = 1500;
 /** Live mode re-reads its four dials this often (~5 Hz). */
@@ -33,7 +33,7 @@ export const affectsPreset = (path: string) =>
 export const LOCK_EXEMPT = new Set(["root\\settings\\tuner\\on_off", "root\\settings\\tuner\\tuner\\ref"]);
 const TUNER_ON = "root\\settings\\tuner\\on_off";
 
-export type DiscardVerb = "switch" | "disconnect" | "reorder" | "quit";
+export type DiscardVerb = "switch" | "disconnect" | "reorder" | "create" | "quit";
 export interface DiscardPrompt {
   preset: string;
   verb: DiscardVerb;
@@ -65,6 +65,12 @@ class AppStore {
   /** Development features (e.g. editing MIDI assignments); off by default and remembered. */
   devMode = $state<boolean>(loadDevMode());
   setDevMode(on: boolean) { this.devMode = on; saveDevMode(on); }
+  /**
+   * Whether to show features that are not confirmed on a real pedal yet (model select, Settings actions, the MIDI test,
+   * knob assignment). They work in the simulator and the demo, so they show there; on a pedal they stay hidden until
+   * "Development features" is on, and `hardwareBlock` still refuses what the pedal has not been shown to take.
+   */
+  get unconfirmedUi(): boolean { return this.devMode || this.source === "sim"; }
   /** Sidebar visibility on wide/medium screens; remembered per device. */
   sidebarOpen = $state(true);
   /** Sidebar drawer on narrow screens; never remembered. */
@@ -82,6 +88,11 @@ class AppStore {
   dirty = $state(false);
   /** The "Save changes?" question while one is open. */
   prompt = $state<DiscardPrompt | null>(null);
+  /** The name box for creating a preset in an empty slot while one is open. */
+  /** `copyOf` set: Save as (a copy of that preset, with any unsaved edits if it is the active one); otherwise a blank new preset. */
+  nameDialog = $state<{ slot: number; value: string; copyOf?: string } | null>(null);
+  /** The "Delete this preset?" question while one is open. */
+  deleteDialog = $state<{ slot: number; name: string } | null>(null);
   /** Main view or the full-screen Settings sheet, and which of its sections is open. */
   view = $state<"main" | "settings" | "tuner" | "live">("main");
   /** The padlock as the user had it when Live mode was entered (restored on leaving). */
@@ -138,6 +149,9 @@ class AppStore {
     this.notice = "";
     this.busy = false;
     this.dirty = false;
+    this.midiLog = [];
+    this.nameDialog = null;
+    this.deleteDialog = null;
     this.#stopTunerPoll();
     this.#stopLive();
     this.view = "main";
@@ -151,6 +165,12 @@ class AppStore {
   }
 
   /** Saving writes the current preset slot; allowed on every connection (the pedal is read back after). */
+  /** Footswitches on the connected unit (3 on the PRO: banks of A, B, C; 1 on the Core: no banks). */
+  get footswitches(): 1 | 3 {
+    void this.rev;
+    return footswitchCount(this.tree);
+  }
+
   get canSave() {
     return this.source !== null;
   }
@@ -183,6 +203,8 @@ class AppStore {
   /** Smooths the tuner readout; the view draws from it every animation frame. */
   readonly tuner = new TunerSmoother();
   #stopTuner: (() => void) | undefined;
+  /** Counts tuner opens so a slow start that was superseded cleans up after itself. */
+  #tunerOpen = 0;
   /** The tuner is reachable from Live mode too; closing it returns there. */
   #tunerFrom: "main" | "live" = "main";
 
@@ -191,10 +213,13 @@ class AppStore {
     this.#tunerFrom = this.view === "live" ? "live" : "main";
     this.view = "tuner";
     this.tuner.reset();
+    const open = ++this.#tunerOpen;
+    this.#stopTunerPoll(); // never leave an earlier subscription running
     void api.startTuner((s) => this.tunerSample(s), (m) => { this.notice = `Tuner stopped: ${m}`; }).then((stop) => {
-      if (this.view === "tuner") this.#stopTuner = stop;
+      // Stale when the tuner was closed, or closed and reopened, while this was starting.
+      if (this.view === "tuner" && this.#tunerOpen === open) this.#stopTuner = stop;
       else stop();
-    });
+    }, (e) => { if (this.#tunerOpen === open) this.notice = `Tuner stopped: ${e instanceof Error ? e.message : e}`; });
   }
   /** Feed one reading (from the Rust poll; tests call it directly). */
   tunerSample(s: TunerSample, now = performance.now()) {
@@ -578,7 +603,169 @@ class AppStore {
     return ok;
   }
 
-  /** Reorder presets; simulator only (the device's `dmove` reply is unconfirmed). */
+  /** A free name based on `base` ("X copy", "X copy 2", ...), at most 32 characters. */
+  uniquePresetName(base: string): string {
+    const taken = new Set((this.tree ? presetListOf(this.tree) : []).map((p) => p.name.toLowerCase()));
+    for (let n = 1; ; n++) {
+      const sfx = n === 1 ? " copy" : ` copy ${n}`;
+      const name = base.slice(0, 32 - sfx.length).trimEnd() + sfx;
+      if (!taken.has(name.toLowerCase())) return name;
+    }
+  }
+
+  /** Open the name box for an empty slot: the name comes first, and the new preset starts blank (not as a copy of the current sound). */
+  beginStore(slot: number) {
+    if (!this.tree || !this.requireEditing("create presets")) return;
+    const list = presetSlots(this.tree).map((p) => p.name);
+    if (list[slot] !== "") return; // not an empty slot
+    const blocked = hardwareBlock(this.source, "presetNew")
+      ?? hardwareBlock(this.source, slot === list.indexOf("") ? "presetStore" : "presetStoreAt");
+    if (blocked) { this.notice = blocked; return; }
+    this.nameDialog = { slot, value: "" };
+  }
+  /** Save as: open the name box to store a copy of the preset `name` in the first empty slot. */
+  beginSaveAs(name: string) {
+    if (!this.tree || !this.requireEditing("save presets")) return;
+    const list = presetSlots(this.tree).map((p) => p.name);
+    if (!list.includes(name)) return;
+    const slot = list.indexOf("");
+    if (slot < 0) { this.notice = "Every preset slot is in use."; return; }
+    const blocked = hardwareBlock(this.source, "presetStore");
+    if (blocked) { this.notice = blocked; return; }
+    this.nameDialog = { slot, value: this.uniquePresetName(name), copyOf: name };
+  }
+  cancelStore() { this.nameDialog = null; }
+
+  /** Create a blank preset called `name` in the chosen empty slot and make it the active preset. The current sound's unsaved edits are not carried over, so they are asked about first. */
+  async confirmStore(name: string): Promise<boolean> {
+    const d = this.nameDialog;
+    const tree = this.tree;
+    if (!d || !tree) return false;
+    const clean = name.trim();
+    const taken = presetListOf(tree).some((p) => p.name.toLowerCase() === clean.toLowerCase());
+    if (!clean || clean.length > 32) { this.writeError = "A preset name must be 1 to 32 characters."; return false; }
+    if (taken) { this.writeError = `A preset called “${clean}” already exists.`; return false; }
+    if (d.copyOf) {
+      // Save as: the copy is the sound of that preset, so load it first (asking about edits to another one).
+      if (currentPreset(tree) !== d.copyOf) {
+        this.nameDialog = null;
+        await this.selectPreset(d.copyOf);
+        if (currentPreset(this.tree ?? tree) !== d.copyOf) return false;
+      } else this.nameDialog = null;
+    } else {
+      if (!(await this.confirmDiscard("create"))) return false;
+      this.nameDialog = null;
+    }
+    let ok = false;
+    await this.#exclusive(async () => {
+      try {
+        this.#applyChanges(await api.storePreset(clean, d.slot, !d.copyOf));
+        this.dirty = false;
+        ok = true;
+        this.notice = d.copyOf ? `Saved “${d.copyOf}” as “${clean}”.` : `Created “${clean}”.`;
+      } catch (e) {
+        this.writeError = e instanceof Error ? e.message : String(e);
+      }
+    });
+    return ok;
+  }
+
+  /** Ask before deleting the preset in `slot`. The last preset is never deleted. */
+  beginDelete(slot: number) {
+    if (!this.tree || !this.requireEditing("delete presets")) return;
+    const blocked = hardwareBlock(this.source, "presetDelete");
+    if (blocked) { this.notice = blocked; return; }
+    const names = presetSlots(this.tree).map((p) => p.name);
+    if (!names[slot]) return;
+    if (names.filter(Boolean).length < 2) { this.notice = "The last preset cannot be deleted."; return; }
+    this.deleteDialog = { slot, name: names[slot] };
+  }
+  cancelDelete() { this.deleteDialog = null; }
+
+  /** Delete it. If it was the active preset, the next one (else the previous one) is selected instead. */
+  async confirmDelete(): Promise<boolean> {
+    const d = this.deleteDialog;
+    const tree = this.tree;
+    this.deleteDialog = null;
+    if (!d || !tree) return false;
+    const wasActive = currentPreset(tree) === d.name;
+    const names = presetSlots(tree).map((p) => p.name);
+    const neighbour = wasActive
+      ? (names.slice(d.slot + 1).find(Boolean) ?? [...names.slice(0, d.slot)].reverse().find(Boolean))
+      : undefined;
+    let ok = false;
+    await this.#exclusive(async () => {
+      try {
+        this.#applyChanges(await api.deletePreset(d.slot));
+        ok = true;
+        this.notice = `Deleted “${d.name}”.`;
+      } catch (e) {
+        this.writeError = e instanceof Error ? e.message : String(e);
+      }
+    });
+    if (ok && neighbour) {
+      this.dirty = false; // the edits belonged to the preset that was just deleted
+      await this.selectPreset(neighbour);
+    }
+    return ok;
+  }
+
+  /** Point Live knob `n` (1-4) at a parameter ("" resets it to the default mapping). Simulator only: the storage is a guess. */
+  async assignKnob(n: number, target: string) {
+    if (!this.requireEditing("assign knobs")) return;
+    const ctl = KNOB_CONTROLLERS[n - 1];
+    const blocked = hardwareBlock(this.source, "knobAssign", ctl);
+    if (blocked) { this.notice = blocked; return; }
+    if (!ctl || !this.tree) return;
+    await this.#exclusive(async () => {
+      try {
+        this.#applyChanges(await api.assignKnob(ctl, target));
+        this.dirty = true;
+      } catch (e) {
+        this.writeError = e instanceof Error ? e.message : String(e);
+      }
+    });
+  }
+
+  /** Swap two presets' slots (two moves); an Empty slot may be one of them. */
+  async swapPreset(a: number, b: number) {
+    if (!this.requireEditing("reorder presets")) return;
+    if (!this.tree || a === b) return;
+    const blocked = hardwareBlock(this.source, "presetMove");
+    if (blocked) { this.notice = blocked; return; }
+    if (!(await this.confirmDiscard("reorder"))) return;
+    await this.#exclusive(async () => {
+      try {
+        this.#applyChanges(await api.swapPresets(a, b));
+        this.dirty = false;
+      } catch (e) {
+        this.writeError = e instanceof Error ? e.message : String(e);
+      }
+    });
+  }
+
+  /** What the MIDI test screen sent and what the pedal did, newest first. Not remembered. */
+  midiLog = $state<{ sent: string; note: string }[]>([]);
+
+  /** Send a MIDI test message (channel 1-16). Simulator only; changes are applied like any other. */
+  async sendMidi(kind: "pc" | "cc", channel: number, number: number, value = 0) {
+    if (!this.requireEditing("send MIDI")) return;
+    const blocked = hardwareBlock(this.source, "midiSend");
+    if (blocked) { this.notice = blocked; return; }
+    const sent = kind === "pc" ? `PC ${number} on channel ${channel}` : `CC ${number} = ${value} on channel ${channel}`;
+    await this.#exclusive(async () => {
+      try {
+        const r = await api.sendMidi(kind, channel, number, value);
+        this.#applyChanges(r.changes);
+        if (r.changes.some((c) => affectsPreset(c.path))) this.dirty = r.changes.some((c) => c.path === "root\\app\\preset") ? false : true;
+        this.midiLog = [{ sent, note: r.note }, ...this.midiLog].slice(0, 20);
+      } catch (e) {
+        this.writeError = e instanceof Error ? e.message : String(e);
+      }
+    });
+  }
+
+  /** Reorder presets (confirmed on a pedal, including into an Empty slot). */
   async movePreset(from: number, to: number) {
     if (!this.requireEditing("reorder presets")) return;
     const tree = this.tree;

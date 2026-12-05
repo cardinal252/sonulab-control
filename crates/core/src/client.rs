@@ -58,6 +58,101 @@ pub fn validate_wifi(ssid: &str, password: &str) -> Result<()> {
     Ok(())
 }
 
+/// How long `store_preset` waits for the pedal to finish storing: this many looks, this far apart.
+const STORE_POLLS: u32 = 20;
+const STORE_POLL_EVERY: std::time::Duration = std::time::Duration::from_millis(250);
+
+/// The request that deletes a preset slot, in VoidX's key order (`index`, `chunk`, `value`): a `dwrite`
+/// of 128 zero bytes (256 hex digits) to the slot's record.
+fn delete_line(slot: usize) -> String {
+    format!(
+        "dwrite root\\presets:{{\"index\":{slot},\"chunk\":-1,\"value\":\"{}\"}}",
+        "0".repeat(256)
+    )
+}
+
+/// The checks before a preset is stored (shared by save as and New, so nothing is changed on the pedal if
+/// the name or the slot is wrong).
+fn check_store(tree: &Tree, name: &str, target: Option<usize>) -> Result<()> {
+    if name.is_empty() || name.len() > 32 || name.chars().any(char::is_control) {
+        return Err(Error::Rejected(
+            "a preset name must be 1 to 32 characters".into(),
+        ));
+    }
+    let list = preset_names(tree);
+    if list.iter().any(|p| p.eq_ignore_ascii_case(name)) {
+        return Err(Error::Rejected(format!(
+            "a preset called {name:?} already exists"
+        )));
+    }
+    if !list.iter().any(String::is_empty) {
+        return Err(Error::Rejected("every preset slot is in use".into()));
+    }
+    if let Some(t) = target {
+        if list.get(t).is_none_or(|p| !p.is_empty()) {
+            return Err(Error::Rejected("that preset slot is not empty".into()));
+        }
+    }
+    Ok(())
+}
+
+/// The save request exactly as VoidX sends it, with `value` BEFORE `save`: `serde_json` sorts keys, which would
+/// put `save` first, and on the real pedal a save sent that way did nothing (2026-12-05) while VoidX's order
+/// stored the preset.
+fn save_line(name: &str) -> String {
+    format!(
+        "write root\\app\\preset:{{\"value\":{},\"save\":\"save\"}}",
+        Value::from(name)
+    )
+}
+
+/// The names in `root\presets` by slot, an empty string for an empty slot.
+pub fn preset_names(tree: &Tree) -> Vec<String> {
+    tree.get("root\\presets")
+        .and_then(|n| n.value.as_array())
+        .map(|a| {
+            a.iter()
+                .map(|v| v.as_str().unwrap_or("").to_string())
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// A MIDI message for the pedal's input. Channels are 1 to 16 as musicians count them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MidiMessage {
+    ProgramChange {
+        channel: u8,
+        program: u8,
+    },
+    ControlChange {
+        channel: u8,
+        controller: u8,
+        value: u8,
+    },
+}
+
+impl MidiMessage {
+    fn parts(self) -> Result<(u8, u8, u8)> {
+        let bad = |what: &str| Err(Error::Rejected(format!("MIDI {what}")));
+        let (channel, status, d1, d2) = match self {
+            Self::ProgramChange { channel, program } => (channel, 0xC0, program, 0),
+            Self::ControlChange {
+                channel,
+                controller,
+                value,
+            } => (channel, 0xB0, controller, value),
+        };
+        if !(1..=16).contains(&channel) {
+            return bad("channel must be 1 to 16");
+        }
+        if d1 > 127 || d2 > 127 {
+            return bad("numbers and values must be 0 to 127");
+        }
+        Ok((status | (channel - 1), d1, d2))
+    }
+}
+
 pub struct Client<T: Transport> {
     transport: T,
 }
@@ -173,10 +268,7 @@ impl<T: Transport> Client<T> {
             .as_str()
             .filter(|n| !n.is_empty())
             .ok_or_else(|| Error::Rejected("no preset is selected".into()))?;
-        let line = format!(
-            "write root\\app\\preset:{}",
-            serde_json::json!({ "value": name, "save": "save" })
-        );
+        let line = save_line(name);
         self.transport.request(&[line])?;
         let held = self.read_value("root\\app\\preset")?;
         if held.as_str() != Some(name) {
@@ -187,9 +279,8 @@ impl<T: Transport> Client<T> {
         Ok(())
     }
 
-    /// Reorder presets: `dmove root\presets:{"index":i,"index2":j}`.
-    /// UNCONFIRMED: the real device's reply is unknown. Only the simulator implements it;
-    /// callers must refuse it for real hardware.
+    /// Reorder presets: `dmove root\presets:{"index":i,"index2":j}` (captured from VoidX on a pedal
+    /// 2026-12-05; adjacent moves only so far). The pedal echoes the request, so the list is read back.
     pub fn move_preset(&mut self, tree: &mut Tree, from: usize, to: usize) -> Result<()> {
         let n = tree
             .get("root\\presets")
@@ -202,18 +293,297 @@ impl<T: Transport> Client<T> {
             "dmove root\\presets:{}",
             serde_json::json!({"index": from, "index2": to})
         );
-        let resp = self.transport.request(&[line])?;
-        for l in split_lines(&resp) {
-            let (p, json) = split_path_json(l);
-            if p == "root\\presets" {
-                let v: Value = lenient_json(json.unwrap_or("null"))?;
-                if let Some(val) = v.get("value") {
-                    tree.set_value("root\\presets", val.clone());
-                    return Ok(());
+        // The pedal echoes the request (captured 2026-12-05) rather than returning the list, and may finish
+        // a moment later, so read the list back until it shows the move (take it out of `from`, put it in
+        // `to`, the others close up), looking again for a few seconds.
+        let mut expect = preset_names(tree);
+        let item = expect.remove(from);
+        expect.insert(to, item);
+        self.transport.request(&[line])?;
+        let mut tries = 0;
+        loop {
+            self.refresh(tree, "root\\presets")?;
+            tries += 1;
+            if preset_names(tree) == expect {
+                return Ok(());
+            }
+            if tries >= STORE_POLLS {
+                return Err(Error::Rejected(
+                    "the pedal did not reorder the presets as asked: check the pedal before trying again"
+                        .into(),
+                ));
+            }
+            std::thread::sleep(STORE_POLL_EVERY);
+        }
+    }
+
+    /// Swap two presets' slots as two `dmove`s (see [`Client::move_preset`]): `a` moves to `b`, then the one that was pushed along goes to `a`.
+    pub fn swap_presets(&mut self, tree: &mut Tree, a: usize, b: usize) -> Result<()> {
+        if a == b {
+            return Ok(());
+        }
+        let (lo, hi) = (a.min(b), a.max(b));
+        self.move_preset(tree, lo, hi)?;
+        self.move_preset(tree, hi - 1, lo)
+    }
+
+    /// Make the working preset blank, the way VoidX's Clear Chain does (captured 2026-12-05; there is no
+    /// special request, VoidX does it from its side): write a router with every slot that is not fixed
+    /// emptied, then write every parameter of the blocks that remain (the fixed ones: amp, delay, reverb) to
+    /// its default. Only values that differ are written. Nothing is stored: the stored preset keeps its
+    /// sound until it is saved. Returns every changed value.
+    pub fn blank_chain(&mut self, tree: &mut Tree) -> Result<Vec<(String, Value)>> {
+        let cur = crate::chain::Chain::from_tree(tree)?;
+        let mut blank = cur.clone();
+        for (slot, fixed) in blank.slots.iter_mut().zip(&cur.fixed) {
+            if !fixed {
+                slot.clear();
+            }
+        }
+        let mut changes = Vec::new();
+        if blank != cur {
+            changes.extend(self.set_chain(tree, &blank.to_value())?);
+        }
+        let mut todo: Vec<(String, Value)> = Vec::new();
+        for block in blank.slots.iter().filter(|s| !s.is_empty()) {
+            for n in tree.subtree(block) {
+                let def = match &n.kind {
+                    crate::node::Kind::Float { def, .. } => {
+                        if n.value.as_f64().is_some_and(|v| (v - def).abs() > 1e-9) {
+                            Some(Value::from(*def))
+                        } else {
+                            None
+                        }
+                    }
+                    crate::node::Kind::Enum { def: Some(d), .. } => {
+                        (n.value.as_str() != Some(d.as_str())).then(|| Value::from(d.as_str()))
+                    }
+                    _ => None,
+                };
+                if let Some(d) = def {
+                    if tree.validate_write(&n.path, &d).is_ok() {
+                        todo.push((n.path.clone(), d));
+                    }
                 }
             }
         }
-        Err(Error::Protocol("unrecognised dmove reply".into()))
+        for (path, v) in todo {
+            let reported = self.write_checked(tree, &path, &v)?;
+            changes.push((path, reported));
+        }
+        Ok(changes)
+    }
+
+    /// A new, blank preset: check the name and slot, blank the working sound ([`Client::blank_chain`]), then
+    /// store it under `name` (save as, see [`Client::store_preset`]). If the store fails the working sound
+    /// is left blank but the stored presets are untouched, and the error says so.
+    pub fn new_preset(
+        &mut self,
+        tree: &mut Tree,
+        name: &str,
+        target: Option<usize>,
+    ) -> Result<(usize, Vec<(String, Value)>)> {
+        check_store(tree, name.trim(), target)?;
+        let mut changes = self.blank_chain(tree)?;
+        match self.store_preset(tree, name, target) {
+            Ok((slot, more)) => {
+                changes.extend(more);
+                Ok((slot, changes))
+            }
+            Err(e) => Err(Error::Rejected(format!(
+                "{e}; the working sound was blanked, select a preset to get it back"
+            ))),
+        }
+    }
+
+    /// Store the current sound as a new preset (the Empty-row pencil in the app). The write is the plain
+    /// save with a new name, `write root\app\preset:{"value":"<name>","save":"save"}`, seen from VoidX
+    /// against the fake pedal. **The real pedal did NOT store it** (2026-12-05: list unchanged, active preset
+    /// blanked), so this is simulator only until the real write is captured. The pedal (VoidX against it)
+    /// puts a save as in the first empty slot, so `target` (a chosen empty slot) is reached by swapping the
+    /// new preset with that empty slot afterwards (two unconfirmed `dmove`s). The result is read back from
+    /// the pedal and must show the name in the list and as the active preset. Returns the slot used and
+    /// every changed value.
+    pub fn store_preset(
+        &mut self,
+        tree: &mut Tree,
+        name: &str,
+        target: Option<usize>,
+    ) -> Result<(usize, Vec<(String, Value)>)> {
+        let name = name.trim();
+        check_store(tree, name, target)?;
+        let line = save_line(name);
+        self.transport.request(&[line])?;
+        // The pedal answers before it has finished storing (a read straight after still shows the old
+        // list; seen on the real pedal 2026-12-05), so look again for a few seconds before giving up.
+        let mut changes = Vec::new();
+        let mut tries = 0;
+        let (landed, held) = loop {
+            changes.extend(self.refresh_changes(tree, "root\\presets")?);
+            // Read the preset node itself: on the real pedal `read root\app` does not report its new value
+            // (seen 2026-12-05), though the node read alone does.
+            let held = Some(self.read_value("root\\app\\preset")?);
+            let landed = preset_names(tree).iter().position(|p| p == name);
+            tries += 1;
+            if (landed.is_some() && held.as_ref().and_then(Value::as_str) == Some(name))
+                || tries >= STORE_POLLS
+            {
+                break (landed, held);
+            }
+            std::thread::sleep(STORE_POLL_EVERY);
+        };
+        // The other values (the loaded preset's blocks) come from `root\app`; its preset node is set after,
+        // from the direct read above.
+        changes.extend(self.refresh_changes(tree, "root\\app")?);
+        if let Some(v) = held.clone() {
+            if tree.get("root\\app\\preset").map(|n| &n.value) != Some(&v) {
+                tree.set_value("root\\app\\preset", v.clone());
+                changes.push(("root\\app\\preset".to_string(), v));
+            }
+        }
+        let (Some(mut slot), Some(h)) = (landed, held) else {
+            return Err(Error::Rejected(format!(
+                "the pedal did not store {name:?}: check the pedal before trying again"
+            )));
+        };
+        if h.as_str() != Some(name) {
+            return Err(Error::Rejected(format!(
+                "the pedal did not store {name:?}: check the pedal before trying again"
+            )));
+        }
+        if let Some(t) = target.filter(|t| *t != slot) {
+            self.swap_presets(tree, slot, t)?;
+            slot = t;
+            changes.push((
+                "root\\presets".to_string(),
+                tree.get("root\\presets")
+                    .map(|n| n.value.clone())
+                    .unwrap_or(Value::Null),
+            ));
+        }
+        Ok((slot, changes))
+    }
+
+    /// Delete the preset in `slot`, leaving the slot empty (the pedal does not shift later presets up).
+    /// The request is what VoidX sent, captured through the recording proxy on 2026-12-05:
+    /// `dwrite root\presets:{"index":i,"chunk":-1,"value":"<256 hex zeros>"}`, i.e. a blank 128-byte
+    /// record, echoed without the value. If the preset is the active one, another is selected first (as
+    /// VoidX does). The list is read back, looking again for a few seconds, and the slot must be empty.
+    pub fn delete_preset(&mut self, tree: &mut Tree, slot: usize) -> Result<Vec<(String, Value)>> {
+        let list = preset_names(tree);
+        if list.get(slot).is_none_or(String::is_empty) {
+            return Err(Error::Rejected("that preset slot is already empty".into()));
+        }
+        if list.iter().filter(|p| !p.is_empty()).count() < 2 {
+            return Err(Error::Rejected("the last preset cannot be deleted".into()));
+        }
+        let mut changes = Vec::new();
+        let active = tree
+            .get("root\\app\\preset")
+            .and_then(|n| n.value.as_str().map(String::from));
+        if active.as_deref() == Some(list[slot].as_str()) {
+            let other = list
+                .iter()
+                .enumerate()
+                .find(|(i, p)| *i != slot && !p.is_empty())
+                .map(|(_, p)| p.clone())
+                .ok_or_else(|| Error::Rejected("the last preset cannot be deleted".into()))?;
+            changes.extend(self.select_preset(tree, &other)?);
+        }
+        self.transport.request(&[delete_line(slot)])?;
+        let mut tries = 0;
+        loop {
+            changes.extend(self.refresh_changes(tree, "root\\presets")?);
+            tries += 1;
+            if preset_names(tree).get(slot).is_some_and(String::is_empty) {
+                return Ok(changes);
+            }
+            if tries >= STORE_POLLS {
+                return Err(Error::Rejected(
+                    "the pedal did not delete that preset: check the pedal before trying again"
+                        .into(),
+                ));
+            }
+            std::thread::sleep(STORE_POLL_EVERY);
+        }
+    }
+
+    /// Send a MIDI message to the pedal's input and read back what it did. UNCONFIRMED GUESS: the real
+    /// pedal takes MIDI on its own input (USB/BLE MIDI, DIN), not through the node protocol; here the
+    /// simulator answers `midi root:{"status":s,"data1":a,"data2":b}` with a one-line result. Callers
+    /// must refuse it for real hardware. Returns the pedal's note and every value that changed.
+    pub fn send_midi(
+        &mut self,
+        tree: &mut Tree,
+        msg: MidiMessage,
+    ) -> Result<(String, Vec<(String, Value)>)> {
+        let (status, d1, d2) = msg.parts()?;
+        let line = format!(
+            "midi root:{}",
+            serde_json::json!({"status": status, "data1": d1, "data2": d2})
+        );
+        let resp = self.transport.request(&[line])?;
+        let mut note = None;
+        for l in split_lines(&resp) {
+            let (p, json) = split_path_json(l);
+            if p == "root\\midi" {
+                let v: Value = lenient_json(json.unwrap_or("null"))?;
+                note = v.get("value").and_then(Value::as_str).map(String::from);
+            }
+        }
+        let note = note.ok_or_else(|| Error::Protocol("unrecognised midi reply".into()))?;
+        let mut changes = self.refresh_changes(tree, "root\\app")?;
+        changes.extend(self.refresh_changes(tree, "root\\settings\\tuner")?);
+        Ok((note, changes))
+    }
+
+    /// Assign a parameter to a controller (Live knob) by writing its first link and clearing the
+    /// others; `target` of "" clears it. UNCONFIRMED GUESS: where the pedal keeps F1-F4
+    /// assignments is not captured. Simulator only; callers must refuse it for real hardware.
+    pub fn assign_knob(
+        &mut self,
+        tree: &mut Tree,
+        ctl: &str,
+        target: &str,
+    ) -> Result<Vec<(String, Value)>> {
+        let is_ctl = ctl
+            .rsplit('\\')
+            .next()
+            .is_some_and(|l| l.starts_with("ctl"))
+            && tree.get(ctl).is_some()
+            && tree.get(&format!("{ctl}\\lnk1")).is_some();
+        if !is_ctl {
+            return Err(Error::Rejected(format!("{ctl}: not a controller")));
+        }
+        if !target.is_empty() {
+            let ok = tree.get(target).is_some_and(|n| {
+                matches!(n.kind, crate::node::Kind::Float { .. })
+                    && !n.is_read_only()
+                    && !crate::node::is_protected_path(target)
+                    && target.starts_with("root\\app\\")
+            });
+            if !ok {
+                return Err(Error::Rejected(format!(
+                    "{target}: not a parameter that can be assigned"
+                )));
+            }
+        }
+        let mut out = Vec::new();
+        for (k, v) in [("lnk1", target), ("lnk2", ""), ("lnk3", "")] {
+            let path = format!("{ctl}\\{k}");
+            if tree.get(&path).is_none() {
+                continue;
+            }
+            let held = self.write(&path, &Value::from(v))?;
+            if held.as_str() != Some(v) {
+                return Err(Error::Rejected(format!("the pedal did not keep {path}")));
+            }
+            if tree.get(&path).map(|n| &n.value) != Some(&held) {
+                tree.set_value(&path, held.clone());
+                out.push((path, held));
+            }
+        }
+        Ok(out)
     }
 
     /// Give the pedal a Wi-Fi network to join: name first, then password. The values are
@@ -345,16 +715,506 @@ mod tests {
     }
 
     #[test]
-    fn move_preset_validates_range_and_reply() {
+    fn move_preset_validates_the_range() {
         let mut tree = Tree::from_browse(FX).unwrap();
         let mut c = Client::new(Canned(String::new()));
         assert!(matches!(
             c.move_preset(&mut tree, 0, 10_000),
             Err(Error::Rejected(_))
         ));
-        assert!(matches!(
-            c.move_preset(&mut tree, 0, 1),
-            Err(Error::Protocol(_))
-        ));
+    }
+
+    #[test]
+    fn a_move_is_read_back_from_the_list_because_the_pedal_only_echoes_it() {
+        let (mut c, mut t) = sim_client();
+        let before = names(&t);
+        c.move_preset(&mut t, 3, 4).unwrap();
+        let mut want = before.clone();
+        let x = want.remove(3);
+        want.insert(4, x);
+        assert_eq!(names(&t), want);
+        c.move_preset(&mut t, 4, 3).unwrap();
+        assert_eq!(names(&t), before);
+    }
+
+    fn sim_client() -> (Client<SimDevice>, Tree) {
+        let mut c = Client::new(
+            SimDevice::from_browse(include_str!("../../../tests/fixtures/pro_tree.txt")).unwrap(),
+        );
+        let t = c.browse("root").unwrap();
+        (c, t)
+    }
+
+    #[test]
+    fn store_preset_validates_before_sending() {
+        let (mut c, mut t) = sim_client();
+        let before = c.transport.frames_handled;
+        for n in [
+            "",
+            "  ",
+            &"x".repeat(33),
+            "a\nb",
+            "Ambient Clean - CR",
+            "ambient clean - cr",
+        ] {
+            assert!(c.store_preset(&mut t, n, None).is_err(), "{n:?}");
+        }
+        // a chosen slot must exist and be empty
+        for slot in [0, 35, 9999] {
+            assert!(c.store_preset(&mut t, "Ok", Some(slot)).is_err(), "{slot}");
+        }
+        assert_eq!(c.transport.frames_handled, before);
+    }
+
+    fn names(t: &Tree) -> Vec<String> {
+        preset_names(t)
+    }
+
+    #[test]
+    fn a_new_preset_goes_to_the_chosen_empty_slot_or_the_first_one() {
+        let (mut c, mut t) = sim_client();
+        let first = names(&t).iter().position(String::is_empty).unwrap();
+        // save as keeps the working edits and makes the new preset the active one
+        c.write_checked(&mut t, "root\\app\\gate\\on_off", &Value::from("ON"))
+            .unwrap();
+        let before = names(&t);
+        let (s1, _) = c.store_preset(&mut t, " Mine ", None).unwrap();
+        assert_eq!(s1, first);
+        assert_eq!(names(&t)[first], "Mine");
+        assert_eq!(t.get("root\\app\\preset").unwrap().value, "Mine");
+        assert_eq!(t.get("root\\app\\gate\\on_off").unwrap().value, "ON");
+        // a chosen empty slot further along: only that slot and the first empty one are touched
+        let (s2, _) = c.store_preset(&mut t, "Far", Some(first + 5)).unwrap();
+        assert_eq!(s2, first + 5);
+        let now = names(&t);
+        assert_eq!(now[first + 5], "Far");
+        assert_eq!(now[first], "Mine");
+        assert_eq!(now[first + 1], "");
+        for (i, n) in now.iter().enumerate() {
+            if i != first && i != first + 5 {
+                assert_eq!(n, &before[i], "slot {i}");
+            }
+        }
+        assert_eq!(t.get("root\\app\\preset").unwrap().value, "Far");
+        // what was stored comes back when the preset is selected again
+        c.select_preset(&mut t, "Mine").unwrap();
+        c.select_preset(&mut t, "Far").unwrap();
+        assert_eq!(t.get("root\\app\\gate\\on_off").unwrap().value, "ON");
+        // a name that is taken is refused
+        assert!(c.store_preset(&mut t, "mine", None).is_err());
+    }
+
+    #[test]
+    fn deleting_a_preset_empties_its_slot_and_keeps_the_rest() {
+        let (mut c, mut t) = sim_client();
+        let before = names(&t);
+        let ch = c.delete_preset(&mut t, 2).unwrap();
+        assert!(ch.iter().any(|(p, _)| p == "root\\presets"));
+        let after = names(&t);
+        assert_eq!(after[2], "");
+        for (i, n) in after.iter().enumerate() {
+            if i != 2 {
+                assert_eq!(n, &before[i]);
+            }
+        }
+        // an empty slot, an out-of-range slot and the last preset are refused before anything is sent
+        let sent = c.transport.frames_handled;
+        assert!(c.delete_preset(&mut t, 2).is_err());
+        assert!(c.delete_preset(&mut t, 9999).is_err());
+        assert_eq!(c.transport.frames_handled, sent);
+        let keep = names(&t).iter().position(|p| !p.is_empty()).unwrap();
+        for (i, n) in names(&t).iter().enumerate() {
+            if i != keep && !n.is_empty() {
+                c.delete_preset(&mut t, i).unwrap();
+            }
+        }
+        let e = c.delete_preset(&mut t, keep).unwrap_err().to_string();
+        assert!(e.contains("last preset"), "{e}");
+    }
+
+    #[test]
+    fn a_blank_chain_empties_the_free_slots_and_resets_what_is_left_to_defaults() {
+        let (mut c, mut t) = sim_client();
+        // make a mess first: turn a kept block on and move a knob off its default
+        let before = crate::chain::Chain::from_tree(&t).unwrap();
+        let kept: Vec<&String> = before
+            .slots
+            .iter()
+            .zip(&before.fixed)
+            .filter(|(s, f)| **f && !s.is_empty())
+            .map(|(s, _)| s)
+            .collect();
+        assert!(!kept.is_empty());
+        let on = format!("{}\\on_off", kept[0]);
+        c.write_checked(&mut t, &on, &Value::from("ON")).unwrap();
+        let ch = c.blank_chain(&mut t).unwrap();
+        assert!(!ch.is_empty());
+        let after = crate::chain::Chain::from_tree(&t).unwrap();
+        for (i, slot) in after.slots.iter().enumerate() {
+            if !after.fixed[i] {
+                assert!(slot.is_empty(), "slot {i} still holds {slot}");
+            } else {
+                assert_eq!(slot, &before.slots[i], "a fixed slot moved");
+            }
+        }
+        assert_eq!(t.get(&on).unwrap().value, "OFF");
+        // every parameter of what is left is at its default
+        for b in after.slots.iter().filter(|s| !s.is_empty()) {
+            for n in t.subtree(b) {
+                match &n.kind {
+                    crate::node::Kind::Float { def, .. } => {
+                        assert!((n.value.as_f64().unwrap() - def).abs() < 1e-9, "{}", n.path)
+                    }
+                    crate::node::Kind::Enum { def: Some(d), .. } => {
+                        assert_eq!(n.value.as_str(), Some(d.as_str()), "{}", n.path)
+                    }
+                    _ => {}
+                }
+            }
+        }
+        // already blank: nothing more to write
+        assert!(c.blank_chain(&mut t).unwrap().is_empty());
+    }
+
+    #[test]
+    fn a_new_preset_is_blank_and_nothing_is_touched_if_the_name_or_slot_is_wrong() {
+        let (mut c, mut t) = sim_client();
+        let chain_before = t.get("root\\app\\router").unwrap().value.clone();
+        let sent = c.transport.frames_handled;
+        assert!(c.new_preset(&mut t, "", None).is_err());
+        assert!(c
+            .new_preset(&mut t, "standard clean stereo - cr", None)
+            .is_err());
+        assert!(c.new_preset(&mut t, "X", Some(0)).is_err());
+        assert_eq!(c.transport.frames_handled, sent);
+        assert_eq!(t.get("root\\app\\router").unwrap().value, chain_before);
+        let (slot, _) = c.new_preset(&mut t, "Fresh", None).unwrap();
+        assert_eq!(names(&t)[slot], "Fresh");
+        assert_eq!(t.get("root\\app\\preset").unwrap().value, "Fresh");
+        let ch = crate::chain::Chain::from_tree(&t).unwrap();
+        assert!(ch
+            .slots
+            .iter()
+            .zip(&ch.fixed)
+            .all(|(s, f)| *f || s.is_empty()));
+        // the other presets still have their own sound
+        c.select_preset(&mut t, "Arena Rock Stereo - CR").unwrap();
+        let other = crate::chain::Chain::from_tree(&t).unwrap();
+        assert!(other
+            .slots
+            .iter()
+            .any(|s| !s.is_empty() && !ch.slots.contains(s)));
+    }
+
+    #[test]
+    fn the_delete_request_is_the_captured_blank_record_in_vodix_key_order() {
+        let l = delete_line(36);
+        assert!(
+            l.starts_with(r#"dwrite root\presets:{"index":36,"chunk":-1,"value":""#),
+            "{l}"
+        );
+        assert!(l.ends_with(r#""}"#));
+        let zeros = l
+            .split(r#""value":""#)
+            .nth(1)
+            .unwrap()
+            .trim_end_matches(r#""}"#);
+        assert_eq!(zeros.len(), 256);
+        assert!(zeros.bytes().all(|b| b == b'0'));
+    }
+
+    #[test]
+    fn deleting_the_active_preset_selects_another_first() {
+        let (mut c, mut t) = sim_client();
+        let slot = names(&t)
+            .iter()
+            .position(|n| {
+                Some(n.as_str()) == t.get("root\\app\\preset").and_then(|n| n.value.as_str())
+            })
+            .unwrap();
+        c.delete_preset(&mut t, slot).unwrap();
+        let held = t
+            .get("root\\app\\preset")
+            .unwrap()
+            .value
+            .as_str()
+            .unwrap()
+            .to_string();
+        assert!(!held.is_empty() && names(&t).contains(&held));
+        assert_eq!(names(&t)[slot], "");
+    }
+
+    #[test]
+    fn assigning_a_knob_writes_the_link_in_the_simulator_and_validates_first() {
+        let (mut c, mut t) = sim_client();
+        let ctl = "root\\app\\output\\pst\\ctl1";
+        let ch = c
+            .assign_knob(&mut t, ctl, "root\\app\\gate\\threshold")
+            .unwrap();
+        assert_eq!(ch.len(), 1);
+        assert_eq!(
+            t.get(&format!("{ctl}\\lnk1")).unwrap().value,
+            "root\\app\\gate\\threshold"
+        );
+        c.assign_knob(&mut t, ctl, "").unwrap();
+        assert_eq!(t.get(&format!("{ctl}\\lnk1")).unwrap().value, "");
+        let before = c.transport.frames_handled;
+        for (k, v) in [
+            ("root\\app\\gate", "root\\app\\gate\\threshold"),
+            (ctl, "root\\app\\gate\\on_off"),
+            (ctl, "root\\sys\\key"),
+            (ctl, "root\\nope"),
+        ] {
+            assert!(c.assign_knob(&mut t, k, v).is_err(), "{k} {v}");
+        }
+        assert_eq!(c.transport.frames_handled, before);
+    }
+
+    #[test]
+    fn midi_messages_are_checked_then_act_like_the_pedal_would() {
+        let (mut c, mut t) = sim_client();
+        let before = c.transport.frames_handled;
+        for m in [
+            MidiMessage::ProgramChange {
+                channel: 0,
+                program: 1,
+            },
+            MidiMessage::ProgramChange {
+                channel: 17,
+                program: 1,
+            },
+            MidiMessage::ProgramChange {
+                channel: 1,
+                program: 128,
+            },
+            MidiMessage::ControlChange {
+                channel: 1,
+                controller: 128,
+                value: 0,
+            },
+            MidiMessage::ControlChange {
+                channel: 1,
+                controller: 1,
+                value: 200,
+            },
+        ] {
+            assert!(c.send_midi(&mut t, m).is_err(), "{m:?}");
+        }
+        assert_eq!(c.transport.frames_handled, before);
+        // PC 1 answers on channel 1 (address 0): the second preset
+        let (note, ch) = c
+            .send_midi(
+                &mut t,
+                MidiMessage::ProgramChange {
+                    channel: 1,
+                    program: 1,
+                },
+            )
+            .unwrap();
+        assert!(note.starts_with("switched to preset"), "{note}");
+        assert!(ch.iter().any(|(p, _)| p == "root\\app\\preset"));
+        // another channel is ignored, and says which one the pedal hears
+        let (note, ch) = c
+            .send_midi(
+                &mut t,
+                MidiMessage::ProgramChange {
+                    channel: 2,
+                    program: 2,
+                },
+            )
+            .unwrap();
+        assert!(note.contains("channel 1"), "{note}");
+        assert!(ch.is_empty());
+        // CC 9 is the noise gate on/off
+        c.send_midi(
+            &mut t,
+            MidiMessage::ControlChange {
+                channel: 1,
+                controller: 9,
+                value: 127,
+            },
+        )
+        .unwrap();
+        assert_eq!(t.get("root\\app\\gate\\on_off").unwrap().value, "ON");
+        c.send_midi(
+            &mut t,
+            MidiMessage::ControlChange {
+                channel: 1,
+                controller: 9,
+                value: 0,
+            },
+        )
+        .unwrap();
+        assert_eq!(t.get("root\\app\\gate\\on_off").unwrap().value, "OFF");
+        // CC 21 steps to the next preset; an unmapped CC and an unused PC are ignored
+        let cur = t.get("root\\app\\preset").unwrap().value.clone();
+        c.send_midi(
+            &mut t,
+            MidiMessage::ControlChange {
+                channel: 1,
+                controller: 21,
+                value: 127,
+            },
+        )
+        .unwrap();
+        assert_ne!(t.get("root\\app\\preset").unwrap().value, cur);
+        let (n, _) = c
+            .send_midi(
+                &mut t,
+                MidiMessage::ControlChange {
+                    channel: 1,
+                    controller: 100,
+                    value: 1,
+                },
+            )
+            .unwrap();
+        assert!(n.contains("no control is mapped"), "{n}");
+        let (n, _) = c
+            .send_midi(
+                &mut t,
+                MidiMessage::ProgramChange {
+                    channel: 1,
+                    program: 99,
+                },
+            )
+            .unwrap();
+        assert!(n.contains("no preset answers"), "{n}");
+        // the volume CC scales into the parameter's range
+        c.send_midi(
+            &mut t,
+            MidiMessage::ControlChange {
+                channel: 1,
+                controller: 20,
+                value: 0,
+            },
+        )
+        .unwrap();
+        let lo = t
+            .get("root\\app\\output\\vol")
+            .unwrap()
+            .value
+            .as_f64()
+            .unwrap();
+        c.send_midi(
+            &mut t,
+            MidiMessage::ControlChange {
+                channel: 1,
+                controller: 20,
+                value: 127,
+            },
+        )
+        .unwrap();
+        assert!(
+            t.get("root\\app\\output\\vol")
+                .unwrap()
+                .value
+                .as_f64()
+                .unwrap()
+                > lo
+        );
+    }
+
+    #[test]
+    fn swapping_presets_exchanges_exactly_two_slots() {
+        let (mut c, mut t) = sim_client();
+        let list = |t: &Tree| {
+            t.get("root\\presets")
+                .unwrap()
+                .value
+                .as_array()
+                .unwrap()
+                .clone()
+        };
+        let before = list(&t);
+        for (a, b) in [(0, 1), (1, 0), (0, 5), (7, 2)] {
+            let before = list(&t);
+            c.swap_presets(&mut t, a, b).unwrap();
+            let mut want = before.clone();
+            want.swap(a, b);
+            assert_eq!(list(&t), want, "{a} <-> {b}");
+        }
+        c.swap_presets(&mut t, 3, 3).unwrap();
+        assert!(c.swap_presets(&mut t, 0, 9999).is_err());
+        assert_ne!(list(&t), before);
+    }
+
+    /// Records every request line, then answers like the simulator.
+    struct Recorder {
+        inner: SimDevice,
+        lines: Vec<String>,
+    }
+    impl Transport for Recorder {
+        fn request(&mut self, lines: &[String]) -> Result<String> {
+            self.lines.extend(lines.iter().cloned());
+            self.inner.request(lines)
+        }
+    }
+
+    #[test]
+    fn save_requests_put_value_before_save_like_voidx() {
+        let sim =
+            SimDevice::from_browse(include_str!("../../../tests/fixtures/pro_tree.txt")).unwrap();
+        let mut c = Client::new(Recorder {
+            inner: sim,
+            lines: vec![],
+        });
+        let mut t = c.browse("root").unwrap();
+        c.save_preset(&t).unwrap();
+        c.store_preset(&mut t, "A \"quoted\" name", None).unwrap();
+        let saves: Vec<&String> = c
+            .transport
+            .lines
+            .iter()
+            .filter(|l| l.contains("\"save\""))
+            .collect();
+        assert_eq!(saves.len(), 2, "{saves:?}");
+        assert!(
+            saves[0].ends_with("{\"value\":\"Standard Clean Stereo - CR\",\"save\":\"save\"}"),
+            "{}",
+            saves[0]
+        );
+        assert!(
+            saves[1].ends_with("{\"value\":\"A \\\"quoted\\\" name\",\"save\":\"save\"}"),
+            "{}",
+            saves[1]
+        );
+    }
+
+    /// A pedal that answers a save at once but only finishes storing after a few more requests.
+    struct Lagging {
+        inner: SimDevice,
+        held: Option<(Vec<String>, usize)>,
+    }
+    impl Transport for Lagging {
+        fn request(&mut self, lines: &[String]) -> Result<String> {
+            if let Some((l, n)) = self.held.as_mut() {
+                if *n == 0 {
+                    let l = std::mem::take(l);
+                    self.held = None;
+                    self.inner.request(&l)?;
+                } else {
+                    *n -= 1;
+                }
+            }
+            if lines.iter().any(|l| l.contains("\"save\"")) {
+                self.held = Some((lines.to_vec(), 4));
+                return Ok(lines.join("\r\n"));
+            }
+            self.inner.request(lines)
+        }
+    }
+
+    #[test]
+    fn store_preset_waits_for_a_pedal_that_is_slow_to_store() {
+        let sim =
+            SimDevice::from_browse(include_str!("../../../tests/fixtures/pro_tree.txt")).unwrap();
+        let mut c = Client::new(Lagging {
+            inner: sim,
+            held: None,
+        });
+        let mut t = c.browse("root").unwrap();
+        let (slot, _) = c.store_preset(&mut t, "Slow One", None).unwrap();
+        assert_eq!(preset_names(&t)[slot], "Slow One");
+        assert_eq!(t.get("root\\app\\preset").unwrap().value, "Slow One");
     }
 }

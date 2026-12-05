@@ -2,6 +2,22 @@
 
 ## Unreleased
 
+## 0.4.0 - 2026-12-05
+
+### Added
+- **Preset management on the pedal**, each confirmed over USB: right-click a preset for **Save as...**, **Delete** or Switch; drag presets to reorder (empty slots included); click an empty slot to start a **blank preset** and name it up front. Save as goes to the first empty slot or the one you pick.
+- `stompctl` gains `save`, `select`, `move-preset`, `delete-preset`, `new-preset` and `save-as`.
+- `stompsim --forward` records what another app sends to a real pedal (secrets redacted, localhost only).
+- A MIDI test screen, Live knob assignment and F1-F4 behaviour, still unconfirmed on the pedal.
+
+### Changed
+- Unconfirmed controls (MIDI test, knob assignment, model picker, Settings actions and the Chain page) are hidden on a real pedal unless **Development features** is on; the simulator and demo always show them.
+- Dragging a block or a preset now moves only that item instead of the rows after it.
+- Presets lose their bin and pencil icons; use the right-click menu.
+
+### Fixed
+- Save as sent its keys in the wrong order for the pedal (`value` must come first), and the read-back after a store could miss the new preset.
+
 ## 0.3.0 - 2026-12-05
 
 ### Tests

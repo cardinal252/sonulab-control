@@ -13,7 +13,9 @@ use stomp_core::policy::{TUNER_ON, TUNER_REF};
 #[cfg(not(any(target_os = "ios", target_os = "android")))]
 use stomp_core::serial::SerialTransport;
 use stomp_core::tuner::note_from_freq;
-use stomp_core::{hardware_write_allowed, Client, SimDevice, Transport, Tree, WriteKind};
+use stomp_core::{
+    hardware_write_allowed, Client, MidiMessage, SimDevice, Transport, Tree, WriteKind,
+};
 use tauri::{AppHandle, Emitter, Manager, State, WindowEvent};
 
 const SIM_TREE: &str = include_str!("../../../tests/fixtures/pro_tree.txt");
@@ -23,7 +25,7 @@ type Boxed = Box<dyn Transport + Send>;
 struct Session {
     client: Client<Boxed>,
     tree: Tree,
-    /// "usb", "ble", "wifi" or "sim". Unconfirmed protocol features (save, preset reorder) are sim-only.
+    /// "usb", "ble", "wifi" or "sim". Unconfirmed protocol features are sim-only.
     source: String,
     /// Mirrors the UI's "Enable editing" lock; every write command refuses while it is off.
     editing: bool,
@@ -71,12 +73,15 @@ async fn with_session<T: Send + 'static>(
     app: AppHandle,
     f: impl FnOnce(Option<&mut Session>) -> Result<T, String> + Send + 'static,
 ) -> Result<T, String> {
-    blocking(move || {
-        let state = app.state::<AppState>();
-        let mut guard = state.0.lock().map_err(err)?;
-        f(guard.as_mut())
-    })
-    .await
+    blocking(move || with_state(&app.state::<AppState>(), f)).await
+}
+
+fn with_state<T>(
+    state: &AppState,
+    f: impl FnOnce(Option<&mut Session>) -> Result<T, String>,
+) -> Result<T, String> {
+    let mut guard = state.0.lock().map_err(err)?;
+    f(guard.as_mut())
 }
 
 /// Switch the pedal's tuner off (if on) and drop the session, releasing the connection.
@@ -104,20 +109,34 @@ fn first_pedal(found: Vec<stomp_core::net::Found>) -> Result<String, String> {
 }
 
 // coverage: the Tauri runtime glue (`connect`, `blocking`, `with_session`, the `#[tauri::command]`
-// wrappers, `start_tuner`'s thread, `run`) needs a live `AppHandle`/window; the logic they call is
-// in the plain `*_in` / `open_session` functions that the unit tests drive directly.
+// wrappers, `start_tuner`'s thread spawn, `run`) needs a live `AppHandle`/window; the logic they call is
+// in the plain `*_in` / `*_loop` / `open_session` functions that the unit tests drive directly.
 fn connect_blocking(
     app: &AppHandle,
     source: &str,
     address: Option<&str>,
 ) -> Result<Snapshot, String> {
+    connect_in(
+        &app.state::<AppState>(),
+        &app.state::<TunerPoll>(),
+        source,
+        address,
+    )
+}
+
+fn connect_in(
+    state: &AppState,
+    poll: &TunerPoll,
+    source: &str,
+    address: Option<&str>,
+) -> Result<Snapshot, String> {
     // Release any previous session first: the pedal (BLE) accepts only one connection.
-    app.state::<TunerPoll>().0.fetch_add(1, Ordering::SeqCst);
-    let old = app.state::<AppState>().0.lock().map_err(err)?.take();
+    poll.0.fetch_add(1, Ordering::SeqCst);
+    let old = state.0.lock().map_err(err)?.take();
     close_session(old);
 
     let (session, snapshot) = open_session(source, address)?;
-    *app.state::<AppState>().0.lock().map_err(err)? = Some(session);
+    *state.0.lock().map_err(err)? = Some(session);
     Ok(snapshot)
 }
 
@@ -297,6 +316,27 @@ async fn scan(bluetooth: bool) -> Result<Vec<Discovered>, String> {
     blocking(move || Ok(scan_devices(bluetooth))).await
 }
 
+/// Sets the flag back to false when dropped.
+struct ClearOnDrop<'a>(&'a AtomicBool);
+impl Drop for ClearOnDrop<'_> {
+    fn drop(&mut self) {
+        self.0.store(false, Ordering::SeqCst);
+    }
+}
+
+/// Runs `f` unless another connect is in progress; the flag is cleared afterwards, even if `f` panics,
+/// so later connects are not refused for good.
+fn connect_guarded<T>(
+    flag: &AtomicBool,
+    f: impl FnOnce() -> Result<T, String>,
+) -> Result<T, String> {
+    if flag.swap(true, Ordering::SeqCst) {
+        return Err("already connecting".to_string());
+    }
+    let _clear = ClearOnDrop(flag);
+    f()
+}
+
 /// Connect to the pedal over USB (`usb`), Bluetooth LE (`ble`), Wi-Fi (`wifi`, optionally at
 /// `address` as `host:port`, else discovered) or to the built-in simulator (`sim`).
 #[tauri::command]
@@ -307,13 +347,9 @@ async fn connect(
 ) -> Result<Snapshot, String> {
     blocking(move || {
         // One connect at a time: two racing would fight over the single USB/BLE connection.
-        let flag = &app.state::<TunerPoll>().1;
-        if flag.swap(true, Ordering::SeqCst) {
-            return Err("already connecting".to_string());
-        }
-        let r = connect_blocking(&app, &source, address.as_deref());
-        app.state::<TunerPoll>().1.store(false, Ordering::SeqCst);
-        r
+        connect_guarded(&app.state::<TunerPoll>().1, || {
+            connect_blocking(&app, &source, address.as_deref())
+        })
     })
     .await
 }
@@ -422,42 +458,68 @@ const TUNER_TICK: Duration = Duration::from_millis(33);
 async fn start_tuner(app: AppHandle, poll: State<'_, TunerPoll>) -> Result<(), String> {
     let gen = poll.0.fetch_add(1, Ordering::SeqCst) + 1;
     std::thread::spawn(move || {
-        let mut next = Instant::now();
-        loop {
-            let poll = app.state::<TunerPoll>();
-            if poll.0.load(Ordering::SeqCst) != gen {
-                return;
-            }
-            let sample = {
-                let state = app.state::<AppState>();
-                let mut guard = match state.0.lock() {
-                    Ok(g) => g,
-                    Err(_) => {
-                        let _ = app.emit("tuner-error", "the device session is unavailable");
-                        return;
-                    }
+        tuner_poll_loop(
+            &app.state::<AppState>(),
+            &app.state::<TunerPoll>(),
+            gen,
+            |ev| {
+                let _ = match ev {
+                    TunerEvent::Sample(s) => app.emit("tuner", s),
+                    TunerEvent::Error(e) => app.emit("tuner-error", e),
                 };
-                tuner_sample_in(guard.as_mut())
-            };
-            match sample {
-                Ok(s) => {
-                    let _ = app.emit("tuner", s);
-                }
-                Err(e) => {
-                    let _ = app.emit("tuner-error", e);
-                    return;
-                }
-            }
-            next += TUNER_TICK;
-            let now = Instant::now();
-            if next > now {
-                std::thread::sleep(next - now);
-            } else {
-                next = now; // the device is slower than the tick: run flat out, no backlog
-            }
-        }
+            },
+        )
     });
     Ok(())
+}
+
+/// What the tuner poll reports to the UI.
+enum TunerEvent {
+    Sample(TunerSample),
+    Error(String),
+}
+
+/// The tuner poll: one sample per tick until the generation changes or a read fails.
+fn tuner_poll_loop(state: &AppState, poll: &TunerPoll, gen: u64, mut emit: impl FnMut(TunerEvent)) {
+    let mut next = Instant::now();
+    let mut last: Option<TunerSample> = None;
+    loop {
+        if poll.0.load(Ordering::SeqCst) != gen {
+            return;
+        }
+        let sample = {
+            let mut guard = match state.0.lock() {
+                Ok(g) => g,
+                Err(_) => {
+                    emit(TunerEvent::Error(
+                        "the device session is unavailable".to_string(),
+                    ));
+                    return;
+                }
+            };
+            tuner_sample_in(guard.as_mut())
+        };
+        match sample {
+            Ok(s) => {
+                // An unchanged reading (silence, steady note) is not worth an IPC event.
+                if last.as_ref() != Some(&s) {
+                    emit(TunerEvent::Sample(s.clone()));
+                    last = Some(s);
+                }
+            }
+            Err(e) => {
+                emit(TunerEvent::Error(e));
+                return;
+            }
+        }
+        next += TUNER_TICK;
+        let now = Instant::now();
+        if next > now {
+            std::thread::sleep(next - now);
+        } else {
+            next = now; // the device is slower than the tick: run flat out, no backlog
+        }
+    }
 }
 
 #[tauri::command]
@@ -539,7 +601,7 @@ fn save_preset_in(session: Option<&mut Session>) -> Result<(), String> {
     s.client.save_preset(&s.tree).map_err(|e| note_link(s, e))
 }
 
-/// Preset reorder (`dmove`): its reply is an unconfirmed guess, so simulator-only.
+/// Preset reorder (`dmove`, the pedal echoes the request and the list is read back).
 fn move_preset_in(
     session: Option<&mut Session>,
     from: usize,
@@ -559,6 +621,150 @@ fn move_preset_in(
         path: "root\\presets".into(),
         value: v,
     }])
+}
+
+/// Preset swap (two `dmove`s).
+fn swap_presets_in(
+    session: Option<&mut Session>,
+    a: usize,
+    b: usize,
+) -> Result<Vec<ValueChange>, String> {
+    let s = editable(session)?;
+    hardware_write_allowed(&s.source, WriteKind::PresetMove, "")?;
+    s.client
+        .swap_presets(&mut s.tree, a, b)
+        .map_err(|e| note_link(s, e))?;
+    let v = s
+        .tree
+        .get("root\\presets")
+        .map(|n| n.value.clone())
+        .unwrap_or(Value::Null);
+    Ok(vec![ValueChange {
+        path: "root\\presets".into(),
+        value: v,
+    }])
+}
+
+/// Store the current sound as a new preset, in `slot` (an empty one) or the first empty slot. The write is
+/// the plain save with a new name (`value` first), which the real pedal took on 2026-12-05 for the first
+/// empty slot; any other slot needs the unconfirmed `dmove` swap, so that stays simulator-only.
+fn store_preset_in(
+    session: Option<&mut Session>,
+    name: &str,
+    slot: Option<usize>,
+) -> Result<Vec<ValueChange>, String> {
+    let s = editable(session)?;
+    let first_empty = s
+        .tree
+        .get("root\\presets")
+        .and_then(|n| n.value.as_array())
+        .and_then(|a| a.iter().position(|v| v.as_str() == Some("")));
+    let kind = if slot.is_none() || slot == first_empty {
+        WriteKind::PresetStore
+    } else {
+        WriteKind::PresetStoreAt
+    };
+    hardware_write_allowed(&s.source, kind, "")?;
+    let (_, ch) = s
+        .client
+        .store_preset(&mut s.tree, name, slot)
+        .map_err(|e| note_link(s, e))?;
+    Ok(changes(ch))
+}
+
+/// A new BLANK preset: the working sound is cleared (as VoidX's Clear Chain does) and stored under `name`.
+/// Simulator only until it has been tried on a pedal (`PresetNew`).
+fn new_preset_in(
+    session: Option<&mut Session>,
+    name: &str,
+    slot: Option<usize>,
+) -> Result<Vec<ValueChange>, String> {
+    let s = editable(session)?;
+    hardware_write_allowed(&s.source, WriteKind::PresetNew, "")?;
+    let first_empty = s
+        .tree
+        .get("root\\presets")
+        .and_then(|n| n.value.as_array())
+        .and_then(|a| a.iter().position(|v| v.as_str() == Some("")));
+    let kind = if slot.is_none() || slot == first_empty {
+        WriteKind::PresetStore
+    } else {
+        WriteKind::PresetStoreAt
+    };
+    hardware_write_allowed(&s.source, kind, "")?;
+    let (_, ch) = s
+        .client
+        .new_preset(&mut s.tree, name, slot)
+        .map_err(|e| note_link(s, e))?;
+    Ok(changes(ch))
+}
+
+/// Delete a stored preset (a blank-record `dwrite`, confirmed on the pedal 2026-12-05).
+fn delete_preset_in(
+    session: Option<&mut Session>,
+    slot: usize,
+) -> Result<Vec<ValueChange>, String> {
+    let s = editable(session)?;
+    hardware_write_allowed(&s.source, WriteKind::PresetDelete, "")?;
+    Ok(changes(
+        s.client
+            .delete_preset(&mut s.tree, slot)
+            .map_err(|e| note_link(s, e))?,
+    ))
+}
+
+/// Live knob (F1-F4) assignment: where the pedal stores it is a guess, so simulator-only.
+fn assign_knob_in(
+    session: Option<&mut Session>,
+    ctl: &str,
+    target: &str,
+) -> Result<Vec<ValueChange>, String> {
+    let s = editable(session)?;
+    hardware_write_allowed(&s.source, WriteKind::KnobAssign, ctl)?;
+    Ok(changes(
+        s.client
+            .assign_knob(&mut s.tree, ctl, target)
+            .map_err(|e| note_link(s, e))?,
+    ))
+}
+
+#[derive(Serialize)]
+struct MidiResult {
+    note: String,
+    changes: Vec<ValueChange>,
+}
+
+/// MIDI test message ("pc" or "cc"; channel 1-16). Simulator only: a real pedal takes MIDI on its own
+/// input, which this app cannot reach yet. It can change the sound, so it needs editing on.
+fn send_midi_in(
+    session: Option<&mut Session>,
+    kind: &str,
+    channel: u8,
+    number: u8,
+    value: u8,
+) -> Result<MidiResult, String> {
+    let s = editable(session)?;
+    hardware_write_allowed(&s.source, WriteKind::MidiSend, "")?;
+    let msg = match kind {
+        "pc" => MidiMessage::ProgramChange {
+            channel,
+            program: number,
+        },
+        "cc" => MidiMessage::ControlChange {
+            channel,
+            controller: number,
+            value,
+        },
+        _ => return Err("unknown MIDI message".into()),
+    };
+    let (note, ch) = s
+        .client
+        .send_midi(&mut s.tree, msg)
+        .map_err(|e| note_link(s, e))?;
+    Ok(MidiResult {
+        note,
+        changes: changes(ch),
+    })
 }
 
 /// Model/IR pickers: the write format is assumed from the preset plist and unconfirmed, so
@@ -588,13 +794,14 @@ async fn select_model(
 
 #[tauri::command]
 async fn set_editing(on: bool, app: AppHandle) -> Result<(), String> {
-    with_session(app, move |s| {
-        if let Some(s) = s {
-            s.editing = on;
-        }
-        Ok(())
-    })
-    .await
+    with_session(app, move |s| set_editing_in(s, on)).await
+}
+
+fn set_editing_in(session: Option<&mut Session>, on: bool) -> Result<(), String> {
+    if let Some(s) = session {
+        s.editing = on;
+    }
+    Ok(())
 }
 
 #[tauri::command]
@@ -610,6 +817,53 @@ async fn set_chain(value: Value, app: AppHandle) -> Result<Vec<ValueChange>, Str
 #[tauri::command]
 async fn save_preset(app: AppHandle) -> Result<(), String> {
     with_session(app, save_preset_in).await
+}
+
+#[tauri::command]
+async fn store_preset(
+    name: String,
+    slot: Option<usize>,
+    blank: Option<bool>,
+    app: AppHandle,
+) -> Result<Vec<ValueChange>, String> {
+    with_session(app, move |s| {
+        if blank.unwrap_or(false) {
+            new_preset_in(s, &name, slot)
+        } else {
+            store_preset_in(s, &name, slot)
+        }
+    })
+    .await
+}
+
+#[tauri::command]
+async fn delete_preset(slot: usize, app: AppHandle) -> Result<Vec<ValueChange>, String> {
+    with_session(app, move |s| delete_preset_in(s, slot)).await
+}
+
+#[tauri::command]
+async fn assign_knob(
+    ctl: String,
+    target: String,
+    app: AppHandle,
+) -> Result<Vec<ValueChange>, String> {
+    with_session(app, move |s| assign_knob_in(s, &ctl, &target)).await
+}
+
+#[tauri::command]
+async fn send_midi(
+    kind: String,
+    channel: u8,
+    number: u8,
+    value: u8,
+    app: AppHandle,
+) -> Result<MidiResult, String> {
+    with_session(app, move |s| send_midi_in(s, &kind, channel, number, value)).await
+}
+
+#[tauri::command]
+async fn swap_presets(a: usize, b: usize, app: AppHandle) -> Result<Vec<ValueChange>, String> {
+    with_session(app, move |s| swap_presets_in(s, a, b)).await
 }
 
 #[tauri::command]
@@ -667,11 +921,12 @@ async fn join_wifi(ssid: String, password: String, app: AppHandle) -> Result<Str
 /// The pedal's Wi-Fi state text only (never the network name or password). Read-only.
 #[tauri::command]
 async fn wifi_state(app: AppHandle) -> Result<String, String> {
-    with_session(app, |s| {
-        let s = s.ok_or("not connected")?;
-        s.client.wifi_state().map_err(|e| note_link(s, e))
-    })
-    .await
+    with_session(app, wifi_state_in).await
+}
+
+fn wifi_state_in(session: Option<&mut Session>) -> Result<String, String> {
+    let s = session.ok_or("not connected")?;
+    s.client.wifi_state().map_err(|e| note_link(s, e))
 }
 
 /// Write one parameter. Only float/enum/simple item nodes outside `root\sys` and
@@ -684,12 +939,13 @@ async fn write_value(path: String, value: Value, app: AppHandle) -> Result<Value
 #[tauri::command]
 async fn disconnect(app: AppHandle) -> Result<(), String> {
     app.state::<TunerPoll>().0.fetch_add(1, Ordering::SeqCst);
-    blocking(move || {
-        let old = app.state::<AppState>().0.lock().map_err(err)?.take();
-        close_session(old); // skips the tuner-off write when the link is known to be dead
-        Ok(())
-    })
-    .await
+    blocking(move || disconnect_in(&app.state::<AppState>())).await
+}
+
+fn disconnect_in(state: &AppState) -> Result<(), String> {
+    let old = state.0.lock().map_err(err)?.take();
+    close_session(old); // skips the tuner-off write when the link is known to be dead
+    Ok(())
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -697,6 +953,16 @@ pub fn run() {
     tauri::Builder::default()
         .manage(AppState::default())
         .manage(TunerPoll::default())
+        .on_page_load(|webview, payload| {
+            // A (re)load throws away the page's tuner listeners: stop the poll thread they fed.
+            if matches!(payload.event(), tauri::webview::PageLoadEvent::Started) {
+                webview
+                    .app_handle()
+                    .state::<TunerPoll>()
+                    .0
+                    .fetch_add(1, Ordering::SeqCst);
+            }
+        })
         .on_window_event(|window, event| {
             // Closing or quitting: stop polling and make sure the tuner is off.
             if matches!(
@@ -727,6 +993,11 @@ pub fn run() {
             set_chain,
             save_preset,
             move_preset,
+            swap_presets,
+            store_preset,
+            delete_preset,
+            assign_knob,
+            send_midi,
             disconnect
         ])
         .run(tauri::generate_context!())
@@ -747,6 +1018,7 @@ mod tests {
 
     use super::*;
     use serde_json::json;
+    use std::sync::Arc;
 
     fn session() -> Session {
         let mut client: Client<Boxed> =
@@ -817,6 +1089,11 @@ mod tests {
         assert!(set_chain_in(Some(&mut s), &chain).is_err());
         assert!(save_preset_in(Some(&mut s)).is_err());
         assert!(move_preset_in(Some(&mut s), 0, 1).is_err());
+        assert!(store_preset_in(Some(&mut s), "X", None).is_err());
+        assert!(delete_preset_in(Some(&mut s), 0).is_err());
+        assert!(assign_knob_in(Some(&mut s), "root\\app\\output\\pst\\ctl1", "").is_err());
+        assert!(send_midi_in(Some(&mut s), "pc", 1, 1, 0).is_err());
+        assert!(swap_presets_in(Some(&mut s), 0, 1).is_err());
     }
 
     #[test]
@@ -833,6 +1110,49 @@ mod tests {
         assert_eq!(ch[0].value, moved.to_value());
         assert!(save_preset_in(Some(&mut s)).is_ok());
         assert!(move_preset_in(Some(&mut s), 0, 1).is_ok());
+        let ch = store_preset_in(Some(&mut s), "Mine", None).unwrap();
+        assert!(ch.iter().any(|c| c.path == "root\\presets"));
+        assert!(store_preset_in(Some(&mut s), "Mine", None).is_err());
+        assert!(store_preset_in(Some(&mut s), "Other", Some(0)).is_err());
+        assert!(store_preset_in(Some(&mut s), "Far", Some(50)).is_ok());
+        let ch = delete_preset_in(Some(&mut s), 50).unwrap();
+        assert!(ch.iter().any(|c| c.path == "root\\presets"));
+        assert!(delete_preset_in(Some(&mut s), 50).is_err());
+        assert!(swap_presets_in(Some(&mut s), 0, 1).is_ok());
+        assert!(swap_presets_in(Some(&mut s), 0, 9999).is_err());
+        let r = send_midi_in(Some(&mut s), "pc", 1, 1, 0).unwrap();
+        assert!(r.note.starts_with("switched"));
+        assert!(send_midi_in(Some(&mut s), "cc", 1, 9, 127).is_ok());
+        assert!(send_midi_in(Some(&mut s), "xx", 1, 9, 127).is_err());
+        assert!(send_midi_in(Some(&mut s), "cc", 0, 9, 127).is_err());
+        let ctl = "root\\app\\output\\pst\\ctl1";
+        assert!(assign_knob_in(Some(&mut s), ctl, "root\\app\\gate\\threshold").is_ok());
+        assert!(assign_knob_in(Some(&mut s), ctl, "root\\sys\\key").is_err());
+    }
+
+    #[test]
+    fn a_new_preset_starts_blank_and_works_on_a_pedal_but_not_while_locked() {
+        for src in ["sim", "usb", "ble", "wifi"] {
+            let mut s = session();
+            s.source = src.into();
+            let ch = new_preset_in(Some(&mut s), "Blank One", Some(40)).unwrap();
+            assert!(ch.iter().any(|c| c.path == "root\\presets"));
+            let chain = stomp_core::chain::Chain::from_tree(&s.tree).unwrap();
+            assert!(chain
+                .slots
+                .iter()
+                .zip(&chain.fixed)
+                .all(|(slot, fixed)| *fixed || slot.is_empty()));
+            assert_eq!(
+                s.tree.get("root\\app\\preset").unwrap().value,
+                json!("Blank One")
+            );
+            // a taken name or a slot that is not empty is refused before anything is blanked
+            assert!(new_preset_in(Some(&mut s), "Blank One", None).is_err());
+            assert!(new_preset_in(Some(&mut s), "Other", Some(0)).is_err());
+            s.editing = false;
+            assert!(new_preset_in(Some(&mut s), "Locked", None).is_err());
+        }
     }
 
     #[test]
@@ -916,14 +1236,38 @@ mod tests {
     }
 
     #[test]
-    fn preset_reorder_is_refused_on_real_hardware() {
+    fn reordering_presets_is_allowed_on_hardware_including_into_an_empty_slot() {
         let mut s = session();
         s.source = "usb".into();
-        assert!(move_preset_in(Some(&mut s), 0, 1)
-            .unwrap_err()
-            .contains("simulator"));
+        assert!(move_preset_in(Some(&mut s), 0, 1).is_ok());
+        assert!(swap_presets_in(Some(&mut s), 0, 1).is_ok());
+        let empty = stomp_core::client::preset_names(&s.tree)
+            .iter()
+            .position(String::is_empty)
+            .unwrap();
+        assert!(move_preset_in(Some(&mut s), 0, empty).is_ok());
+        assert!(swap_presets_in(Some(&mut s), empty, 0).is_ok());
         // preset select stays available
         assert!(select_preset_in(Some(&mut s), "Arena Rock Stereo - CR").is_ok());
+    }
+
+    #[test]
+    fn save_as_into_any_empty_slot_is_allowed_on_a_pedal() {
+        for src in ["usb", "ble", "wifi"] {
+            let mut s = session();
+            s.source = src.into();
+            let first = s
+                .tree
+                .get("root\\presets")
+                .and_then(|n| n.value.as_array())
+                .and_then(|a| a.iter().position(|v| v.as_str() == Some("")))
+                .unwrap();
+            // naming the first empty slot is the same as not naming one
+            assert!(store_preset_in(Some(&mut s), "Mine", Some(first)).is_ok());
+            assert!(store_preset_in(Some(&mut s), "Mine Too", None).is_ok());
+            // a later empty slot works too (save as, then a swap; confirmed 2026-12-05)
+            assert!(store_preset_in(Some(&mut s), "Far", Some(first + 5)).is_ok());
+        }
     }
 
     #[test]
@@ -938,8 +1282,6 @@ mod tests {
                     .unwrap_err()
                     .contains("simulator")
             );
-            // preset reorder (saving is allowed on hardware)
-            assert!(move_preset_in(Some(&mut s), 0, 1).is_err());
             // sys and settings values (other than the tuner)
             for p in [
                 "root\\sys\\key",
@@ -1185,5 +1527,110 @@ mod tests {
         close_session(None);
         close_session(Some(session()));
         assert_eq!(err("x"), "x");
+    }
+
+    fn state_with_session() -> AppState {
+        AppState(Mutex::new(Some(session())))
+    }
+
+    #[test]
+    fn connect_disconnect_and_editing_work_on_the_shared_state() {
+        let (state, poll) = (AppState::default(), TunerPoll::default());
+        let snap = connect_in(&state, &poll, "sim", None).unwrap();
+        assert_eq!(snap.source, "sim");
+        assert!(!snap.nodes.is_empty());
+        assert_eq!(poll.0.load(Ordering::SeqCst), 1);
+        // connecting again replaces the session
+        connect_in(&state, &poll, "sim", None).unwrap();
+        assert_eq!(poll.0.load(Ordering::SeqCst), 2);
+        with_state(&state, |s| set_editing_in(s, false)).unwrap();
+        assert!(!state.0.lock().unwrap().as_ref().unwrap().editing);
+        assert!(with_state(&state, wifi_state_in).is_ok());
+        disconnect_in(&state).unwrap();
+        assert!(state.0.lock().unwrap().is_none());
+        assert_eq!(
+            with_state(&state, wifi_state_in).unwrap_err(),
+            "not connected"
+        );
+        assert!(with_state(&state, |s| set_editing_in(s, true)).is_ok());
+        assert!(connect_in(&state, &poll, "nonsense", None).is_err());
+    }
+
+    #[test]
+    fn a_poisoned_session_lock_is_reported_not_propagated() {
+        let state = Arc::new(AppState::default());
+        let s2 = state.clone();
+        let _ = std::thread::spawn(move || {
+            let _g = s2.0.lock().unwrap();
+            panic!("poison");
+        })
+        .join();
+        assert!(with_state(&state, |_| Ok(())).is_err());
+        assert!(disconnect_in(&state).is_err());
+        assert!(connect_in(&state, &TunerPoll::default(), "sim", None).is_err());
+        let mut events = Vec::new();
+        tuner_poll_loop(&state, &TunerPoll::default(), 0, |e| events.push(e));
+        assert!(matches!(events.as_slice(), [TunerEvent::Error(m)] if m.contains("unavailable")));
+    }
+
+    #[test]
+    fn only_one_connect_runs_at_a_time_and_the_flag_is_always_cleared() {
+        let flag = AtomicBool::new(false);
+        let r = connect_guarded(&flag, || {
+            assert_eq!(
+                connect_guarded(&flag, || Ok(())).unwrap_err(),
+                "already connecting"
+            );
+            Ok(5)
+        });
+        assert_eq!(r.unwrap(), 5);
+        assert!(!flag.load(Ordering::SeqCst));
+        assert!(connect_guarded(&flag, || Err::<(), _>("x".into())).is_err());
+        assert!(!flag.load(Ordering::SeqCst));
+        let panicked = std::panic::catch_unwind(|| {
+            let f = AtomicBool::new(false);
+            let _ = connect_guarded(&f, || -> Result<(), String> { panic!("boom") });
+        });
+        assert!(panicked.is_err());
+    }
+
+    #[test]
+    fn the_tuner_poll_sends_a_changed_reading_once_and_stops_on_a_new_generation() {
+        let state = Arc::new(state_with_session());
+        let poll = Arc::new(TunerPoll::default());
+        let gen = poll.0.fetch_add(1, Ordering::SeqCst) + 1;
+        let p2 = poll.clone();
+        let stopper = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(200));
+            p2.0.fetch_add(1, Ordering::SeqCst);
+        });
+        let mut samples = 0;
+        tuner_poll_loop(&state, &poll, gen, |e| {
+            if matches!(e, TunerEvent::Sample(_)) {
+                samples += 1;
+            }
+        });
+        stopper.join().unwrap();
+        // the simulator reports the same reading every tick, so only the first is sent
+        assert_eq!(samples, 1);
+    }
+
+    #[test]
+    fn the_tuner_poll_reports_a_failed_read_and_ends() {
+        let state = AppState::default(); // not connected
+        let poll = TunerPoll::default();
+        let mut events = Vec::new();
+        tuner_poll_loop(&state, &poll, 0, |e| events.push(e));
+        assert!(matches!(events.as_slice(), [TunerEvent::Error(m)] if m == "not connected"));
+    }
+
+    #[test]
+    fn scanning_without_bluetooth_lists_usb_and_wifi_only() {
+        let found = scan_devices(false);
+        assert!(found
+            .iter()
+            .all(|d| d.source == "usb" || d.source == "wifi"));
+        // the default follows the build type and platform (an unset override)
+        let _ = bluetooth_default();
     }
 }

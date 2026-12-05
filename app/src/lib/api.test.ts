@@ -180,4 +180,14 @@ describe("desktop app (Tauri)", () => {
     expect(offs[0]).toHaveBeenCalled();
     expect(offs[1]).toHaveBeenCalled();
   });
+
+  it("releases the tuner listeners when the poll cannot start", async () => {
+    const offs = [vi.fn(), vi.fn()];
+    let n = 0;
+    listen.mockImplementation(async () => offs[n++]);
+    invoke.mockRejectedValue(new Error("no session"));
+    await expect(api.startTuner(() => {}, () => {})).rejects.toThrow("no session");
+    expect(offs[0]).toHaveBeenCalled();
+    expect(offs[1]).toHaveBeenCalled();
+  });
 });

@@ -12,7 +12,8 @@ use std::net::{TcpListener, TcpStream};
 use std::sync::{Arc, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};
 use stomp_core::frame::{encode, lenient_json, split_lines, split_path_json, FrameReader};
-use stomp_core::Tree;
+use stomp_core::net::TcpTransport;
+use stomp_core::{Transport, Tree};
 
 const FIXTURE: &str = include_str!("../../../tests/fixtures/pro_tree.txt");
 
@@ -167,6 +168,70 @@ fn serve(sh: Arc<Shared>, mut stream: TcpStream) {
     }
 }
 
+/// A line that touches the system area (Wi-Fi name and password, licence key, device id) is never logged.
+fn redact(line: &str) -> String {
+    if line.to_ascii_lowercase().contains("root\\sys")
+        || line.to_ascii_lowercase().contains("root\\\\sys")
+    {
+        "<redacted: system area>".into()
+    } else {
+        clip(line, 4000)
+    }
+}
+
+/// Recording proxy (`--forward HOST:PORT`): everything VoidX sends goes to the REAL pedal unchanged and
+/// the pedal's answer goes back, so VoidX behaves normally while the exact requests (and the first line of
+/// each answer) are logged. It writes to the real pedal whatever VoidX asks: use it only for what the user
+/// would do in VoidX anyway.
+fn serve_forward(
+    sh: Arc<Shared>,
+    mut stream: TcpStream,
+    fwd: Arc<Mutex<Box<dyn Transport + Send>>>,
+) {
+    let peer = stream
+        .peer_addr()
+        .map(|p| p.to_string())
+        .unwrap_or_default();
+    let mut reader = FrameReader::new();
+    let mut buf = [0u8; 8192];
+    sh.log(&format!("== proxy session from {peer}"));
+    loop {
+        let n = match stream.read(&mut buf) {
+            Ok(0) | Err(_) => break,
+            Ok(n) => n,
+        };
+        let Ok(frames) = reader.push(&buf[..n]) else {
+            break;
+        };
+        for frame in frames {
+            let lines: Vec<String> = split_lines(&frame).iter().map(|l| l.to_string()).collect();
+            let quiet = lines
+                .iter()
+                .all(|l| l.starts_with("read ") || l.starts_with("browse "));
+            if !quiet {
+                for l in &lines {
+                    sh.log(&format!("RX {}", redact(l)));
+                }
+            }
+            let resp = match fwd.lock().unwrap().request(&lines) {
+                Ok(r) => r,
+                Err(e) => {
+                    sh.log(&format!("!! pedal error: {e}"));
+                    return;
+                }
+            };
+            if !quiet {
+                let first = resp.split("\r\n").next().unwrap_or("");
+                sh.log(&format!("TX pedal answered: {}", redact(first)));
+            }
+            if stream.write_all(&encode(&[resp])).is_err() {
+                return;
+            }
+        }
+    }
+    sh.log(&format!("== proxy session closed {peer}"));
+}
+
 /// `--port N` and `--log PATH`; `None` for anything else (the caller prints usage).
 fn parse_args(args: impl Iterator<Item = String>) -> Option<(u16, String)> {
     let mut port = 5555u16;
@@ -182,11 +247,24 @@ fn parse_args(args: impl Iterator<Item = String>) -> Option<(u16, String)> {
     Some((port, log_path))
 }
 
+/// Remove `--forward VALUE` from `argv` and return the value.
+fn take_forward(argv: &mut Vec<String>) -> Option<String> {
+    argv.iter().position(|a| a == "--forward").and_then(|i| {
+        let v = argv.get(i + 1).cloned();
+        argv.drain(i..(i + 2).min(argv.len()));
+        v
+    })
+}
+
 // coverage: main() only opens the log file, binds the port and accepts connections forever; it
 // never returns, so a test cannot run it to completion. Everything it calls is unit tested.
 fn main() {
-    let Some((port, log_path)) = parse_args(std::env::args().skip(1)) else {
-        eprintln!("usage: stompsim [--port 5555] [--log traces/capture.log]");
+    let mut argv: Vec<String> = std::env::args().skip(1).collect();
+    let forward = take_forward(&mut argv);
+    let Some((port, log_path)) = parse_args(argv.into_iter()) else {
+        eprintln!(
+            "usage: stompsim [--port 5555] [--log traces/capture.log] [--forward usb|PORT_PATH|PEDAL_HOST:PORT]"
+        );
         std::process::exit(2);
     };
     let file = OpenOptions::new()
@@ -202,17 +280,87 @@ fn main() {
     sh.log(&format!(
         "stompsim listening on 127.0.0.1:{port}, logging to {log_path}"
     ));
+    let fwd = forward.map(|a| {
+        // `usb` = the first StompStation serial port, `/dev/...` (or COMn) = that port, anything else HOST:PORT
+        let t: Box<dyn Transport + Send> = if a == "usb" {
+            Box::new(stomp_core::serial::SerialTransport::open_first().expect("open the pedal's USB port"))
+        } else if a.starts_with('/') || a.to_ascii_uppercase().starts_with("COM") {
+            Box::new(stomp_core::serial::SerialTransport::open(&a).expect("open the pedal's USB port"))
+        } else {
+            Box::new(TcpTransport::connect(&a).expect("connect to the pedal given with --forward"))
+        };
+        sh.log("RECORDING PROXY: VoidX's requests go to the real pedal and are logged (system area redacted)");
+        Arc::new(Mutex::new(t))
+    });
     for s in listener.incoming().flatten() {
         let sh = sh.clone();
-        std::thread::spawn(move || serve(sh, s));
+        match fwd.clone() {
+            Some(f) => std::thread::spawn(move || serve_forward(sh, s, f)),
+            None => std::thread::spawn(move || serve(sh, s)),
+        };
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use stomp_core::net::TcpTransport;
-    use stomp_core::Transport;
+
+    struct Failing;
+    impl Transport for Failing {
+        fn request(&mut self, _: &[String]) -> stomp_core::Result<String> {
+            Err(stomp_core::Error::Protocol("pedal gone".into()))
+        }
+    }
+
+    #[test]
+    fn the_forward_option_is_taken_out_of_the_args() {
+        let mut a: Vec<String> = ["--port", "1", "--forward", "usb", "--log", "x"]
+            .iter()
+            .map(|x| x.to_string())
+            .collect();
+        assert_eq!(take_forward(&mut a).as_deref(), Some("usb"));
+        assert_eq!(a, ["--port", "1", "--log", "x"]);
+        assert_eq!(take_forward(&mut a), None);
+        // a trailing `--forward` with no value is dropped and gives nothing
+        let mut a = vec!["--forward".to_string()];
+        assert_eq!(take_forward(&mut a), None);
+        assert!(a.is_empty());
+    }
+
+    #[test]
+    fn an_oversized_frame_ends_the_session_and_a_dead_pedal_ends_the_proxy_session() {
+        use std::io::Write as _;
+        for proxy in [false, true] {
+            let (sh, path) = shared("bad");
+            let l = TcpListener::bind("127.0.0.1:0").unwrap();
+            let addr = l.local_addr().unwrap();
+            let sh2 = sh.clone();
+            let th = std::thread::spawn(move || {
+                let (st, _) = l.accept().unwrap();
+                if proxy {
+                    let f: Arc<Mutex<Box<dyn Transport + Send>>> =
+                        Arc::new(Mutex::new(Box::new(Failing)));
+                    serve_forward(sh2, st, f);
+                } else {
+                    serve(sh2, st);
+                }
+            });
+            let mut c = std::net::TcpStream::connect(addr).unwrap();
+            if proxy {
+                // a normal request, but the pedal behind the proxy fails
+                c.write_all(&encode(&["write root\\x:{}".to_string()]))
+                    .unwrap();
+            } else {
+                let _ = c.write_all(&vec![b'a'; 5 * 1024 * 1024]);
+            }
+            th.join().unwrap();
+            if proxy {
+                let log = std::fs::read_to_string(&path).unwrap();
+                assert!(log.contains("!! pedal error"), "{log}");
+            }
+            drop(path);
+        }
+    }
 
     /// A log file with a unique name that is removed when the returned path is dropped.
     fn shared(name: &str) -> (Arc<Shared>, tempfile::TempPath) {
@@ -316,5 +464,59 @@ mod tests {
         assert!(log.contains("== session closed"));
         assert!(!log.contains("RX read"));
         drop(path);
+    }
+
+    #[test]
+    fn the_recording_proxy_forwards_unchanged_logs_requests_and_hides_the_system_area() {
+        // `pedal` is a stompsim standing in for the real pedal; `proxy` sits in front of it
+        let (pedal_sh, pedal_log) = shared("pedal");
+        let pedal = TcpListener::bind("127.0.0.1:0").unwrap();
+        let pedal_addr = pedal.local_addr().unwrap().to_string();
+        let pedal_thread = std::thread::spawn(move || {
+            let (stream, _) = pedal.accept().unwrap();
+            serve(pedal_sh, stream);
+        });
+        let (sh, path) = shared("proxy");
+        let proxy = TcpListener::bind("127.0.0.1:0").unwrap();
+        let proxy_addr = proxy.local_addr().unwrap().to_string();
+        let fwd: Arc<Mutex<Box<dyn Transport + Send>>> = Arc::new(Mutex::new(Box::new(
+            TcpTransport::connect(&pedal_addr).unwrap(),
+        )));
+        let sh2 = sh.clone();
+        let proxy_thread = std::thread::spawn(move || {
+            let (stream, _) = proxy.accept().unwrap();
+            serve_forward(sh2, stream, fwd);
+        });
+        {
+            let mut t = TcpTransport::connect(&proxy_addr).unwrap();
+            // answers come from the pedal, unchanged
+            assert!(t
+                .request(&[s("read root\\sys\\_name")])
+                .unwrap()
+                .contains("StompStation"));
+            let r = t
+                .request(&[s(
+                    "write root\\app\\preset:{\"value\":\"New One\",\"save\":\"save\"}",
+                )])
+                .unwrap();
+            assert!(r.contains("New One"), "{r}");
+            t.request(&[s(
+                "write root\\sys\\wifi\\password:{\"value\":\"hunter2hunter2\"}",
+            )])
+            .unwrap();
+        }
+        proxy_thread.join().unwrap();
+        pedal_thread.join().unwrap();
+        let log = std::fs::read_to_string(&path).unwrap();
+        assert!(log.contains("RX write root\\\\app\\\\preset"), "{log}");
+        assert!(log.contains("save"), "{log}");
+        assert!(log.contains("TX pedal answered"), "{log}");
+        assert!(!log.contains("RX read"), "reads are quiet");
+        assert!(
+            !log.contains("hunter2"),
+            "secrets never reach the log: {log}"
+        );
+        assert!(log.contains("<redacted: system area>"));
+        drop((path, pedal_log));
     }
 }

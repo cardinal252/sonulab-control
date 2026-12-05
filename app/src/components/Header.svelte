@@ -9,7 +9,7 @@
     if (!store.tree) return { name: "", label: "" };
     const name = currentPreset(store.tree);
     const i = presetList(store.tree).find((p) => p.name === name)?.index;
-    return { name, label: i === undefined ? "" : presetLabel(i) };
+    return { name, label: i === undefined ? "" : presetLabel(i, store.footswitches) };
   });
   const open = $derived(viewport.narrow ? store.drawerOpen : store.sidebarOpen);
 </script>

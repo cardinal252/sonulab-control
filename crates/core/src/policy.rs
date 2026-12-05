@@ -3,7 +3,7 @@
 //! Only writes already verified on hardware, or explicitly enabled by the user, are allowed:
 //! parameter and `on_off` writes on blocks (`root\app\…`), the global volume and tempo (also under
 //! `root\app\output`), preset select, the tuner's power and reference, and chain edits (including
-//! parallel links, stored as `p`) and saving the current preset. Everything else (model select, preset reorder, Settings actions, any write under
+//! parallel links, stored as `p`) saving the current preset, save as into the first empty slot, deleting a preset and reordering stored presets. Everything else (model select,  Settings actions, any write under
 //! `root\sys` other than the Wi-Fi name and password, or under `root\settings` other than the tuner) works in the simulator only until the user
 //! opts in per capability. One function decides, and the app, the UI mirror and the CLI all use it.
 
@@ -20,8 +20,24 @@ pub enum WriteKind {
     PresetSelect,
     /// Saving the active preset into its slot.
     PresetSave,
-    /// Reordering presets (`dmove`).
+    /// Reordering presets (`dmove`; confirmed on the pedal over USB 2026-12-05, including moves and swaps
+    /// into and out of empty slots).
     PresetMove,
+    /// Save as: storing the current sound under a new name in the FIRST empty slot, which is where the pedal
+    /// puts it. Confirmed on the pedal over USB 2026-12-05.
+    PresetStore,
+    /// Starting a preset from a blank sound (clear the chain and reset what is left to defaults, then store it), as
+    /// VoidX's Clear Chain does. Built from writes the pedal already takes; confirmed on a pedal over USB 2026-12-05.
+    PresetNew,
+    /// Storing a new preset in a chosen empty slot (save as, then the app swaps it there with `dmove`; confirmed on the
+    /// pedal over USB 2026-12-05).
+    PresetStoreAt,
+    /// Assigning a parameter to a Live knob (F1-F4) by writing a controller's link.
+    KnobAssign,
+    /// Deleting a stored preset, leaving its slot empty (a blank-record `dwrite`; confirmed on the pedal over USB 2026-12-05).
+    PresetDelete,
+    /// Sending a MIDI test message (program or control change) to the pedal.
+    MidiSend,
     /// A Settings action (clear chain, load default, factory reset).
     Action,
 }
@@ -36,6 +52,14 @@ pub const TUNER_REF: &str = "root\\settings\\tuner\\tuner\\ref";
 
 fn is_simulator(source: &str) -> bool {
     source == "sim"
+}
+
+/// A controller's link (`...\\ctlN\\lnkM`): where knob assignments are guessed to live.
+pub fn is_controller_link(path: &str) -> bool {
+    let p = path.to_ascii_lowercase();
+    let mut it = p.rsplit('\\');
+    matches!((it.next(), it.next()), (Some(l), Some(c))
+        if l.starts_with("lnk") && c.starts_with("ctl"))
 }
 
 fn under(path: &str, base: &str) -> bool {
@@ -59,11 +83,19 @@ pub fn hardware_write_allowed(source: &str, kind: WriteKind, path: &str) -> Resu
         WriteKind::Chain => Ok(()),
         WriteKind::Model => refuse("changing models"),
         WriteKind::PresetSave => Ok(()),
-        WriteKind::PresetMove => refuse("reordering presets"),
+        WriteKind::PresetMove => Ok(()),
+        WriteKind::PresetStore => Ok(()),
+        WriteKind::PresetStoreAt => Ok(()),
+        WriteKind::PresetNew => Ok(()),
+        WriteKind::KnobAssign => refuse("assigning knobs"),
+        WriteKind::MidiSend => refuse("sending MIDI"),
+        WriteKind::PresetDelete => Ok(()),
         WriteKind::Action => refuse("settings actions"),
         WriteKind::Value => {
             if path == TUNER_ON || path == TUNER_REF {
                 Ok(())
+            } else if is_controller_link(path) {
+                refuse("assigning knobs")
             } else if under(path, "root\\app\\router") || under(path, "root\\app\\preset") {
                 refuse("changing the chain or preset")
             } else if under(path, "root\\app")
@@ -93,6 +125,12 @@ mod tests {
             WriteKind::Model,
             WriteKind::PresetSave,
             WriteKind::PresetMove,
+            WriteKind::PresetStore,
+            WriteKind::PresetStoreAt,
+            WriteKind::PresetNew,
+            WriteKind::KnobAssign,
+            WriteKind::MidiSend,
+            WriteKind::PresetDelete,
             WriteKind::Action,
         ] {
             assert!(hardware_write_allowed("sim", k, "").is_ok());
@@ -129,7 +167,17 @@ mod tests {
             assert!(hardware_write_allowed(src, WriteKind::PresetSelect, "").is_ok());
             assert!(hardware_write_allowed(src, WriteKind::Chain, "").is_ok());
             assert!(hardware_write_allowed(src, WriteKind::PresetSave, "").is_ok());
-            for k in [WriteKind::Model, WriteKind::PresetMove, WriteKind::Action] {
+            assert!(hardware_write_allowed(src, WriteKind::PresetStore, "").is_ok());
+            assert!(hardware_write_allowed(src, WriteKind::PresetDelete, "").is_ok());
+            assert!(hardware_write_allowed(src, WriteKind::PresetMove, "").is_ok());
+            assert!(hardware_write_allowed(src, WriteKind::PresetStoreAt, "").is_ok());
+            assert!(hardware_write_allowed(src, WriteKind::PresetNew, "").is_ok());
+            for k in [
+                WriteKind::Model,
+                WriteKind::KnobAssign,
+                WriteKind::MidiSend,
+                WriteKind::Action,
+            ] {
                 let e = hardware_write_allowed(src, k, "").unwrap_err();
                 assert!(e.contains("simulator"), "{k:?}: {e}");
             }
@@ -143,6 +191,7 @@ mod tests {
                 "root\\SYS\\pwd",
                 "root\\settings\\misc\\anything",
                 "root\\settings\\tuner\\tuner\\lvl",
+                "root\\app\\output\\pst\\ctl1\\lnk1",
                 "root\\presets",
                 "root\\usb\\mode",
             ] {

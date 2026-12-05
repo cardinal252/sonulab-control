@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { setDragGhost } from "../lib/dragghost";
   import { onDestroy } from "svelte";
   import { tick } from "svelte";
   import { store } from "../lib/store.svelte";
@@ -37,8 +38,9 @@
     const rows: number[] = [];
     const start: number[] = [], n: number[] = [], gap: number[] = [];
     lines.forEach((line, k) => {
-      // while a block is dragged every line gets one more row: the open "Parallel" slot under each block
-      n[k] = Math.max(1, ...line.map((it) => it.slots.length)) + (dragFrom !== null ? 1 : 0);
+      // The layout never changes while a block is dragged (only the dragged block lifts): the open "Parallel" slot
+      // is laid over the label area under each block instead of adding a row.
+      n[k] = Math.max(1, ...line.map((it) => it.slots.length));
       start[k] = rows.length + 1;
       for (let m = 0; m < n[k]; m++) rows.push(rowH);
       if (k < lines.length - 1) { rows.push(GR); gap[k] = rows.length; }
@@ -97,8 +99,9 @@
   function dragStart(e: DragEvent, i: number) {
     if (!store.requireEditing("rearrange effects")) return e.preventDefault();
     if (locked(i)) { store.notice = LOCKED_NOTICE; return e.preventDefault(); }
-    dragFrom = i;
     if (e.dataTransfer) { e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", String(i)); }
+    setDragGhost(e, e.currentTarget as HTMLElement); // the picture is the block alone, taken before anything restyles
+    dragFrom = i;
   }
   // A double-click (or a touch double-tap) on a tile toggles it; the first click only selects.
   let lastTap = { slot: -1, at: 0 };
@@ -299,8 +302,8 @@
           {#if dragFrom !== null && slots[p.it.slots[0]]?.path && !p.it.slots.includes(dragFrom)}
             {@const last = p.it.slots[p.it.slots.length - 1]}
             <!-- the open slot: dropping here makes the dragged block a new parallel lane after this block -->
-            <div class="laneslot" style="grid-column: {p.col}; grid-row: {p.row + p.it.slots.length}" role="presentation">
-              <div class="pslot" class:hot={overLane === last} data-testid="parallel-slot" data-after={last} style="width: {T}px; height: {T}px; border-radius: {Math.round(T * 0.26)}px"
+            <div class="laneslot" style="grid-column: {p.col}; grid-row: {p.row + p.it.slots.length - 1}; margin-top: {pad + T + 6}px" role="presentation">
+              <div class="pslot" class:hot={overLane === last} data-testid="parallel-slot" data-after={last} style="width: {T}px; height: 34px; border-radius: 10px"
                 role="presentation" ondragover={(e) => laneOver(e, last)} ondragleave={() => { if (overLane === last) overLane = null; }} ondrop={(e) => laneDrop(e, last)}>
                 <span>Parallel</span>
               </div>
@@ -370,7 +373,7 @@
   /* dropping a block onto another one swaps them */
   .slot.overblock { outline: 2px solid var(--color-accent); outline-offset: 4px; }
   /* the open slot under a block while dragging: drop here to run the dragged block in parallel with it */
-  .laneslot { align-self: start; justify-self: center; margin-top: var(--pad); z-index: 1; }
+  .laneslot { align-self: start; justify-self: center; z-index: 2; }
   .pslot { box-sizing: border-box; display: grid; place-items: center; border: 1.5px dashed var(--color-accent); background: color-mix(in srgb, var(--color-accent) 8%, transparent); color: var(--color-accent); font-size: 11px; font-weight: 600; }
   .pslot.hot { background: color-mix(in srgb, var(--color-accent) 30%, transparent); border-style: solid; }
   .slot.over { box-shadow: -4px 0 0 0 var(--color-accent); }

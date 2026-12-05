@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import fx from "../../public/tree.json";
-import { Tree, blockParams, chainSlots, currentPreset, formatFloat, isBlockOn, isEditable, isModelPicker, isProtectedPath, modelOptions, presetLabel, presetList, sliderPos, validateModel, validateWrite, valueFromPos } from "./model";
+import { Tree, blockParams, chainSlots, currentPreset, footswitchCount, formatFloat, isBlockOn, isEditable, isModelPicker, isProtectedPath, modelOptions, presetLabel, presetList, sliderPos, validateModel, validateWrite, valueFromPos } from "./model";
 
 const tree = () => new Tree(fx.nodes as any);
 
@@ -27,7 +27,20 @@ describe("presets", () => {
     expect(currentPreset(t)).toBe("Standard Clean Stereo - CR");
   });
   it("labels banks like the device (01A, 01B, 01C, 02A…)", () => {
-    expect([0, 1, 2, 3, 35].map(presetLabel)).toEqual(["01A", "01B", "01C", "02A", "12C"]);
+    expect([0, 1, 2, 3, 35].map((i) => presetLabel(i))).toEqual(["01A", "01B", "01C", "02A", "12C"]);
+  });
+  it("a one-footswitch unit has plain numbers and no banks", () => {
+    expect([0, 1, 2, 3, 35].map((i) => presetLabel(i, 1))).toEqual(["01", "02", "03", "04", "36"]);
+  });
+  it("counts footswitches from the unit name: PRO and anything unrecognised have three, a Core has one", () => {
+    const named = (v: unknown) => new Tree([{ path: "root\\sys\\_name", meta: { type: "item", value: v } }] as any);
+    expect(footswitchCount(named("StompStation PRO"))).toBe(3);
+    expect(footswitchCount(named("StompStation CORE"))).toBe(1);
+    expect(footswitchCount(named("StompStation Core"))).toBe(1);
+    expect(footswitchCount(named("Core PRO"))).toBe(3);
+    expect(footswitchCount(named("Mystery"))).toBe(3);
+    expect(footswitchCount(new Tree([]))).toBe(3);
+    expect(footswitchCount(null)).toBe(3);
   });
 });
 
