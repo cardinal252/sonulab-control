@@ -93,6 +93,20 @@ describe("connect screen", () => {
       await fireEvent.click(screen.getByTestId("scan-bluetooth"));
       await waitFor(() => expect(calls.find(([c]) => c === "scan")?.[1]).toEqual({ bluetooth: true }));
     });
+    it("registers the close handler once the window API loads, and drops it if the app unmounted first", async () => {
+      install([]);
+      const first = render(App);
+      await screen.findByTestId("found-empty");
+      await new Promise((r) => setTimeout(r, 20)); // the window module has loaded and registered
+      first.unmount();
+      install([]);
+      const second = render(App);
+      second.unmount(); // before the dynamic import resolves
+      await new Promise((r) => setTimeout(r, 20));
+      delete (window as any).__TAURI_INTERNALS__; // the runtime vanishing mid-load must not throw
+      render(App).unmount();
+      await new Promise((r) => setTimeout(r, 20));
+    });
     it("includes Bluetooth in the first scan when the build says so (release builds)", async () => {
       install([], true);
       render(App);

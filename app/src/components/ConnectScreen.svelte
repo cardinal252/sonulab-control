@@ -32,7 +32,9 @@
   onMount(() => {
     if (busy) return;
     scanning = true; // show "Looking…" at once, while the build says whether to include Bluetooth
-    void bluetoothDefault().then((b) => { scanning = false; return rescan(b === true, true); });
+    let gone = false;
+    void bluetoothDefault().then((b) => { scanning = false; if (!gone) return rescan(b === true, true); });
+    return () => { gone = true; };
   });
 
   /** How a found pedal is reached, in words: "USB cable", "Bluetooth", "Wi-Fi 192.168.1.20:5555". */

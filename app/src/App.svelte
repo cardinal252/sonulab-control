@@ -19,19 +19,22 @@
     if (inTauri()) void store.connect("usb");
     // Closing the window with unsaved edits asks first (desktop app), or lets the browser warn.
     let unlisten: (() => void) | undefined;
+    let gone = false;
     if (inTauri()) {
       void import("@tauri-apps/api/window").then(async ({ getCurrentWindow }) => {
+        if (gone || !inTauri()) return; // unmounted (or the runtime went away) while the module loaded
         const win = getCurrentWindow();
-        unlisten = await win.onCloseRequested(async (e) => {
+        const off = await win.onCloseRequested(async (e) => {
           if (!store.dirty) return;
           e.preventDefault();
           if (await store.confirmDiscard("quit")) await win.destroy();
         });
-      });
+        if (gone) off(); else unlisten = off;
+      }).catch(() => {});
     }
     const warn = (e: BeforeUnloadEvent) => { if (!inTauri() && store.dirty) e.preventDefault(); };
     window.addEventListener("beforeunload", warn);
-    return () => { unlisten?.(); window.removeEventListener("beforeunload", warn); };
+    return () => { gone = true; unlisten?.(); window.removeEventListener("beforeunload", warn); };
   });
 </script>
 
