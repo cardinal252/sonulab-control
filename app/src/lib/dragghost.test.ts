@@ -20,6 +20,12 @@ describe("setDragGhost", () => {
     await new Promise((r) => setTimeout(r, 5));
     expect(document.body.contains(ghost)).toBe(false);
   });
+  it("can centre the picture on the pointer", () => {
+    document.body.innerHTML = `<button class="blk">Amp</button>`;
+    const setDragImage = vi.fn();
+    setDragGhost({ dataTransfer: { setDragImage }, clientX: 3, clientY: 4 } as unknown as DragEvent, document.querySelector<HTMLElement>(".blk")!, undefined, true);
+    expect(setDragImage.mock.calls[0].slice(1)).toEqual([0, 0]); // jsdom has no layout: half of 0
+  });
   it("does nothing where there is no drag image support (tests, old webviews)", () => {
     const el = document.createElement("div");
     expect(() => setDragGhost({ dataTransfer: null } as unknown as DragEvent, el)).not.toThrow();

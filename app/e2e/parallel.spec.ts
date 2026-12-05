@@ -168,7 +168,7 @@ test("dragging a block onto itself does nothing", async ({ page }) => {
 });
 
 test("dropping a block of a parallel group on the gap beside its own group takes it out of the group", async ({ page }) => {
-  const t = (n: string) => page.getByTestId("chain-slot").filter({ has: page.locator(".nm", { hasText: new RegExp(`^${n}$`) }) }).first();
+  const t = (n: string) => page.getByTestId("chain-slot").filter({ has: page.locator(".nm").getByText(n, { exact: true }) }).first();
   await t("Amp").click({ button: "right" });
   await page.getByTestId("menu-parallel").click();
   await expect(page.getByTestId("parallel-group")).toHaveCount(1);

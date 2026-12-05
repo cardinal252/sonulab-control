@@ -432,6 +432,45 @@ describe("ChainStrip gestures", () => {
     vi.useRealTimers();
   });
 
+  it("a lifted block follows the finger and drops on a slot, wire, bin or Parallel slot; cancel and misses do nothing", async () => {
+    await openDemo();
+    vi.useFakeTimers();
+    const spies = {
+      move: vi.spyOn(store, "moveBlock").mockResolvedValue(true),
+      swap: vi.spyOn(store, "swapBlocks").mockResolvedValue(true),
+      wire: vi.spyOn(store, "moveToWire").mockResolvedValue(true),
+      bin: vi.spyOn(store, "removeBlock").mockResolvedValue(true),
+      lane: vi.spyOn(store, "parallelLane").mockResolvedValue(true),
+    };
+    const gate = slotByName("Noise Gate");
+    const drag = async (target: Element | null, cancel = false) => {
+      (document as unknown as { elementFromPoint: () => Element | null }).elementFromPoint = () => target;
+      await ptr(gate, "pointerdown", { pointerType: "touch", clientX: 40, clientY: 40 });
+      vi.advanceTimersByTime(500); // lifted
+      await ptr(window as unknown as Element, "pointermove", { pointerId: 2, clientX: 90, clientY: 90 }); // another finger
+      await ptr(window as unknown as Element, "pointermove", { clientX: 42, clientY: 42 }); // under the move threshold
+      await ptr(window as unknown as Element, "pointermove", { clientX: 90, clientY: 90 });
+      await ptr(window as unknown as Element, cancel ? "pointercancel" : "pointerup", { clientX: 90, clientY: 90 });
+      await tick();
+    };
+    const el = (html: string) => { const d = document.createElement("div"); d.innerHTML = html; document.body.appendChild(d); return d.firstElementChild!; };
+    const free = [...document.querySelectorAll<HTMLElement>("[data-drop-slot]")].find((n) => n.dataset.dropSlot !== gate.dataset.slot)!;
+    await drag(free);
+    expect(spies.move.mock.calls.length + spies.swap.mock.calls.length).toBe(1);
+    await drag(el('<i data-wire="3"></i>'));
+    expect(spies.wire).toHaveBeenCalledTimes(1);
+    await drag(el("<i data-drop-bin></i>"));
+    expect(spies.bin).toHaveBeenCalledTimes(1);
+    await drag(el('<i data-after="2"></i>'));
+    expect(spies.lane).toHaveBeenCalledTimes(1);
+    const before = Object.values(spies).reduce((n, f) => n + f.mock.calls.length, 0);
+    await drag(null);
+    await drag(free, true);
+    expect(Object.values(spies).reduce((n, f) => n + f.mock.calls.length, 0)).toBe(before);
+    vi.useRealTimers();
+    Object.values(spies).forEach((f) => f.mockRestore());
+  });
+
   it("double-tap toggles; the follow-up dblclick and slow taps do not double toggle", async () => {
     await openDemo();
     const gate = () => slotByName("Noise Gate");
