@@ -31,6 +31,33 @@ fn check_path(path: &str) -> Result<()> {
     Ok(())
 }
 
+pub const WIFI_SSID: &str = "root\\sys\\wifi\\ssid";
+pub const WIFI_PASSWORD: &str = "root\\sys\\wifi\\password";
+pub const WIFI_STATE: &str = "root\\sys\\wifi\\state";
+
+/// Check a network name and password before they are sent: an SSID is 1 to 32 bytes, a WPA
+/// passphrase 8 to 63 characters (empty means an open network); no control characters in either
+/// (they would break the request line). The error never repeats the values.
+pub fn validate_wifi(ssid: &str, password: &str) -> Result<()> {
+    let bad = |s: &str| s.chars().any(char::is_control);
+    if ssid.is_empty() || ssid.len() > 32 {
+        return Err(Error::Rejected(
+            "the network name must be 1 to 32 characters".into(),
+        ));
+    }
+    if !password.is_empty() && !(8..=63).contains(&password.chars().count()) {
+        return Err(Error::Rejected(
+            "the password must be 8 to 63 characters (or empty for an open network)".into(),
+        ));
+    }
+    if bad(ssid) || bad(password) {
+        return Err(Error::Rejected(
+            "the network name and password cannot contain control characters".into(),
+        ));
+    }
+    Ok(())
+}
+
 pub struct Client<T: Transport> {
     transport: T,
 }
@@ -189,6 +216,25 @@ impl<T: Transport> Client<T> {
         Err(Error::Protocol("unrecognised dmove reply".into()))
     }
 
+    /// Give the pedal a Wi-Fi network to join: name first, then password. The values are
+    /// validated, sent, and never stored, returned or logged. Callers must keep this behind
+    /// the hardware write gate (it is simulator-only until confirmed on the pedal).
+    pub fn join_wifi(&mut self, ssid: &str, password: &str) -> Result<()> {
+        validate_wifi(ssid, password)?;
+        self.write(WIFI_SSID, &Value::from(ssid))?;
+        self.write(WIFI_PASSWORD, &Value::from(password))?;
+        Ok(())
+    }
+
+    /// The pedal's Wi-Fi state text (`DISCONNECTED` in the capture; other values unconfirmed).
+    pub fn wifi_state(&mut self) -> Result<String> {
+        Ok(self
+            .read_value(WIFI_STATE)?
+            .as_str()
+            .unwrap_or("")
+            .to_string())
+    }
+
     /// Write a value without validation; returns the value the device reports afterwards.
     /// Prefer [`Client::write_checked`].
     pub fn write(&mut self, path: &str, value: &Value) -> Result<Value> {
@@ -213,6 +259,44 @@ impl<T: Transport> Client<T> {
 mod tests {
     use super::*;
     use crate::SimDevice;
+
+    #[test]
+    fn wifi_values_are_checked_before_anything_is_sent() {
+        assert!(validate_wifi("Home", "correct horse").is_ok());
+        assert!(validate_wifi("Open cafe", "").is_ok());
+        for (s, p) in [
+            ("", "longenough"),
+            (&"x".repeat(33), "longenough"),
+            ("Home", "short"),
+            ("Home", &"x".repeat(64)),
+            ("Ho\nme", "longenough"),
+            ("Home", "pass\r\nword1"),
+        ] {
+            let e = validate_wifi(s, p).unwrap_err().to_string();
+            assert!(!e.contains("longenough") && !e.contains("short"), "{e}");
+        }
+    }
+
+    #[test]
+    fn joining_wifi_in_the_simulator_changes_the_state_and_reports_no_values() {
+        let mut c = Client::new(
+            SimDevice::from_browse(include_str!("../../../tests/fixtures/pro_tree.txt")).unwrap(),
+        );
+        assert_eq!(c.wifi_state().unwrap(), "DISCONNECTED");
+        c.join_wifi("Home", "correct horse").unwrap();
+        assert_eq!(c.wifi_state().unwrap(), "CONNECTED");
+        assert!(c.join_wifi("Home", "x").is_err());
+        let sent = c.into_inner().frames_handled;
+        let mut c = Client::new(
+            SimDevice::from_browse(include_str!("../../../tests/fixtures/pro_tree.txt")).unwrap(),
+        );
+        let _ = c.join_wifi("", "");
+        assert_eq!(
+            c.into_inner().frames_handled,
+            0,
+            "a rejected join sends nothing ({sent})"
+        );
+    }
 
     #[test]
     fn paths_with_control_characters_never_reach_the_transport() {

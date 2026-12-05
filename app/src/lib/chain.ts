@@ -10,12 +10,11 @@ export interface Chain { slots: string[]; fixed: boolean[]; links: string[] }
 
 export const DEFAULT_LINK = "s";
 /**
- * The token for a Parallel link. UNCONFIRMED: every capture only ever shows "s" (Series). Per the
- * manual a link between two adjacent blocks is Series or Parallel, but the parallel token has not been
- * captured, so "p" is a guess: it is only ever used in the simulator and never sent to a real pedal.
+ * The token for a Parallel link as the pedal stores it: lowercase "p" (Series is "s"). VoidX writes uppercase "P" and
+ * the pedal accepts it and stores "p" (tested on a real pedal), so "P" is read as "p". Not yet sent to a pedal by this app.
  */
 export const PARALLEL_LINK = "p";
-/** True when a link token is neither "s" nor the (guessed) "p": routing this app does not understand and never edits. */
+/** True when a link token is neither "s" nor the "P" (parallel): routing this app does not understand and never edits. */
 export const hasSpecialRouting = (c: Chain): boolean => c.links.slice(0, SLOTS - 1).some((l) => l !== DEFAULT_LINK && l !== PARALLEL_LINK);
 
 /** The next / previous occupied slot after / before `i`, or -1. */
@@ -97,7 +96,7 @@ export function chainFromValue(value: unknown, fixedFlat: boolean[] = []): Chain
   const links: string[] = [];
   entries.forEach((e: unknown, i: number) => {
     if (typeof e !== "string") fail("router entries must be strings");
-    (i % 2 === 0 ? slots : links).push(e as string);
+    (i % 2 === 0 ? slots : links).push(i % 2 === 1 && e === "P" ? PARALLEL_LINK : (e as string));
   });
   links.push("");
   return { slots, fixed: slots.map((_, i) => !!fixedFlat[2 * i]), links };
@@ -234,28 +233,31 @@ export function chainLines(perLine: number): number[][] {
   return lines;
 }
 
+/** Swap the blocks in slots `a` and `b`. Routing links stay where they are (the layout stays, the blocks trade places). Locked blocks never move. */
+export function swapped(c: Chain, a: number, b: number): Chain {
+  slotOk(a); slotOk(b);
+  if (a === b) fail("pick a different block");
+  if (!c.slots[a] || !c.slots[b]) fail("both slots need a block");
+  if (c.fixed[a] || c.fixed[b]) fail(LOCKED_NOTICE);
+  const slots = [...c.slots];
+  [slots[a], slots[b]] = [slots[b], slots[a]];
+  return { ...c, slots };
+}
+
 /**
- * Run the block in slot `from` in parallel with the block in slot `target`. Only ADJACENT blocks can be
- * linked, so a non-adjacent one is first moved next to the target (on the side it came from). Fixed
- * blocks stay where they are, but may be the target or sit on either side of a link.
+ * Open a new lane for the block in slot `from` next to the block in slot `last`: it is taken out of its
+ * place and put in the slot after `last` (later blocks shift along, locked ones stay), with a parallel
+ * link between the two. `last` is the last block of its group, so the group grows by one lane.
  */
-export function parallelWith(c: Chain, from: number, target: number): Chain {
-  slotOk(from); slotOk(target);
-  if (from === target) fail("pick a different block");
-  if (!c.slots[from] || !c.slots[target]) fail("both slots need a block");
+export function parallelLane(c: Chain, from: number, last: number, tree: Tree): Chain {
+  slotOk(from); slotOk(last);
+  if (from === last) fail("pick a different block");
+  if (!c.slots[from] || !c.slots[last]) fail("both slots need a block");
   if (c.fixed[from]) fail(LOCKED_NOTICE);
-  const target_ = c.slots[target], from_ = c.slots[from];
-  let cur = c;
-  const adjacent = (x: Chain) => { const a = x.slots.indexOf(from_), b = x.slots.indexOf(target_); const lo = Math.min(a, b); return nextOccupied(x, lo) === Math.max(a, b); };
-  if (!adjacent(cur)) {
-    const t = cur.slots.indexOf(target_);
-    const dir = from < target ? -1 : 1; // land on the side the block came from
-    let s = t + dir;
-    while (s >= 0 && s < SLOTS && cur.fixed[s]) s += dir;
-    if (s < 0 || s >= SLOTS) fail("No room next to that block.");
-    cur = moved(cur, cur.slots.indexOf(from_), s);
-    if (!adjacent(cur)) fail("A locked block is in the way. Move the block next to it first.");
-  }
-  const lo = Math.min(cur.slots.indexOf(from_), cur.slots.indexOf(target_));
-  return withLink(cur, lo, true);
+  if (nextOccupied(c, last) === from) return withLink(c, last, true); // already right after it
+  const path = c.slots[from];
+  const at = insertedAt(removed(c, from), last + 1, path, tree);
+  const lo = prevOccupied(at, at.slots.indexOf(path));
+  if (lo < 0) fail("No room next to that block.");
+  return withLink(at, lo, true);
 }

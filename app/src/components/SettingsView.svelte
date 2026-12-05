@@ -5,6 +5,7 @@
   import type { Node } from "../lib/model";
   import SettingsRow from "./SettingsRow.svelte";
   import MidiMap from "./MidiMap.svelte";
+  import WifiCard from "./WifiCard.svelte";
   import Switch from "./Switch.svelte";
   import EditToggle from "./EditToggle.svelte";
   import { onMount } from "svelte";
@@ -87,6 +88,7 @@
             <div class="row"><span class="lbl">Architecture</span><span class="val">{sys("_arch")}</span></div>
             <div class="row"><span class="lbl">Author</span><span class="val">{sys("_author")}</span></div>
           </div></div>
+          <WifiCard />
         {:else if store.settingsSection === 6}
           <div class="appearance">
             <div class="left">

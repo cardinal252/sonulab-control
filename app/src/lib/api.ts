@@ -19,6 +19,15 @@ async function invoke<T>(cmd: string, args?: Record<string, unknown>): Promise<T
 let demo: Tree | null = null;
 let demoBase = new Map<string, unknown>();
 
+/** A pedal the start screen found and how to reach it (`address` is the USB port path or the Wi-Fi `host:port`). */
+export interface Discovered { source: Exclude<Source, "sim">; name: string; address: string | null }
+
+/** Look for pedals over USB and on the network, and over Bluetooth when `bluetooth` is set (the first
+ * Bluetooth scan makes the system ask for permission, so it is only done on request). Empty in the browser build. */
+export async function scan(bluetooth = false): Promise<Discovered[]> {
+  return inTauri() ? invoke<Discovered[]>("scan", { bluetooth }) : [];
+}
+
 /** `address` (`host:port`) is only used for Wi-Fi; without it the pedal is found on the network. */
 export async function connect(source: Source, address?: string): Promise<Snapshot> {
   if (inTauri()) return invoke<Snapshot>("connect", { source, address: address?.trim() || null });
@@ -128,7 +137,28 @@ export async function movePreset(from: number, to: number): Promise<ValueChange[
   return [{ path: "root\\presets", value: list }];
 }
 
+/** Browser demo only: stands in for the pedal's Wi-Fi state. */
+let demoWifi = "DISCONNECTED";
+
+/** Give the pedal a Wi-Fi network; resolves to the pedal's state afterwards. Values are never kept. */
+export async function joinWifi(ssid: string, password: string): Promise<string> {
+  if (inTauri()) return invoke<string>("join_wifi", { ssid, password });
+  if (!ssid || ssid.length > 32) throw new Error("the network name must be 1 to 32 characters");
+  if (password && (password.length < 8 || password.length > 63)) throw new Error("the password must be 8 to 63 characters (or empty for an open network)");
+  return (demoWifi = "CONNECTED");
+}
+
+export async function wifiState(): Promise<string> {
+  return inTauri() ? invoke<string>("wifi_state") : demoWifi;
+}
+
 export async function disconnect(): Promise<void> {
   demo = null;
+  demoWifi = "DISCONNECTED";
   if (inTauri()) await invoke("disconnect");
+}
+
+/** Whether the start screen should include Bluetooth in its first scan (release builds). */
+export async function bluetoothDefault(): Promise<boolean> {
+  return inTauri() ? invoke<boolean>("bluetooth_default").catch(() => false) : false;
 }

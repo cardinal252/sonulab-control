@@ -213,7 +213,8 @@ fn sim_ignores_writes_to_protected_nodes() {
     for n in dev
         .tree()
         .iter()
-        .filter(|n| n.path.starts_with("root\\sys\\"))
+        // the Wi-Fi settings are the one deliberate exception (see `joining_wifi_...` in client.rs)
+        .filter(|n| n.path.starts_with("root\\sys\\") && !n.path.starts_with("root\\sys\\wifi\\"))
         .map(|n| (n.path.clone(), n.value.clone()))
         .collect::<Vec<_>>()
     {

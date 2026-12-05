@@ -1,7 +1,7 @@
 import * as api from "./api";
 import { TunerSmoother, type TunerSample } from "./tuner";
 import { Tree, chainSlots, currentPreset, isBlockOn, isEditable, validateWrite } from "./model";
-import { LOCKED_NOTICE, ROUTER, chainToValue, inserted, insertedAt, moved, parseChain, removed } from "./chain";
+import { LOCKED_NOTICE, parallelLane, ROUTER, chainToValue, inserted, insertedAt, moved, parseChain, removed, seriesGroup, swapped, withLink } from "./chain";
 import { availability, effectiveBlock, freeInstance, type PickerEntry } from "./blocks";
 import { applyAppearance, checkedAccent, loadAccent, loadControlStyle, loadDevMode, saveDevMode, loadSidebar, loadTheme, loadTunerStyle, saveAccent, saveControlStyle, saveSidebar, saveTheme, saveTunerStyle, type ControlStyle, type Theme, type TunerStyle } from "./prefs";
 import { hardwareBlock } from "./policy";
@@ -440,6 +440,30 @@ class AppStore {
     return this.#writeChain((c) => removed(c, slot), () => {
       if (gone && this.selected === gone) this.selected = null; // its editor goes with it
     });
+  }
+
+  /** Run the block in `slot` in parallel with the next block, or put that link back to Series. */
+  setLink(slot: number, parallel: boolean) {
+    if (!this.requireEditing("change the routing")) return Promise.resolve(false);
+    return this.#writeChain((c) => withLink(c, slot, parallel));
+  }
+
+  /** Drop a block onto another: they trade places (the routing stays as it is). */
+  swapBlocks(a: number, b: number) {
+    if (!this.requireEditing("rearrange effects")) return Promise.resolve(false);
+    return this.#writeChain((c) => swapped(c, a, b));
+  }
+
+  /** Open a new lane after the group that ends at `last` and put the block from `from` in it (parallel). */
+  parallelLane(from: number, last: number) {
+    if (!this.requireEditing("change the routing")) return Promise.resolve(false);
+    return this.#writeChain((c, t) => parallelLane(c, from, last, t));
+  }
+
+  /** Every link inside a parallel group back to Series. */
+  splitGroup(group: number[]) {
+    if (!this.requireEditing("change the routing")) return Promise.resolve(false);
+    return this.#writeChain((c) => seriesGroup(c, group));
   }
 
   /** Drop a block on a wire: take it out of its slot and insert it there (blocks shift, locked ones stay). */

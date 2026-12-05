@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import fx from "../../public/tree.json";
 import { Tree } from "./model";
-import { chainItems, nextOccupied, parallelGroups, parallelWith, seriesGroup, withLink, chainToValue, hasSpecialRouting, inserted, insertedAt, isBlock, moved, neighbourSlot, parseChain, removed, validateRouter } from "./chain";
+import { chainItems, nextOccupied, parallelGroups, parallelLane, seriesGroup, withLink, chainToValue, hasSpecialRouting, inserted, insertedAt, isBlock, moved, neighbourSlot, parseChain, removed, swapped, validateRouter } from "./chain";
 
 const tree = () => new Tree(fx.nodes as any);
 const chain = () => parseChain(tree())!;
@@ -161,20 +161,42 @@ describe("parallel links (series | parallel between adjacent blocks)", () => {
     const odd = { ...base, links: base.links.map((l, i) => (i === 10 ? "x" : l)) };
     expect(moved(withLink(odd, a, true), a, free).links.filter((l) => l === "x")).toHaveLength(1);
   });
-  it("parallelWith links adjacent blocks, first moves a distant one next to the target, and fixed blocks may be targets", () => {
+  it("swapped trades two blocks and leaves the links in place; locked blocks refuse", () => {
+    const c = parseChain(tree())!;
+    const [a, b, d] = occ(c);
+    const withP = withLink(c, a, true);
+    const s = swapped(withP, a, d);
+    expect(s.slots[a]).toBe(c.slots[d]);
+    expect(s.slots[d]).toBe(c.slots[a]);
+    expect(s.links).toEqual(withP.links);
+    expect(parallelGroups(s)).toEqual([[a, b]]);
+    const amp = c.slots.indexOf("root\\app\\amp");
+    expect(() => swapped(c, a, amp)).toThrow(/locked/);
+    expect(() => swapped(c, a, a)).toThrow();
+    const empty = c.slots.findIndex((p) => !p);
+    expect(() => swapped(c, a, empty)).toThrow();
+  });
+  it("parallelLane puts a block in a new lane after the last block of a group, from either side", () => {
     const t = tree();
     const c = parseChain(t)!;
-    const [a, b, d] = occ(c);
-    expect(parallelGroups(parallelWith(c, a, b))).toEqual([[a, b]]);
-    const far = parallelWith(c, a, d);
-    const g = parallelGroups(far)[0];
-    expect(g.map((i) => far.slots[i]).sort()).toEqual([c.slots[a], c.slots[d]].sort());
-    expect(nextOccupied(far, g[0])).toBe(g[1]);
+    const [a, b, d, e] = occ(c);
+    // from the right: block e joins the pair-to-be a||b
+    const one = withLink(c, a, true);
+    const joined = parallelLane(one, e, b, t);
+    const g = parallelGroups(joined)[0];
+    expect(g.map((i) => joined.slots[i])).toEqual([c.slots[a], c.slots[b], c.slots[e]]);
+    // from the left: block a becomes a lane after d
+    const left = parallelLane(c, a, d, t);
+    const lg = parallelGroups(left)[0];
+    expect(lg.map((i) => left.slots[i])).toContain(c.slots[a]);
+    expect(lg.map((i) => left.slots[i])).toContain(c.slots[d]);
+    // the block right after is simply linked
+    expect(parallelGroups(parallelLane(c, b, a, t))).toEqual([[a, b]]);
+    expect(() => parallelLane(c, a, a, t)).toThrow();
+    expect(() => validateRouter(t, chainToValue(joined))).not.toThrow();
+    expect(() => validateRouter(t, chainToValue(left))).not.toThrow();
     const amp = c.slots.indexOf("root\\app\\amp");
-    const next = nextOccupied(c, amp);
-    expect(parallelGroups(parallelWith(c, next, amp))).toEqual([[amp, next]]);
-    expect(() => parallelWith(c, amp, next)).toThrow(/locked/);
-    expect(() => validateRouter(t, chainToValue(far))).not.toThrow();
+    expect(() => parallelLane(c, amp, a, t)).toThrow(/locked/);
   });
 });
 
@@ -307,30 +329,53 @@ describe("chain edge cases", () => {
     expect(chainLines(5).map((l) => l.length)).toEqual([5, 5, 4]);
   });
 
-  describe("parallelWith", () => {
+  describe("swapped", () => {
+    it("trades two blocks and keeps every link where it is", () => {
+      const c = mk([1, 2, 5], [], { 1: PARALLEL_LINK });
+      const r = swapped(c, 1, 5);
+      expect(r.slots[1]).toBe(B(5));
+      expect(r.slots[5]).toBe(B(1));
+      expect(r.links).toEqual(c.links);
+    });
+    it("rejects the same slot, an empty slot and locked blocks", () => {
+      expect(() => swapped(mk([1, 2]), 1, 1)).toThrow("different block");
+      expect(() => swapped(mk([1, 2]), 1, 5)).toThrow("both slots");
+      expect(() => swapped(mk([1, 2], [2]), 1, 2)).toThrow("locked");
+    });
+  });
+
+  describe("parallelLane", () => {
+    const t = blocksTree();
     it("rejects bad requests", () => {
-      expect(() => parallelWith(mk([1, 2]), 1, 1)).toThrow("different block");
-      expect(() => parallelWith(mk([1, 2]), 1, 5)).toThrow("both slots");
-      expect(() => parallelWith(mk([1, 2], [1]), 1, 2)).toThrow("locked");
+      expect(() => parallelLane(mk([1, 2]), 1, 1, t)).toThrow("different block");
+      expect(() => parallelLane(mk([1, 2]), 1, 5, t)).toThrow("both slots");
+      expect(() => parallelLane(mk([1, 2], [1]), 1, 2, t)).toThrow("locked");
     });
-    it("links adjacent blocks directly", () => {
-      expect(parallelWith(mk([1, 2]), 1, 2).links[1]).toBe(PARALLEL_LINK);
+    it("links a block that is already right after the target", () => {
+      expect(parallelLane(mk([1, 2]), 2, 1, t).links[1]).toBe(PARALLEL_LINK);
     });
-    it("moves a distant block next to the target on the side it came from (either side)", () => {
-      const a = parallelWith(mk([1, 4, 8]), 1, 8);
-      expect(a.slots[7]).toBe(B(1));
-      expect(a.links[7]).toBe(PARALLEL_LINK);
-      const b = parallelWith(mk([1, 4, 8]), 8, 1);
-      expect(b.slots[2]).toBe(B(8));
-      expect(b.links[1]).toBe(PARALLEL_LINK);
+    it("takes a block from the left and puts it after the target, healing its old place", () => {
+      const r = parallelLane(mk([1, 4, 8]), 1, 8, t);
+      expect(r.slots[1]).toBe("");
+      expect(r.slots[9]).toBe(B(1));
+      expect(r.links[8]).toBe(PARALLEL_LINK);
     });
-    it("skips locked slots when choosing the landing slot", () => {
-      const r = parallelWith(mk([1, 4, 8], [7]), 1, 8);
-      expect(r.slots[6]).toBe(B(1));
+    it("takes a block from the right and puts it after the target", () => {
+      const r = parallelLane(mk([1, 4, 8]), 8, 1, t);
+      expect(r.slots[8]).toBe("");
+      expect(r.slots[2]).toBe(B(8));
+      expect(r.links[1]).toBe(PARALLEL_LINK);
     });
-    it("fails when a locked block is in the way", () => {
-      const fixed = [1, 2, 3, 4, 6, 7, 8, 9, 10, 11, 12, 13];
-      expect(() => parallelWith(mk([0, 3, 5], fixed), 5, 0)).toThrow("locked block is in the way");
+    it("grows an existing group by one lane and leaves the next block in series", () => {
+      const c = mk([1, 2, 5, 6], [], { 1: PARALLEL_LINK });
+      const r = parallelLane(c, 5, 2, t);
+      expect(parallelGroups(r).map((g) => g.map((i) => r.slots[i]))).toEqual([[B(1), B(2), B(5)]]);
+    });
+    it("shifts later blocks along and fails when a locked block is in the way", () => {
+      const r = parallelLane(mk([1, 2, 3, 6]), 6, 1, t);
+      expect(r.slots[2]).toBe(B(6));
+      expect(r.slots[3]).toBe(B(2));
+      expect(() => parallelLane(mk([1, 2, 3, 6], [2]), 6, 1, t)).toThrow("locked");
     });
   });
 });

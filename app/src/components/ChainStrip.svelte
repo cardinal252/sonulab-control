@@ -4,7 +4,7 @@
   import { store } from "../lib/store.svelte";
   import { chainSlots, isBlockOn } from "../lib/model";
   import { viewport } from "../lib/viewport.svelte";
-  import { LOCKED_NOTICE, hasSpecialRouting, neighbourSlot, parseChain } from "../lib/chain";
+  import { DEFAULT_LINK, LOCKED_NOTICE, PARALLEL_LINK, chainItems, hasSpecialRouting, neighbourSlot, nextOccupied, parseChain } from "../lib/chain";
   import { GENERIC_ICON, blockCategory, blockIcon, blockName, effectiveBlock } from "../lib/blocks";
   import AddEffect from "./AddEffect.svelte";
   const slots = $derived.by(() => { void store.rev; return store.tree ? chainSlots(store.tree) : []; });
@@ -14,8 +14,15 @@
   const locked = (i: number) => chain?.fixed[i] ?? false;
   /** With nothing selected the chain has the whole screen and bigger tiles. */
   const full = $derived(store.selected === null);
-  /** Version 1 draws a series chain only: one item per slot. (The series/parallel link model exists in chain.ts but is not used by the UI.) */
-  const items = $derived(chain ? chain.slots.map((_, i) => ({ slots: [i] })) : []);
+  /** One item per slot, except that blocks joined by parallel links form one item whose blocks stack in a column. */
+  const items = $derived(chain ? chainItems(chain) : []);
+  /** The link after the block in slot `i`: "s" (series), "p" (parallel) or null (nothing after it, or routing the app does not edit). */
+  const linkAfter = (i: number): "s" | "p" | null => {
+    if (!chain?.slots[i] || nextOccupied(chain, i) < 0) return null;
+    const t = chain.links[i];
+    return t === PARALLEL_LINK ? "p" : t === DEFAULT_LINK ? "s" : null;
+  };
+  const groupLabel = (g: number[]) => `Parallel: ${g.map((i) => (slots[i]?.path ? name(slots[i].path) : "")).filter(Boolean).join(", ")}`;
   const perLine = $derived(viewport.wide ? 6 : viewport.narrow ? 3 : 4);
   const lines = $derived.by(() => {
     const out: { slots: number[] }[][] = [];
@@ -30,7 +37,8 @@
     const rows: number[] = [];
     const start: number[] = [], n: number[] = [], gap: number[] = [];
     lines.forEach((line, k) => {
-      n[k] = Math.max(1, ...line.map((it) => it.slots.length));
+      // while a block is dragged every line gets one more row: the open "Parallel" slot under each block
+      n[k] = Math.max(1, ...line.map((it) => it.slots.length)) + (dragFrom !== null ? 1 : 0);
       start[k] = rows.length + 1;
       for (let m = 0; m < n[k]; m++) rows.push(rowH);
       if (k < lines.length - 1) { rows.push(GR); gap[k] = rows.length; }
@@ -84,7 +92,7 @@
   let over = $state<number | null>(null);
   let picker = $state<number | null>(null);
   let replacing = $state(false);
-  const endDrag = () => { dragFrom = null; over = null; overWire = null; overBin = false; };
+  const endDrag = () => { dragFrom = null; over = null; overBlock = null; overLane = null; overWire = null; overBin = false; };
 
   function dragStart(e: DragEvent, i: number) {
     if (!store.requireEditing("rearrange effects")) return e.preventDefault();
@@ -112,11 +120,19 @@
     if (Date.now() - lastTouchToggle < 600) return; // the touch double-tap already did it
     toggleTile(i);
   }
-  /** A block can be dropped on an empty slot, a wire or the bin; not onto another block. */
+  /** A block can be dropped on an empty slot, a wire, the bin, a block (they swap) or an open "Parallel" slot. */
   const dropOnBlock = (i: number) => !!slots[i]?.path;
+  let overBlock = $state<number | null>(null);
+  let overLane = $state<number | null>(null);
   function dragOver(e: DragEvent, i: number) {
     if (dragFrom === null) return;
-    if (dropOnBlock(i) || locked(i)) return; // no preventDefault: the drop is refused
+    if (dropOnBlock(i)) {
+      if (i === dragFrom || locked(i)) return; // no preventDefault: the drop is refused
+      e.preventDefault();
+      overBlock = i;
+      return;
+    }
+    if (locked(i)) return;
     e.preventDefault();
     over = i;
   }
@@ -124,7 +140,20 @@
     e.preventDefault();
     const from = dragFrom;
     endDrag();
-    if (!dropOnBlock(i) && from !== null) void store.moveBlock(from, i);
+    if (from === null) return;
+    if (dropOnBlock(i)) { if (i !== from) void store.swapBlocks(from, i); }
+    else void store.moveBlock(from, i);
+  }
+  function laneOver(e: DragEvent, last: number) {
+    if (dragFrom === null) return;
+    e.preventDefault();
+    overLane = last;
+  }
+  function laneDrop(e: DragEvent, last: number) {
+    e.preventDefault();
+    const from = dragFrom;
+    endDrag();
+    if (from !== null) void store.parallelLane(from, last);
   }
   function wireOver(e: DragEvent, k: number) {
     if (dragFrom === null) return;
@@ -182,7 +211,7 @@
   const closeMenu = () => (menu = null);
   // Lifting the finger after a long-press clicks the scrim that just appeared under it; that must not close the menu.
   const scrimClick = () => { if (Date.now() - menuOpenedAt > 400) closeMenu(); };
-  function menuDo(act: "toggle" | "edit" | "remove" | "add" | "replace" | "unlock") {
+  function menuDo(act: "toggle" | "edit" | "remove" | "add" | "replace" | "unlock" | "parallel" | "series") {
     const m = menu;
     menu = null;
     if (!m) return;
@@ -191,6 +220,7 @@
     else if (act === "add") { replacing = false; openPicker(m.slot); }
     else if (act === "replace") { replacing = true; openPicker(m.slot); }
     else if (!path) return;
+    else if (act === "parallel" || act === "series") void store.setLink(m.slot, act === "parallel");
     else if (act === "edit") store.select(path);
     else if (act === "toggle") store.toggleBlock(path);
     else if (act === "remove") void store.removeBlock(m.slot);
@@ -214,7 +244,7 @@
   </div>
   {#snippet slotCell(i: number, col: number, row: number)}
     {@const path = slots[i]?.path}
-    <div class="slot" class:over={over === i && dragFrom !== i} style="grid-column: {col}; grid-row: {row}" role="presentation" ondragover={(e) => dragOver(e, i)} ondrop={(e) => drop(e, i)} data-testid="slot-drop">
+    <div class="slot" class:over={over === i && dragFrom !== i} class:overblock={overBlock === i && dragFrom !== i} ondragleave={() => { if (overBlock === i) overBlock = null; }} style="grid-column: {col}; grid-row: {row}" role="presentation" ondragover={(e) => dragOver(e, i)} ondrop={(e) => drop(e, i)} data-testid="slot-drop">
       {#if path}
         {@const state = on(path)}
         {@const n = name(path)}
@@ -256,7 +286,26 @@
         <div class="io" style="grid-column: 1; grid-row: {rowPlan.start[0]}" data-testid="pill-in"><small>IN</small><span>1</span></div>
         <div class="io" style="grid-column: {outCol}; grid-row: {rowPlan.start[lines.length - 1]}" data-testid="pill-out"><small>OUT</small><span>1</span></div>
         {#each placedItems as p (p.q)}
-          {@render slotCell(p.it.slots[0], p.col, p.row)}
+          {#if p.it.slots.length > 1}
+            <!-- a parallel group: the blocks stack, with a bar each side joining their wires -->
+            <div class="group" role="group" aria-label={groupLabel(p.it.slots)} data-testid="parallel-group" data-slots={p.it.slots.join(",")} style="grid-column: {p.col}; grid-row: {p.row} / span {p.it.slots.length}; --lanes: {p.it.slots.length}"></div>
+            {#each p.it.slots.slice(1) as _, li (li)}
+              <div class="w lane" style="grid-column: {p.col}; grid-row: {p.row + li + 1}"></div>
+            {/each}
+          {/if}
+          {#each p.it.slots as s, li (s)}
+            {@render slotCell(s, p.col, p.row + li)}
+          {/each}
+          {#if dragFrom !== null && slots[p.it.slots[0]]?.path && !p.it.slots.includes(dragFrom)}
+            {@const last = p.it.slots[p.it.slots.length - 1]}
+            <!-- the open slot: dropping here makes the dragged block a new parallel lane after this block -->
+            <div class="laneslot" style="grid-column: {p.col}; grid-row: {p.row + p.it.slots.length}" role="presentation">
+              <div class="pslot" class:hot={overLane === last} data-testid="parallel-slot" data-after={last} style="width: {T}px; height: {T}px; border-radius: {Math.round(T * 0.26)}px"
+                role="presentation" ondragover={(e) => laneOver(e, last)} ondragleave={() => { if (overLane === last) overLane = null; }} ondrop={(e) => laneDrop(e, last)}>
+                <span>Parallel</span>
+              </div>
+            </div>
+          {/if}
         {/each}
         {#each wires as w, wi (wi)}
           <button type="button" class="plus" class:dragging={dragFrom !== null} class:drop={overWire === w.k} tabindex="-1" aria-hidden={dragFrom === null} data-testid="wire-add" data-wire={w.k} style="grid-column: {w.col}; grid-row: {w.row}" aria-label={wireLabel(w.k)}
@@ -265,7 +314,7 @@
       </div>
     {/if}
   </div>
-  <p class="hint">Double-click a block (or press B) to turn it on or off. Right-click a block for more, or drag it to the bin at the top to remove it. Locked blocks (Amp, Delay, Reverb) stay in their slots.</p>
+  <p class="hint">Double-click a block (or press B) to turn it on or off. Right-click a block for more (including running it in parallel with the next block), drag it onto another block to swap them, to the dashed "Parallel" slot under a block to run them in parallel, or to the bin at the top to remove it. Locked blocks (Amp, Delay, Reverb) stay in their slots.</p>
 </section>
 <svelte:window onkeydown={menuKey} onscroll={closeMenu} onresize={closeMenu} />
 {#if menu}
@@ -280,6 +329,11 @@
       <button type="button" role="menuitem" data-testid="menu-edit" onclick={() => menuDo("edit")}>Edit</button>
       <button type="button" role="menuitem" data-testid="menu-replace" disabled={!store.editing || mlocked} onclick={() => menuDo("replace")}>Replace…</button>
       <button type="button" role="menuitem" data-testid="menu-toggle" disabled={!store.editing} onclick={() => menuDo("toggle")}>{on(mpath) === true ? "Turn off" : "Turn on"}</button>
+      {#if linkAfter(menu.slot) === "s"}
+        <button type="button" role="menuitem" data-testid="menu-parallel" disabled={!store.editing} onclick={() => menuDo("parallel")}>Run in parallel with next</button>
+      {:else if linkAfter(menu.slot) === "p"}
+        <button type="button" role="menuitem" data-testid="menu-series" disabled={!store.editing} onclick={() => menuDo("series")}>Run in series with next</button>
+      {/if}
       <button type="button" role="menuitem" data-testid="menu-remove" class="danger" disabled={!store.editing || mlocked} onclick={() => menuDo("remove")}>Remove</button>
       {#if mlocked}<p class="note">Locked in place</p>{/if}
     {:else}
@@ -305,9 +359,20 @@
   .loop.b1 { margin-left: 50%; margin-top: calc(var(--mid) - 2px); height: calc(var(--gr) - var(--mid) + 2px); border-left-width: 2px; border-top-width: 2px; border-top-left-radius: 16px; }
   .loop.b2 { margin-left: 50%; height: calc(var(--cy) + 2px); border-left-width: 2px; border-bottom-width: 2px; border-bottom-left-radius: 16px; }
   /* a parallel group: bars inset from the column borders (so the wire's + stays clear), a split dot before and a join dot after */
+  .group { position: relative; pointer-events: none; }
+  .group::before, .group::after { content: ""; position: absolute; top: var(--cy); height: calc((var(--lanes) - 1) * var(--row)); width: 2px; background: var(--color-text-tertiary); }
+  .group::before { left: 10px; }
+  .group::after { right: 10px; }
+  .w.lane { margin-inline: 10px; }
   .io { align-self: start; justify-self: center; margin-top: calc(var(--cy) - 30px); width: 44px; height: 60px; border-radius: 12px; background: var(--color-surface); border: 1px solid var(--color-track); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; font-size: 14px; font-weight: 700; z-index: 1; }
   .io small { font-size: 10px; color: var(--muted); font-weight: 600; }
   .slot { align-self: start; justify-self: center; margin-top: var(--pad); z-index: 1; min-width: 0; max-width: 100%; border-radius: var(--radius-tile); }
+  /* dropping a block onto another one swaps them */
+  .slot.overblock { outline: 2px solid var(--color-accent); outline-offset: 4px; }
+  /* the open slot under a block while dragging: drop here to run the dragged block in parallel with it */
+  .laneslot { align-self: start; justify-self: center; margin-top: var(--pad); z-index: 1; }
+  .pslot { box-sizing: border-box; display: grid; place-items: center; border: 1.5px dashed var(--color-accent); background: color-mix(in srgb, var(--color-accent) 8%, transparent); color: var(--color-accent); font-size: 11px; font-weight: 600; }
+  .pslot.hot { background: color-mix(in srgb, var(--color-accent) 30%, transparent); border-style: solid; }
   .slot.over { box-shadow: -4px 0 0 0 var(--color-accent); }
   .blk { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 0; max-width: 100%; color: inherit; }
   .tile { position: relative; box-sizing: border-box; display: grid; place-items: center; background: var(--color-surface); color: var(--cat); border: 2px solid var(--cat); box-shadow: 0 0 14px color-mix(in srgb, var(--cat) 33%, transparent); }

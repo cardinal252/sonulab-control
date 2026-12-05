@@ -3,7 +3,7 @@
 ## Key facts (start here; the sections below are the dated working notes)
 - NUL-terminated text frames; verbs `read`, `write`, `browse`. There is no `list` verb. Knob changes only show up in a full `browse root`, not in partial `tree` reads.
 - The pedal exposes a self-describing node tree (`root\app\...` blocks, `root\settings`, `root\sys`, `root\presets`). The UI is driven by it: names, ranges and options come from node metadata.
-- Chain: `root\app\router` = `[[slot, link, slot, link, ... 14 slots]]`. The odd entries are link tokens, always `"s"` (series) so far; the parallel token (`"p"`) is a guess and has **never been confirmed**. Amp, Delay, Reverb (and the Gate) are `fixed`: the firmware echoes a write that moves them, then reverts it, so always read the router back.
+- Chain: `root\app\router` = `[[slot, link, slot, link, ... 14 slots]]`. The odd entries are link tokens, `"s"` is series and `"p"` is parallel. VoidX writes uppercase `"P"`; a real pedal accepted it (2026-12-05, one link, held 6 s) and stores lowercase `"p"`, so the app reads `"P"` as `"p"`. Amp, Delay, Reverb (and the Gate) are `fixed`: the firmware echoes a write that moves them, then reverts it, so always read the router back.
 - Each block type has a limited number of instances ("Available n of m" in the picker). The Expression slot holds either the volume pedal or the wah.
 - Preset save: `write root\app\preset:{"value":"<current name>","save":"save"}` (shape from VoidX strings, not a capture); read the preset back afterwards.
 - Tuner: `root\settings\tuner\on_off`, `root\settings\tuner\tuner\ref` (an enum string "432".."448"); `_freq` and `lvl` are read-only. F1-F4 default to amp Low/Mid/Treble/Gain; per-preset assignments are made on the pedal (storage not found yet).
@@ -141,6 +141,7 @@ Only `write <path>:{"value":X}` is used, and only for float, enum and simple ite
 - One central at a time. After a disconnect the pedal takes ~10–25 s to advertise again, so reconnect scans need a ~30 s timeout. Disconnect cleanly before exiting.
 - macOS: the process needs Bluetooth permission (a shell without it aborts with SIGABRT); the Tauri app declares `NSBluetoothAlwaysUsageDescription` in `app/src-tauri/Info.plist`.
 - Implementation: `crates/core/src/ble.rs` (`stompctl --ble`, app source `ble`). Probe: `tools/ble_probe.py`.
+- Wi-Fi provisioning (captured 2026-12-05 from VoidX against `stompsim`, not the pedal): two plain writes, each sent when its field is committed, about 1.4 s apart: `write root\sys\wifi\ssid:{"value":"<name>"}` then `write root\sys\wifi\password:{"value":"<password>"}`. No join button, no third request and no write to `state`; VoidX read nothing back in that window. On the real pedal, after VoidX joined a network: `read root\sys\wifi\state` returned `CONNECTED` on three clean reads (`DISCONNECTED` before). Intermediate and failure values are still unknown (no wrong-password attempt yet). VoidX accepted a 5-character password (the app requires 8 to 63).
 - Still untested on hardware: Windows/Linux/iPad BLE, and Wi-Fi. The app's Wi-Fi transport (`stomp_core::net`: TCP with the same frames, mDNS `_http._tcp` discovery filtered on instance `voidx…`/TXT `id=voidx`, port from the announcement) is covered by loopback tests against the simulator only.
 
 
@@ -150,7 +151,7 @@ Only `write <path>:{"value":X}` is used, and only for float, enum and simple ite
 - The app writes `on_off` OFF when the tuner view closes, the session ends or the window closes, so the pedal is never left in tuner mode.
 
 ## Router read-back (verified)
-- `root\app\router` is one list of 27 entries: 14 slot entries and 13 link tokens between them. Only the token `"s"` has been seen on a real pedal; the manual describes a per-link Series/Parallel setting, but the parallel token is **not captured**. The app keeps every token exactly as read and never writes another token to a real pedal.
+- `root\app\router` is one list of 27 entries: 14 slot entries and 13 link tokens between them. Only the token `"s"` has been seen on a real pedal. VoidX writes `"P"` for a parallel link (captured against the fake pedal, 2026-12-05) and it can be set on any link, including links beside empty slots. On a real pedal a write of `"P"` to the link between EQ and an empty slot was echoed as `"P"`, read back as `"p"` for 6 s, and reverted cleanly. Not yet tested: a pair of real blocks, a run of three or more, how a group sounds, and sending it from this app.
 - Slots marked `fixed` (Amp, Delay, Reverb) cannot be moved. The pedal **echoes** a write that moves one and then **reverts** it, so the echo is not proof; the app reads `root\app\router` back after every chain write and shows what the pedal holds.
 
 ## UNCONFIRMED writes (simulator only)

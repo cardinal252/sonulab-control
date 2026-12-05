@@ -2,9 +2,9 @@
 //!
 //! Only writes already verified on hardware, or explicitly enabled by the user, are allowed:
 //! parameter and `on_off` writes on blocks (`root\app\…`), the global volume and tempo (also under
-//! `root\app\output`), preset select, the tuner's power and reference, and chain edits (series
-//! only: the app refuses parallel link tokens on hardware) and saving the current preset. Everything else (model select, preset save and reorder, Settings actions, any write under
-//! `root\sys` or `root\settings` other than the tuner) works in the simulator only until the user
+//! `root\app\output`), preset select, the tuner's power and reference, and chain edits (including
+//! parallel links, stored as `p`) and saving the current preset. Everything else (model select, preset reorder, Settings actions, any write under
+//! `root\sys` other than the Wi-Fi name and password, or under `root\settings` other than the tuner) works in the simulator only until the user
 //! opts in per capability. One function decides, and the app, the UI mirror and the CLI all use it.
 
 /// What a write does, for the purposes of the hardware gate.
@@ -25,6 +25,11 @@ pub enum WriteKind {
     /// A Settings action (clear chain, load default, factory reset).
     Action,
 }
+
+/// The only `root\sys` nodes that may be written on a pedal: the Wi-Fi network name and password
+/// (enabled 2026-12-05 after capturing VoidX's join and confirming `state` reads `CONNECTED`).
+pub const WIFI_SSID: &str = "root\\sys\\wifi\\ssid";
+pub const WIFI_PASSWORD: &str = "root\\sys\\wifi\\password";
 
 pub const TUNER_ON: &str = "root\\settings\\tuner\\on_off";
 pub const TUNER_REF: &str = "root\\settings\\tuner\\tuner\\ref";
@@ -61,7 +66,10 @@ pub fn hardware_write_allowed(source: &str, kind: WriteKind, path: &str) -> Resu
                 Ok(())
             } else if under(path, "root\\app\\router") || under(path, "root\\app\\preset") {
                 refuse("changing the chain or preset")
-            } else if under(path, "root\\app") {
+            } else if under(path, "root\\app")
+                || path.eq_ignore_ascii_case(WIFI_SSID)
+                || path.eq_ignore_ascii_case(WIFI_PASSWORD)
+            {
                 Ok(())
             } else if under(path, "root\\sys") {
                 refuse("writing system values")
@@ -108,6 +116,16 @@ mod tests {
                     "{p}"
                 );
             }
+            for p in [
+                "root\\sys\\wifi\\ssid",
+                "root\\sys\\wifi\\password",
+                "ROOT\\SYS\\WIFI\\SSID",
+            ] {
+                assert!(
+                    hardware_write_allowed(src, WriteKind::Value, p).is_ok(),
+                    "{p}"
+                );
+            }
             assert!(hardware_write_allowed(src, WriteKind::PresetSelect, "").is_ok());
             assert!(hardware_write_allowed(src, WriteKind::Chain, "").is_ok());
             assert!(hardware_write_allowed(src, WriteKind::PresetSave, "").is_ok());
@@ -119,7 +137,9 @@ mod tests {
                 "root\\app\\router",
                 "root\\app\\preset",
                 "root\\sys\\key",
-                "root\\sys\\wifi\\password",
+                "root\\sys\\wifi\\state",
+                "root\\sys\\wifi",
+                "root\\sys\\wifi\\ssid\\x",
                 "root\\SYS\\pwd",
                 "root\\settings\\misc\\anything",
                 "root\\settings\\tuner\\tuner\\lvl",

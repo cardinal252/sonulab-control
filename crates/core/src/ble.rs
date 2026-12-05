@@ -236,6 +236,53 @@ async fn open() -> Result<(Peripheral, String)> {
     }
 }
 
+/// Names of the StompStations advertising within `wait`; nothing is connected. Needs a Bluetooth
+/// adapter (an error otherwise). Runs on its own thread with its own runtime, like [`BleTransport`].
+pub fn scan(wait: Duration) -> Result<Vec<String>> {
+    std::thread::Builder::new()
+        .name("stomp-ble-scan".into())
+        .spawn(move || {
+            let rt = tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()
+                .map_err(ble_err)?;
+            rt.block_on(scan_names(wait))
+        })
+        .map_err(Error::Io)?
+        .join()
+        .map_err(|_| Error::Protocol("bluetooth scan stopped".into()))?
+}
+
+async fn scan_names(wait: Duration) -> Result<Vec<String>> {
+    let manager = Manager::new().await.map_err(ble_err)?;
+    let adapter = manager
+        .adapters()
+        .await
+        .map_err(ble_err)?
+        .into_iter()
+        .next()
+        .ok_or_else(|| Error::Protocol("no Bluetooth adapter".into()))?;
+    adapter
+        .start_scan(ScanFilter::default())
+        .await
+        .map_err(ble_err)?;
+    tokio::time::sleep(wait).await;
+    let mut names: Vec<String> = Vec::new();
+    for p in adapter.peripherals().await.map_err(ble_err)? {
+        if let Ok(Some(props)) = p.properties().await {
+            let by_name = props.local_name.as_deref().is_some_and(is_stomp_name);
+            if by_name || props.services.contains(&NUS_SERVICE) {
+                let name = props.local_name.unwrap_or_else(|| "StompStation".into());
+                if !names.contains(&name) {
+                    names.push(name);
+                }
+            }
+        }
+    }
+    let _ = adapter.stop_scan().await;
+    Ok(names)
+}
+
 async fn connect_peripheral(p: Peripheral, name: String) -> Result<(Peripheral, String)> {
     p.connect().await.map_err(ble_err)?;
     p.discover_services().await.map_err(ble_err)?;

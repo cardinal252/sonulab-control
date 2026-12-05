@@ -2,14 +2,18 @@
  * Which writes may go to a real pedal (USB/Bluetooth). Mirrors `stomp_core::policy` in Rust, which is
  * the authority; this copy lets the UI explain "simulator only on this connection" instead of failing.
  * Allowed on hardware: block parameters and on/off (`root\app\…`, including the global volume and
- * tempo), preset select, the tuner's power and reference, and chain edits (series only: parallel
- * routing is refused until its token is confirmed) and saving the current preset. Everything else is simulator-only until the user
+ * tempo), preset select, the tuner's power and reference, and chain edits (including parallel
+ * links, stored as `p`) and saving the current preset. Everything else is simulator-only until the user
  * opts in per capability.
  */
 export type WriteKind = "value" | "chain" | "model" | "presetSelect" | "presetSave" | "presetMove" | "action";
 
 export const TUNER_ON = "root\\settings\\tuner\\on_off";
 export const TUNER_REF = "root\\settings\\tuner\\tuner\\ref";
+
+/** The only `root\sys` nodes allowed on a pedal: the Wi-Fi network name and password. */
+export const WIFI_SSID = "root\\sys\\wifi\\ssid";
+export const WIFI_PASSWORD = "root\\sys\\wifi\\password";
 
 const under = (path: string, base: string) => {
   const p = path.toLowerCase();
@@ -32,6 +36,7 @@ export function hardwareBlock(source: string | null, kind: WriteKind, path = "")
   if (path === TUNER_ON || path === TUNER_REF) return null;
   if (under(path, "root\\app\\router") || under(path, "root\\app\\preset")) return no("Writing the router or preset directly");
   if (under(path, "root\\app")) return null;
+  if (path.toLowerCase() === WIFI_SSID || path.toLowerCase() === WIFI_PASSWORD) return null;
   if (under(path, "root\\sys")) return no("Writing system values");
   if (under(path, "root\\settings")) return no("Changing settings");
   return no("Writing outside the effect blocks");

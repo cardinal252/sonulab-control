@@ -15,7 +15,9 @@ describe("hardware write policy (mirrors stomp_core::policy)", () => {
       expect(hardwareWritable(src, "presetSave")).toBe(true);
       for (const k of ["model", "presetMove", "action"] as const)
         expect(hardwareBlock(src, k)).toMatch(/simulator only on this connection/);
-      for (const p of ["root\\app\\router", "root\\app\\preset", "root\\sys\\key", "root\\sys\\wifi\\password", "root\\settings\\misc\\x", "root\\settings\\tuner\\tuner\\lvl", "root\\presets"])
+      for (const p of ["root\\sys\\wifi\\ssid", "root\\sys\\wifi\\password", "ROOT\\SYS\\WIFI\\SSID"])
+        expect(hardwareWritable(src, "value", p), p).toBe(true);
+      for (const p of ["root\\app\\router", "root\\app\\preset", "root\\sys\\key", "root\\sys\\wifi\\state", "root\\sys\\wifi", "root\\settings\\misc\\x", "root\\settings\\tuner\\tuner\\lvl", "root\\presets"])
         expect(hardwareWritable(src, "value", p), p).toBe(false);
     }
   });

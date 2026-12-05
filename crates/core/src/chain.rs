@@ -28,7 +28,8 @@ pub struct Chain {
 
 /// The token every capture has; anything else is unknown routing and read-only.
 pub const DEFAULT_LINK: &str = "s";
-/// The parallel-link token. UNCONFIRMED: only "s" has ever been seen on a real pedal, "p" is a guess.
+/// The parallel-link token as the pedal stores it: lowercase "p" (series is "s"). VoidX writes uppercase "P" and the
+/// pedal accepts it and stores "p" (tested on a real pedal, docs/protocol.md), so "P" is read as "p".
 /// It is accepted by the simulator only; the app refuses every chain write to real hardware.
 pub const PARALLEL_LINK: &str = "p";
 
@@ -77,7 +78,12 @@ impl Chain {
             if i % 2 == 0 {
                 slots.push(s.to_string());
             } else {
-                links.push(s.to_string());
+                // the pedal stores "p" but VoidX writes "P": one spelling inside the app
+                links.push(if s == "P" {
+                    PARALLEL_LINK.to_string()
+                } else {
+                    s.to_string()
+                });
             }
         }
         links.push(String::new());
@@ -335,6 +341,17 @@ mod tests {
                 .collect::<Vec<_>>()
         );
         assert_eq!(moved.slots[6], p("amp")); // locked amp kept its index
+    }
+
+    #[test]
+    fn an_uppercase_p_is_read_as_the_parallel_token() {
+        // VoidX writes "P"; a real pedal accepts it and stores "p".
+        let t = tree();
+        let mut v = Chain::from_tree(&t).unwrap().to_value();
+        v[0][3] = "P".into();
+        let c = Chain::from_value(&v, &[]).unwrap();
+        assert_eq!(c.links[1], PARALLEL_LINK);
+        assert!(!c.has_special_routing());
     }
 
     #[test]

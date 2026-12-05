@@ -54,7 +54,8 @@ test.describe("chain tiles", () => {
     const before = await names(page);
     const empty = page.getByTestId("empty-slot").first();
     test.skip(!(await empty.count()), "demo preset has no empty slot");
-    await tiles(page).first().dragTo(empty);
+    // the target is looked up after the drag starts: the lines below open a row for the "Parallel" slots
+    await dragMouse(page, tiles(page).first(), () => empty);
     await expect.poll(() => names(page)).not.toEqual(before);
   });
 

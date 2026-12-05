@@ -127,7 +127,10 @@ fn open_session(source: &str, address: Option<&str>) -> Result<(Session, Snapsho
     let transport: Boxed = match source {
         // coverage: needs a real USB StompStation
         #[cfg(not(any(target_os = "ios", target_os = "android")))]
-        "usb" => Box::new(SerialTransport::open_first().map_err(err)?),
+        "usb" => match address.map(str::trim).filter(|a| !a.is_empty()) {
+            Some(port) => Box::new(SerialTransport::open(port).map_err(err)?),
+            None => Box::new(SerialTransport::open_first().map_err(err)?),
+        },
         #[cfg(any(target_os = "ios", target_os = "android"))]
         "usb" => return Err("USB serial is not available on this platform".into()),
         // coverage: needs a real Bluetooth adapter and pedal
@@ -212,6 +215,86 @@ fn snapshot_nodes(tree: &Tree) -> Vec<NodeDto> {
             }
         })
         .collect()
+}
+
+/// A pedal the start screen found, with how to connect to it.
+#[derive(Serialize, Clone, Debug, PartialEq, Eq)]
+struct Discovered {
+    /// `usb`, `ble` or `wifi`: the `source` to pass to `connect`.
+    source: String,
+    name: String,
+    /// The port path (`usb`) or `ip:port` (`wifi`) to pass as `address`; none for Bluetooth.
+    address: Option<String>,
+}
+
+/// How long the network and Bluetooth scans listen.
+const SCAN_WAIT: Duration = Duration::from_secs(3);
+
+/// Look for pedals on USB ports and the local network at once, and over Bluetooth when asked. A transport
+/// that is unavailable (no adapter, no network) just contributes nothing.
+// coverage: needs real hardware or network announcements; the pieces are `find_ports`/`discover`/`scan`.
+fn scan_devices(bluetooth: bool) -> Vec<Discovered> {
+    let mut out = Vec::new();
+    #[cfg(not(any(target_os = "ios", target_os = "android")))]
+    for port in stomp_core::serial::find_ports().unwrap_or_default() {
+        out.push(Discovered {
+            source: "usb".into(),
+            name: "StompStation PRO".into(),
+            address: Some(port),
+        });
+    }
+    let wifi = std::thread::spawn(|| stomp_core::net::discover(SCAN_WAIT).unwrap_or_default());
+    // Bluetooth is only scanned on request: the first scan makes macOS ask for permission.
+    #[cfg(not(target_os = "android"))]
+    let ble = bluetooth
+        .then(|| std::thread::spawn(|| stomp_core::ble::scan(SCAN_WAIT).unwrap_or_default()));
+    for f in wifi.join().unwrap_or_default() {
+        out.push(Discovered {
+            source: "wifi".into(),
+            name: f.name,
+            address: Some(f.address),
+        });
+    }
+    #[cfg(not(target_os = "android"))]
+    for name in ble
+        .map(|h| h.join().unwrap_or_default())
+        .unwrap_or_default()
+    {
+        out.push(Discovered {
+            source: "ble".into(),
+            name,
+            address: None,
+        });
+    }
+    out
+}
+
+/// Should the start screen look over Bluetooth on its own? Yes in release builds on desktop and
+/// iOS (the bundle carries the usage string, the system asks once). Debug builds are often
+/// launched from another app (an IDE, Claude) whose permissions macOS checks instead, and an
+/// unlisted Bluetooth request aborts the process, so they wait for the button. Android has no
+/// Bluetooth path. `STOMPSTATION_BLUETOOTH=0|1` overrides.
+fn bluetooth_default_for(env: Option<&str>, release: bool, android: bool) -> bool {
+    match env {
+        Some("1") => true,
+        Some("0") => false,
+        _ => release && !android,
+    }
+}
+
+#[tauri::command]
+fn bluetooth_default() -> bool {
+    bluetooth_default_for(
+        std::env::var("STOMPSTATION_BLUETOOTH").ok().as_deref(),
+        !cfg!(debug_assertions),
+        cfg!(target_os = "android"),
+    )
+}
+
+/// Find the pedals that are available right now, for the start screen.
+#[tauri::command]
+async fn scan(bluetooth: bool) -> Result<Vec<Discovered>, String> {
+    blocking(move || Ok(scan_devices(bluetooth))).await
 }
 
 /// Connect to the pedal over USB (`usb`), Bluetooth LE (`ble`), Wi-Fi (`wifi`, optionally at
@@ -439,23 +522,9 @@ fn select_preset_in(session: Option<&mut Session>, name: &str) -> Result<Vec<Val
     ))
 }
 
-/// True when a router value holds the (unconfirmed) parallel link token anywhere.
-fn contains_parallel_link(v: &Value) -> bool {
-    match v {
-        Value::String(t) => t == stomp_core::chain::PARALLEL_LINK,
-        Value::Array(a) => a.iter().any(contains_parallel_link),
-        Value::Object(o) => o.values().any(contains_parallel_link),
-        _ => false,
-    }
-}
-
 fn set_chain_in(session: Option<&mut Session>, value: &Value) -> Result<Vec<ValueChange>, String> {
     let s = editable(session)?;
     hardware_write_allowed(&s.source, WriteKind::Chain, "root\\app\\router")?;
-    // Chain edits are series only on the pedal: the parallel link token is not confirmed yet.
-    if s.source != "sim" && contains_parallel_link(value) {
-        return Err("parallel routing is not available on the pedal yet".into());
-    }
     Ok(changes(
         s.client
             .set_chain(&mut s.tree, value)
@@ -574,6 +643,37 @@ fn write_in(
     })
 }
 
+/// Give the pedal a Wi-Fi network. Allowed on the pedal (the one `root\sys` exception, see
+/// `hardware_write_allowed`); editing must be on. The name and password are validated, sent, and never stored or echoed.
+fn join_wifi_in(
+    session: Option<&mut Session>,
+    ssid: &str,
+    password: &str,
+) -> Result<String, String> {
+    let s = session.ok_or("not connected")?;
+    hardware_write_allowed(&s.source, WriteKind::Value, stomp_core::client::WIFI_SSID)?;
+    require_editing(s)?;
+    s.client
+        .join_wifi(ssid, password)
+        .map_err(|e| note_link(s, e))?;
+    s.client.wifi_state().map_err(|e| note_link(s, e))
+}
+
+#[tauri::command]
+async fn join_wifi(ssid: String, password: String, app: AppHandle) -> Result<String, String> {
+    with_session(app, move |s| join_wifi_in(s, &ssid, &password)).await
+}
+
+/// The pedal's Wi-Fi state text only (never the network name or password). Read-only.
+#[tauri::command]
+async fn wifi_state(app: AppHandle) -> Result<String, String> {
+    with_session(app, |s| {
+        let s = s.ok_or("not connected")?;
+        s.client.wifi_state().map_err(|e| note_link(s, e))
+    })
+    .await
+}
+
 /// Write one parameter. Only float/enum/simple item nodes outside `root\sys` and
 /// `root\presets` are accepted; see `Tree::validate_write`.
 #[tauri::command]
@@ -612,11 +712,15 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             connect,
+            scan,
+            bluetooth_default,
             refresh,
             refresh_paths,
             start_tuner,
             stop_tuner,
             write_value,
+            join_wifi,
+            wifi_state,
             set_editing,
             select_preset,
             select_model,
@@ -631,6 +735,16 @@ pub fn run() {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn bluetooth_is_scanned_on_open_only_in_release_builds() {
+        assert!(bluetooth_default_for(None, true, false));
+        assert!(!bluetooth_default_for(None, false, false)); // debug
+        assert!(!bluetooth_default_for(None, true, true)); // android
+        assert!(!bluetooth_default_for(Some("0"), true, false));
+        assert!(bluetooth_default_for(Some("1"), false, false));
+        assert!(bluetooth_default_for(Some("other"), true, false));
+    }
+
     use super::*;
     use serde_json::json;
 
@@ -817,14 +931,7 @@ mod tests {
         for src in ["usb", "ble", "wifi"] {
             let mut s = session();
             s.source = src.into();
-            let chain = s.tree.get("root\\app\\router").unwrap().value.clone();
             let before = s.tree.get("root\\app\\router").unwrap().value.clone();
-            // chain / router: series edits are allowed, parallel is not
-            let mut par = chain.clone();
-            par.as_array_mut().unwrap()[0] = json!(["gate", "p"]);
-            assert!(set_chain_in(Some(&mut s), &par)
-                .unwrap_err()
-                .contains("parallel"));
             // model select
             assert!(
                 select_model_in(Some(&mut s), "root\\app\\amp\\model", "CR - Cali")
@@ -871,6 +978,38 @@ mod tests {
             refresh_paths_in(Some(&mut s), &vec!["root\\app\\amp\\low".to_string(); 9]).is_err()
         );
         assert!(refresh_paths_in(None, &[]).is_err());
+    }
+
+    #[test]
+    fn joining_wifi_is_allowed_everywhere_but_other_system_writes_still_are_not() {
+        for src in ["sim", "usb", "ble", "wifi"] {
+            let mut s = session();
+            s.source = src.into();
+            assert_eq!(
+                join_wifi_in(Some(&mut s), "Home", "correct horse").unwrap(),
+                "CONNECTED",
+                "{src}"
+            );
+            assert!(join_wifi_in(Some(&mut s), "Home", "short").is_err());
+            s.editing = false;
+            assert_eq!(
+                join_wifi_in(Some(&mut s), "Home", "correct horse").unwrap_err(),
+                "editing is not enabled"
+            );
+            // the generic write path still cannot touch the system nodes
+            s.editing = true;
+            for p in [
+                "root\\sys\\wifi\\ssid",
+                "root\\sys\\wifi\\state",
+                "root\\sys\\key",
+            ] {
+                assert!(
+                    write_in(Some(&mut s), p, &Value::from("x")).is_err(),
+                    "{src} {p}"
+                );
+            }
+        }
+        assert_eq!(join_wifi_in(None, "a", "b").unwrap_err(), "not connected");
     }
 
     #[test]
@@ -989,18 +1128,6 @@ mod tests {
             wifi_address(Some(" 10.0.0.1:5555 ")).unwrap(),
             "10.0.0.1:5555"
         );
-    }
-
-    #[test]
-    fn parallel_links_are_found_anywhere_in_a_router_value() {
-        assert!(contains_parallel_link(&json!([["a", "p", "b"]])));
-        assert!(contains_parallel_link(&json!({"x": {"y": ["p"]}})));
-        assert!(!contains_parallel_link(&json!([["a", "s", "b"]])));
-        assert!(!contains_parallel_link(&json!(5)));
-        // and the pedal refuses them while the simulator accepts them
-        let mut s = session();
-        s.source = "usb".into();
-        assert!(set_chain_in(Some(&mut s), &json!({"k": ["p"]})).is_err());
     }
 
     #[test]

@@ -1,12 +1,13 @@
 <script lang="ts">
+  import { onMount } from "svelte";
   import { store } from "../lib/store.svelte";
-  import { inTauri } from "../lib/api";
+  import { bluetoothDefault, inTauri, scan, type Discovered } from "../lib/api";
   const desktop = inTauri();
   let address = $state("");
   const busy = $derived(store.status === "connecting");
   const via = (k: string) => busy && store.connectingSource === k;
   const WHAT: Record<string, string> = { usb: "over USB", ble: "over Bluetooth", wifi: "over Wi-Fi", sim: "to the demo" };
-  // After a few seconds say what to check, so a slow Bluetooth scan doesn't look like a hang.
+  // After a few seconds say what to check, so a slow Bluetooth connection doesn't look like a hang.
   let slow = $state(false);
   $effect(() => {
     slow = false;
@@ -14,6 +15,30 @@
     const t = setTimeout(() => (slow = true), 6000);
     return () => clearTimeout(t);
   });
+
+  // Look for pedals when the app opens and on request; connecting pauses the search.
+  let found = $state<Discovered[]>([]);
+  let scanning = $state(false);
+  let scanned = $state(false);
+  let withBluetooth = $state(false);
+  async function rescan(bluetooth = withBluetooth, force = false) {
+    if (scanning || (busy && !force)) return;
+    scanning = true;
+    withBluetooth = bluetooth;
+    try { found = await scan(bluetooth); } catch { found = []; }
+    scanned = true;
+    scanning = false;
+  }
+  onMount(() => {
+    if (busy) return;
+    scanning = true; // show "Looking…" at once, while the build says whether to include Bluetooth
+    void bluetoothDefault().then((b) => { scanning = false; return rescan(b === true, true); });
+  });
+
+  /** How a found pedal is reached, in words: "USB cable", "Bluetooth", "Wi-Fi 192.168.1.20:5555". */
+  const how = (d: Discovered) => d.source === "usb" ? "USB cable" : d.source === "wifi" ? `Wi-Fi ${d.address ?? ""}`.trim() : "Bluetooth";
+  const key = (d: Discovered) => `${d.source}:${d.address ?? d.name}`;
+  const connecting = (d: Discovered) => via(d.source);
 </script>
 
 {#snippet spin()}<span class="spin" aria-hidden="true"></span>{/snippet}
@@ -21,41 +46,80 @@
 <div class="wrap">
   <div class="card">
     <h1>StompStation Control</h1>
-    <p class="dim">Connect your StompStation PRO with a USB cable, over Bluetooth or over Wi-Fi, or explore with the built-in demo.</p>
     {#if store.error}<p class="err" role="alert">{store.error}</p>{/if}
-    <div class="row">
-      <button class="primary" data-testid="connect-usb" disabled={!desktop || busy} aria-busy={via("usb")} onclick={() => store.connect("usb")}>
-        {#if via("usb")}{@render spin()}Connecting…{:else}Connect via USB{/if}
-      </button>
-      <button data-testid="connect-ble" disabled={!desktop || busy} aria-busy={via("ble")} onclick={() => store.connect("ble")}>
-        {#if via("ble")}{@render spin()}Connecting…{:else}Connect via Bluetooth{/if}
-      </button>
-      <button data-testid="connect-wifi" disabled={!desktop || busy} aria-busy={via("wifi")} onclick={() => store.connect("wifi", address)}>
-        {#if via("wifi")}{@render spin()}Connecting…{:else}Connect via Wi-Fi{/if}
-      </button>
-      <button data-testid="connect-demo" disabled={busy} aria-busy={via("sim")} onclick={() => store.connect("sim")}>
-        {#if via("sim")}{@render spin()}Connecting…{:else}Try the demo{/if}
-      </button>
-    </div>
+
+    {#if desktop}
+      <div class="head">
+        <h2>{scanning ? "Looking for your StompStation…" : found.length ? "Found" : "Nothing found yet"}</h2>
+        <button class="pill-btn" data-testid="rescan" disabled={scanning || busy} onclick={() => rescan()}>{#if scanning}{@render spin()}{/if}Rescan</button>
+      </div>
+      {#if found.length}
+        <ul class="list" data-testid="found-list">
+          {#each found as d (key(d))}
+            <li>
+              <span class="nm"><strong>{d.name}</strong><span class="dim small">{how(d)}</span></span>
+              <button class="primary" data-testid="connect-found" data-source={d.source} disabled={busy} aria-busy={connecting(d)} onclick={() => store.connect(d.source, d.address ?? undefined)}>
+                {#if connecting(d)}{@render spin()}Connecting…{:else}Connect{/if}
+              </button>
+            </li>
+          {/each}
+        </ul>
+      {:else if scanned && !scanning}
+        <p class="dim" data-testid="found-empty">No StompStation found over USB or Wi-Fi{withBluetooth ? " or Bluetooth" : ""}. Check it is on and, for USB, that VoidX-Control is closed. After a disconnect the pedal can take up to 30 seconds to be found again.</p>
+      {/if}
+      {#if !withBluetooth}
+        <button class="pill-btn wide" data-testid="scan-bluetooth" disabled={scanning || busy} onclick={() => rescan(true)}>Also look over Bluetooth</button>
+      {/if}
+    {:else}
+      <p class="dim">USB, Bluetooth and Wi-Fi need the desktop app; this browser build only offers the demo.</p>
+    {/if}
+
     <p class="dim small status" role="status" data-testid="connect-status">
       {#if busy}Connecting {WHAT[store.connectingSource ?? "usb"]}… {slow ? "Still looking: check the pedal is on and not connected to another app. This can take up to 30 seconds." : "This can take a few seconds."}{/if}
     </p>
-    <label class="addr">
-      <span class="dim small">Wi-Fi address (optional; leave empty to find the pedal on this network)</span>
-      <input data-testid="wifi-address" type="text" inputmode="url" autocapitalize="off" autocomplete="off" spellcheck="false" placeholder="192.168.1.20:5555" bind:value={address} disabled={!desktop || busy} />
-    </label>
-    {#if !desktop}<p class="dim small">USB, Bluetooth and Wi-Fi need the desktop app; this browser build only offers the demo.</p>{/if}
-    <p class="dim small">Quit VoidX-Control first — only one app can talk to the pedal at a time. After a disconnect the pedal can take up to 30 seconds to be found again.</p>
+
+    <details class="more" open={!desktop}>
+      <summary>Other ways to connect</summary>
+      <div class="row">
+        <button class="primary" data-testid="connect-usb" disabled={!desktop || busy} aria-busy={via("usb")} onclick={() => store.connect("usb")}>
+          {#if via("usb") && !found.some((d) => d.source === "usb")}{@render spin()}Connecting…{:else}Connect via USB{/if}
+        </button>
+        <button data-testid="connect-ble" disabled={!desktop || busy} aria-busy={via("ble")} onclick={() => store.connect("ble")}>
+          {#if via("ble") && !found.some((d) => d.source === "ble")}{@render spin()}Connecting…{:else}Connect via Bluetooth{/if}
+        </button>
+        <button data-testid="connect-wifi" disabled={!desktop || busy} aria-busy={via("wifi")} onclick={() => store.connect("wifi", address)}>
+          {#if via("wifi") && !found.some((d) => d.source === "wifi")}{@render spin()}Connecting…{:else}Connect via Wi-Fi{/if}
+        </button>
+        <button data-testid="connect-demo" disabled={busy} aria-busy={via("sim")} onclick={() => store.connect("sim")}>
+          {#if via("sim")}{@render spin()}Connecting…{:else}Try the demo{/if}
+        </button>
+      </div>
+      <label class="addr">
+        <span class="dim small">Wi-Fi address (optional; leave empty to find the pedal on this network)</span>
+        <input data-testid="wifi-address" type="text" inputmode="url" autocapitalize="off" autocomplete="off" spellcheck="false" placeholder="192.168.1.20:5555" bind:value={address} disabled={!desktop || busy} />
+      </label>
+    </details>
+    <p class="dim small">Quit VoidX-Control first — only one app can talk to the pedal at a time.</p>
   </div>
 </div>
 
 <style>
   .wrap { height: 100%; display: grid; place-items: center; padding: 24px; }
-  .card { max-width: 440px; background: var(--color-surface); border-radius: var(--radius-group); padding: 28px; }
-  h1 { margin: 0 0 8px; font-size: 22px; }
-  .row { display: flex; gap: 10px; margin: 20px 0 12px; flex-wrap: wrap; }
+  .card { width: min(480px, 100%); background: var(--color-surface); border-radius: var(--radius-group); padding: 28px; }
+  h1 { margin: 0 0 12px; font-size: 22px; }
+  h2 { margin: 0; font-size: 15px; font-weight: 600; }
+  .head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 8px 0; min-height: 36px; }
+  .list { list-style: none; margin: 0 0 8px; padding: 0; display: grid; gap: 8px; }
+  .list li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 12px; border-radius: var(--radius-control); background: var(--fill); }
+  .nm { display: flex; flex-direction: column; min-width: 0; }
+  .row { display: flex; gap: 10px; margin: 12px 0; flex-wrap: wrap; }
+  .more { margin: 12px 0 4px; }
+  .more summary { cursor: pointer; font-size: 13px; color: var(--muted); min-height: 32px; display: flex; align-items: center; }
   button { min-height: var(--size-touch); padding: 0 18px; border-radius: var(--radius-control); background: var(--fill); }
+  button.pill-btn { min-height: 32px; padding: 0 14px; }
+  button.wide { margin-top: 4px; }
   button.primary { background: var(--color-accent); color: var(--color-white); font-weight: 600; }
+  .list button.primary { min-width: 120px; }
   button:disabled { opacity: 0.45; cursor: not-allowed; }
   .err { color: var(--color-danger); background: var(--fill); padding: 10px 12px; border-radius: var(--radius-control); }
   .addr { display: grid; gap: 4px; margin: 4px 0 8px; }

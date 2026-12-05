@@ -2,8 +2,13 @@
 
 ## Unreleased
 
+## 0.3.0 - 2026-12-05
+
 ### Tests
 - UI unit coverage with a ratcheted threshold, Rust coverage via `scripts/coverage-rust.sh`, a Playwright end-to-end suite (desktop, tablet and phone touch, WebKit) that records video of every gesture test, and CI that publishes the figures as README badges.
+
+### Added
+- **Parallel routing**: right-click a block, "Run in parallel with next" / "Run in series with next", or drag a block to the dashed "Parallel" slot that opens under another block (dropping a block onto a block swaps them). Blocks joined by parallel links are drawn as one stacked group; a run of links makes one group and a series link joins whole groups. The pedal stores a parallel link as `p`. It is allowed on the pedal, but only one link beside an empty slot has been tested there; real blocks, groups and the sound are unverified. Covered by `app/e2e/parallel.spec.ts`, which saves screenshots to `app/e2e-results/parallel-evidence/`.
 
 ### Fixed
 - Touch: the long-press block menu closed again as soon as the finger lifted.
@@ -14,6 +19,8 @@
   `host:port` you type. Same write rules as USB and Bluetooth. `stompctl` gains `--wifi [HOST:PORT]` and `scan`.
   Tested against the simulator over loopback only; not yet confirmed on a real pedal.
 - iOS/macOS Local Network permission text and Bonjour service declaration.
+- **Join the pedal to Wi-Fi** from Settings, Device: network name and password (never kept or shown) and the pedal's state.
+  Simulator only until confirmed on the pedal.
 
 ## 0.2.1
 

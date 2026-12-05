@@ -1,7 +1,7 @@
 //! A simulated StompStation: speaks the real wire protocol from a captured tree.
 //! Used by every automated test so no hardware is needed.
 
-use crate::client::Transport;
+use crate::client::{Transport, WIFI_PASSWORD, WIFI_SSID, WIFI_STATE};
 use crate::error::Result;
 use crate::frame::{split_lines, split_path_json, LINE_SEP};
 use crate::node::{Kind, Tree};
@@ -124,6 +124,22 @@ impl SimDevice {
             if let Ok(v) = self.tree.validate_model_select(path, name) {
                 self.tree.set_value(path, json!(v));
             }
+        } else if path == WIFI_SSID || path == WIFI_PASSWORD {
+            // Simulated provisioning: the real state strings are unconfirmed, so this only
+            // distinguishes "has a network" from "has none".
+            if let Some(v) = requested.filter(Value::is_string) {
+                self.tree.set_value(path, v);
+            }
+            let has_ssid = self
+                .tree
+                .get(WIFI_SSID)
+                .is_some_and(|n| n.value != json!(""));
+            let state = if has_ssid {
+                "CONNECTED"
+            } else {
+                "DISCONNECTED"
+            };
+            self.tree.set_value(WIFI_STATE, json!(state));
         } else if let Some(Ok(v)) = requested.map(|r| self.tree.validate_write(path, &r)) {
             self.tree.set_value(path, v);
         }

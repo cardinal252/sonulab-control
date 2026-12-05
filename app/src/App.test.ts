@@ -47,6 +47,60 @@ describe("connect screen", () => {
     store.connectingSource = null;
     await waitFor(() => expect(screen.getByTestId("connect-status").textContent?.trim()).toBe(""));
   });
+  describe("scan on open (desktop app)", () => {
+    const calls: [string, any][] = [];
+    const install = (scanResult: unknown[], bluetoothByDefault = false) => {
+      calls.length = 0;
+      (window as any).__TAURI_EVENT_PLUGIN_INTERNALS__ = { unregisterListener: () => {} };
+      (window as any).__TAURI_INTERNALS__ = {
+        invoke: async (cmd: string, args: any) => {
+          calls.push([cmd, args]);
+          if (cmd === "scan") return scanResult;
+          if (cmd === "bluetooth_default") return bluetoothByDefault;
+          if (cmd === "connect") throw new Error("no pedal in tests");
+          return null;
+        },
+        transformCallback: () => 0,
+        metadata: { currentWindow: { label: "main" }, currentWebview: { label: "main", windowLabel: "main" } },
+      };
+    };
+    afterEach(() => { cleanup(); delete (window as any).__TAURI_INTERNALS__; });
+    it("lists what it finds, with a Connect button that connects the way it was found", async () => {
+      install([
+        { source: "usb", name: "StompStation PRO", address: "/dev/cu.usbmodem2101" },
+        { source: "wifi", name: "voidx1A2B", address: "192.168.1.20:5555" },
+        { source: "ble", name: "StompStation PRO", address: null },
+      ]);
+      render(App);
+      const list = await screen.findByTestId("found-list");
+      const rows = within(list).getAllByTestId("connect-found");
+      expect(rows.map((b) => b.getAttribute("data-source"))).toEqual(["usb", "wifi", "ble"]);
+      expect(list.textContent).toContain("USB cable");
+      expect(list.textContent).toContain("Wi-Fi 192.168.1.20:5555");
+      expect(list.textContent).toContain("Bluetooth");
+      await fireEvent.click(rows[1]);
+      await waitFor(() => expect(calls.some(([c, a]) => c === "connect" && a.source === "wifi" && a.address === "192.168.1.20:5555")).toBe(true));
+    });
+    it("says so when nothing is found and can rescan", async () => {
+      install([]);
+      render(App);
+      await screen.findByTestId("found-empty");
+      calls.length = 0;
+      await fireEvent.click(screen.getByTestId("rescan"));
+      await waitFor(() => expect(calls.filter(([c]) => c === "scan")).toHaveLength(1));
+      expect(calls.find(([c]) => c === "scan")![1]).toEqual({ bluetooth: false }); // no Bluetooth prompt at start
+      calls.length = 0;
+      await fireEvent.click(screen.getByTestId("scan-bluetooth"));
+      await waitFor(() => expect(calls.find(([c]) => c === "scan")?.[1]).toEqual({ bluetooth: true }));
+    });
+    it("includes Bluetooth in the first scan when the build says so (release builds)", async () => {
+      install([], true);
+      render(App);
+      await screen.findByTestId("found-empty");
+      expect(calls.find(([c]) => c === "scan")![1]).toEqual({ bluetooth: true });
+      expect(screen.queryByTestId("scan-bluetooth")).toBeNull();
+    });
+  });
   it("shows a readable error if demo data cannot load", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => new Response("", { status: 404 })));
     render(App);
@@ -787,28 +841,106 @@ describe("chain view", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
   });
   const occupied = () => parseChain(store.tree!)!.slots.flatMap((p, i) => (p ? [i] : []));
-  it("version 1 is series only: no parallel UI, and a block cannot be dropped onto another block", async () => {
+  it("dropping a block onto another block swaps them and leaves the routing alone", async () => {
     await editing();
-    const spy = vi.spyOn(await import("./lib/api"), "setChain");
     const [a, b] = occupied();
+    const [nameA, nameB] = [label(a), label(b)];
     await fireEvent.dragStart(tileAt(a)!);
     await fireEvent.dragOver(slotEl(b));
-    expect(screen.queryByTestId("parallel-hint")).toBeNull();
     await fireEvent.drop(slotEl(b));
-    expect(spy).not.toHaveBeenCalled();
-    for (const id of ["node-split", "node-join", "parallel-chip", "parallel-label", "link-btn", "link-menu"]) expect(screen.queryByTestId(id)).toBeNull();
-    expect(screen.getAllByTestId("slot-drop")).toHaveLength(14);
+    await waitFor(() => expect(label(a)).toBe(nameB));
+    expect(label(b)).toBe(nameA);
+    expect(screen.queryByTestId("parallel-group")).toBeNull();
   });
-  it("a chain whose router has parallel tokens (simulator) is still drawn in series, one tile per slot", async () => {
+  it("a block is not a drop target for itself, and locked blocks neither swap nor drag", async () => {
+    await editing();
+    const spy = vi.spyOn(await import("./lib/api"), "setChain");
+    const [a] = occupied();
+    await fireEvent.dragStart(tileAt(a)!);
+    await fireEvent.drop(slotEl(a));
+    expect(spy).not.toHaveBeenCalled();
+    await fireEvent.dragEnd(tileAt(a)!);
+    await fireEvent.dragStart(tileAt(a)!);
+    await fireEvent.dragOver(slotEl(6)); // the locked Amp is not a swap target
+    await fireEvent.drop(slotEl(6));
+    expect(spy).not.toHaveBeenCalled();
+    spy.mockRestore();
+  });
+  it("while dragging, each block shows an open Parallel slot; dropping there adds a lane", async () => {
+    await editing();
+    expect(screen.queryAllByTestId("parallel-slot")).toHaveLength(0);
+    const [a, b, c] = occupied();
+    await fireEvent.dragStart(tileAt(c)!);
+    const open = screen.getAllByTestId("parallel-slot");
+    expect(open.length).toBeGreaterThan(2);
+    expect(open.some((o) => o.getAttribute("data-after") === String(c))).toBe(false); // none under the dragged block itself
+    await fireEvent.dragOver(open.find((o) => o.getAttribute("data-after") === String(a))!);
+    await fireEvent.drop(open.find((o) => o.getAttribute("data-after") === String(a))!);
+    await waitFor(() => expect(screen.getByTestId("parallel-group")).toBeTruthy());
+    expect(screen.getByTestId("parallel-group").getAttribute("data-slots")?.split(",")).toHaveLength(2);
+    expect(screen.queryAllByTestId("parallel-slot")).toHaveLength(0); // gone when the drag ends
+    void b;
+  });
+  it("on a pedal, dropping on an open Parallel slot sends the chain edit", async () => {
+    await editing();
+    store.source = "usb";
+    const spy = vi.spyOn(await import("./lib/api"), "setChain");
+    const [a, , c] = occupied();
+    await fireEvent.dragStart(tileAt(c)!);
+    await fireEvent.drop(screen.getAllByTestId("parallel-slot").find((o) => o.getAttribute("data-after") === String(a))!);
+    await waitFor(() => expect(spy).toHaveBeenCalledTimes(1));
+    spy.mockRestore();
+    store.source = "sim";
+  });
+  const menuFor = async (slot: number) => {
+    await fireEvent.contextMenu(tileAt(slot)!);
+    await tick();
+  };
+  it("a router with a parallel link is drawn as one group whose blocks stack", async () => {
     await editing();
     const ch = parseChain(store.tree!)!;
-    const [a] = occupied();
+    const [a, b] = occupied();
     ch.links[a] = "p";
     store.tree!.apply([{ path: "root\\app\\router", value: chainToValue(ch) }]);
     store.rev++;
     await tick();
-    expect(screen.getAllByTestId("slot-drop")).toHaveLength(14);
-    expect(screen.queryByTestId("node-split")).toBeNull();
+    const g = screen.getByTestId("parallel-group");
+    expect(g.getAttribute("data-slots")).toBe(`${a},${b}`);
+    expect(g.getAttribute("aria-label")).toMatch(/^Parallel: /);
+    expect(screen.queryByTestId("special-routing")).toBeNull();
+  });
+  it("the menu runs a block in parallel with the next one and back to series (simulator)", async () => {
+    await editing();
+    const [a, b] = occupied();
+    await menuFor(a);
+    await fireEvent.click(screen.getByTestId("menu-parallel"));
+    await waitFor(() => expect(screen.getByTestId("parallel-group").getAttribute("data-slots")).toBe(`${a},${b}`));
+    expect(parseChain(store.tree!)!.links[a]).toBe("p");
+    await menuFor(a);
+    expect(screen.queryByTestId("menu-parallel")).toBeNull();
+    await fireEvent.click(screen.getByTestId("menu-series"));
+    await waitFor(() => expect(screen.queryByTestId("parallel-group")).toBeNull());
+    expect(parseChain(store.tree!)!.links[a]).toBe("s");
+  });
+  it("a run of parallel links makes one group of all its blocks", async () => {
+    await editing();
+    const [a, b, c] = occupied();
+    for (const x of [a, b]) { await menuFor(x); await fireEvent.click(screen.getByTestId("menu-parallel")); await tick(); }
+    await waitFor(() => expect(screen.getByTestId("parallel-group").getAttribute("data-slots")).toBe(`${a},${b},${c}`));
+    expect(screen.getAllByTestId("parallel-group")).toHaveLength(1);
+  });
+  it("on a pedal, a parallel link is sent like any other chain edit", async () => {
+    await editing();
+    store.source = "usb";
+    const spy = vi.spyOn(await import("./lib/api"), "setChain");
+    const [a] = occupied();
+    await menuFor(a);
+    await fireEvent.click(screen.getByTestId("menu-parallel"));
+    await waitFor(() => expect(spy).toHaveBeenCalledTimes(1));
+    expect(JSON.stringify(spy.mock.calls[0][0])).toContain('"p"');
+    expect(store.notice).toBeFalsy();
+    spy.mockRestore();
+    store.source = "sim";
   });
   it("dropping a block on a wire moves it in series; a wire that would shift a fixed block is refused", async () => {
     await editing();
