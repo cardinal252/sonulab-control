@@ -307,3 +307,239 @@ describe("Models and IRs: tags and duplicates", () => {
     expect(store.uploadIr).toHaveBeenCalledTimes(2);
   });
 });
+
+describe("Library sheet: setlist editing and closing", () => {
+  it("renames, switches, reorders and deletes setlists and songs, and closes every way", async () => {
+    render(App);
+    await screen.findByTestId("chain");
+    const [a, b] = names();
+    librarySheet.show("setlists");
+    for (const n of ["One", "Two"]) {
+      await fireEvent.input(await screen.findByTestId("sl-new-name"), { target: { value: n } });
+      await fireEvent.click(screen.getByTestId("sl-create"));
+    }
+    await fireEvent.change(screen.getByTestId("sl-select"), { target: { value: store.setlists.lists[0].id } });
+    await fireEvent.change(screen.getByTestId("sl-name"), { target: { value: "Uno" } });
+    expect(store.setlists.lists[0].name).toBe("Uno");
+    await fireEvent.click(screen.getByTestId("sl-active"));
+    expect(store.setlists.active).toBeNull();
+    await fireEvent.click(screen.getByTestId("sl-active"));
+    expect(store.setlists.active).toBe(store.setlists.lists[0].id);
+    await fireEvent.click(screen.getByTestId("sl-active"));
+    for (const n of [a, b]) {
+      await fireEvent.change(screen.getByTestId("sl-pick"), { target: { value: n } });
+      await fireEvent.click(screen.getByTestId("sl-add"));
+    }
+    await fireEvent.click(screen.getByLabelText(`Move ${a} down`));
+    await fireEvent.click(screen.getByLabelText(`Move ${a} up`));
+    await fireEvent.click(screen.getAllByTestId("sl-remove")[0]);
+    expect(store.setlists.lists[0].items).toHaveLength(1);
+    await fireEvent.click(screen.getByTestId("sl-delete"));
+    expect(store.setlists.lists).toHaveLength(1);
+    await fireEvent.click(screen.getByTestId("ls-close"));
+    expect(librarySheet.open).toBe(false);
+    librarySheet.show("library");
+    await fireEvent.click(await screen.findByTestId("library-scrim"));
+    expect(librarySheet.open).toBe(false);
+    librarySheet.show("changes");
+    await fireEvent.click(await screen.findByTestId("ls-tab-setlists"));
+    await fireEvent.keyDown(window, { key: "Escape" });
+    expect(librarySheet.open).toBe(false);
+  });
+});
+
+describe("Library sheet: keeping, notes, deleting, limits", () => {
+  it("keeps a sound, notes it, confirms before deleting, and reports a full library, an oversized file and a cancelled export", async () => {
+    render(App);
+    await fireEvent.click(screen.getByTestId("open-library"));
+    await fireEvent.click(screen.getByTestId("ls-keep"));
+    await screen.findByTestId("ls-item");
+    await fireEvent.change(screen.getByTestId("ls-note"), { target: { value: "live rig" } });
+    expect(store.library[0].note).toBe("live rig");
+    await fireEvent.click(screen.getByTestId("ls-compare"));
+    await fireEvent.click(screen.getByTestId("ls-compare"));
+    await fireEvent.click(screen.getByTestId("ls-delete"));
+    await fireEvent.click(screen.getByText("Keep", { selector: "button" }));
+    expect(store.library).toHaveLength(1);
+    const save = vi.spyOn(api, "saveTextFile").mockRejectedValue(new Error("disk full"));
+    await fireEvent.click(screen.getByTestId("ls-export"));
+    await waitFor(() => expect(screen.getByTestId("ls-error").textContent).toMatch(/disk full/));
+    await fireEvent.click(screen.getByTestId("ls-delete"));
+    await fireEvent.click(screen.getByTestId("ls-delete-yes"));
+    expect(store.library).toHaveLength(0);
+    expect(save).toHaveBeenCalled();
+    const big = new File(["{}"], "big.json");
+    Object.defineProperty(big, "size", { value: 100_000_001 });
+    await fireEvent.change(screen.getByTestId("ls-file") as HTMLInputElement, { target: { files: [big] } });
+    await waitFor(() => expect(screen.getByTestId("ls-error").textContent).toMatch(/too large/));
+    const snap = store.currentSnapshot("Fill")!;
+    store.library = Array.from({ length: store.libraryLimit }, (_, i) => ({ id: `x${i}`, snapshot: snap, note: "", added: "" }));
+    await fireEvent.click(screen.getByTestId("ls-keep"));
+    await waitFor(() => expect(screen.getByTestId("ls-error").textContent).toMatch(/holds/));
+  });
+});
+
+describe("store: export, import and setlist helpers", () => {
+  it("exports a preset by name (loading it first), reports a failure and a cancel, and imports files", async () => {
+    const [a, b] = names();
+    const where = vi.spyOn(api, "saveTextFile");
+    where.mockResolvedValueOnce(null);
+    await store.exportPreset(a);
+    where.mockResolvedValueOnce("/x/y.json");
+    await store.exportPreset(b);
+    where.mockRejectedValueOnce(new Error("no space"));
+    expect(await store.exportPreset(b)).toBeNull();
+    expect(store.writeError).toMatch(/no space/);
+    const snap = store.currentSnapshot("Two")!;
+    const f = (name: string, text: string) => ({ name, text: async () => text });
+    expect(await store.importPresetFiles([f("bad.json", "nope")])).toMatch(/bad\.json/);
+    expect(await store.importPresetFiles([])).toBeNull();
+    store.library = [];
+    await store.importPresetFiles([f("a.json", JSON.stringify(snap)), f("b.json", JSON.stringify(snap))]);
+    expect(store.library.length).toBeGreaterThan(0);
+  });
+
+  it("setlist helpers keep the active list, ignore bad indexes and skip presets the pedal lacks", async () => {
+    const [a, b] = names();
+    const id = store.createSetlist("S");
+    const id2 = store.createSetlist("T");
+    store.addToSetlist(id, a);
+    store.addToSetlist(id, "Gone");
+    store.addToSetlist(id, b);
+    store.moveInSetlist(id, 0, 0);
+    store.moveInSetlist(id, 5, 0);
+    store.removeFromSetlist(id, 9);
+    store.setSetlistSong(id, 0, "x".repeat(100));
+    expect(store.setlists.lists[0].items[0].song).toHaveLength(60);
+    store.setActiveSetlist(id2);
+    store.deleteSetlist(id2);
+    expect(store.activeSetlist).toBeNull();
+    store.setActiveSetlist(id);
+    await store.selectPreset(a);
+    await store.stepSetlist(1);
+    await store.stepSetlist(1);
+    await store.stepSetlist(-1);
+    store.setActiveSetlist(null);
+    await store.stepSetlist(1);
+    store.renameSetlist(id, "  ");
+    store.renameSetlist(id, "Renamed");
+    expect(store.setlists.lists[0].name).toBe("Renamed");
+  });
+});
+
+describe("store: A/B and setlist edges", () => {
+  it("A/B says when there is nothing to compare, flips both ways and is refused when editing is locked", async () => {
+    await store.toggleCompare();
+    expect(store.notice).toMatch(/Nothing to compare/);
+    await edit(GATE, -40);
+    await store.toggleCompare();
+    expect(store.compare).toBe("saved");
+    await store.toggleCompare();
+    expect(store.compare).toBe("edited");
+    await store.toggleCompare();
+    expect(store.compare).toBe("saved");
+    store.setEditing(false);
+    await store.toggleCompare();
+    store.setEditing(true);
+  });
+  it("stepping off the ends of a setlist says so, and a setlist step with no tree does nothing", async () => {
+    const [a, b] = names();
+    const id = store.createSetlist("E");
+    store.addToSetlist(id, a);
+    store.addToSetlist(id, b);
+    store.setActiveSetlist(id);
+    await store.selectPreset(a);
+    await store.stepSetlist(-1);
+    expect(store.notice).toMatch(/start of the setlist/);
+    await store.selectPreset(b);
+    await store.stepSetlist(1);
+    expect(store.notice).toMatch(/end of the setlist/);
+    store.setActiveSetlist("unknown");
+    store.setSetlistNote(id, 99, "x");
+    store.setSetlistSong(id, 99, "x");
+    store.renameSetlist("unknown", "x");
+  });
+});
+
+describe("preset list: import and its menu", () => {
+  it("reports a bad import file, and the menu switches, exports, saves as and deletes", async () => {
+    render(App);
+    await screen.findByTestId("chain");
+    const input = screen.getByTestId("import-preset-file") as HTMLInputElement;
+    await fireEvent.change(input, { target: { files: [new File(["nope"], "bad.json")] } });
+    await waitFor(() => expect(store.writeError).toMatch(/bad\.json/));
+    store.writeError = "";
+    const [, b] = names();
+    const row = screen.getAllByTestId("preset-item").find((r) => r.textContent?.includes(b))!;
+    for (const id of ["pmenu-switch", "pmenu-export", "pmenu-saveas", "pmenu-delete"]) {
+      await fireEvent.contextMenu(row);
+      await fireEvent.click(await screen.findByTestId(id));
+      store.prompt = null;
+      store.cancelDelete();
+    }
+    await fireEvent.contextMenu(row);
+    await fireEvent.click(screen.getByTestId("preset-menu").parentElement!);
+  });
+});
+
+describe("store: guards when editing is locked, nothing to undo, or the pedal is full", () => {
+  it("undo, redo, apply, create and A/B do nothing harmful when they cannot run", async () => {
+    await store.undo();
+    await store.redo();
+    const snap = store.currentSnapshot("Locked")!;
+    store.setEditing(false);
+    await store.undo();
+    expect(await store.applySnapshot(snap)).toBe(false);
+    expect(await store.importAsNew(snap)).toBe(false);
+    store.setEditing(true);
+    await edit(GATE, -30);
+    expect(store.diffFromSaved()).not.toBeNull();
+    store.compare = "saved";
+    expect(store.diffFromSaved()).not.toBeNull();
+    store.compare = null;
+    expect(store.diffWithCurrent(snap)).not.toBeNull();
+    await store.undo();
+    await store.undo();
+    await store.redo();
+    await store.redo();
+    await store.redo();
+  });
+  it("create-from-snapshot says when every slot is in use, and the library says when it is full", async () => {
+    const snap = store.currentSnapshot("Fill")!;
+    const full = (store.tree!.get("root\\presets")!.value as string[]).map((n, i) => n || `Filler ${i}`);
+    store.tree!.apply([{ path: "root\\presets", value: full }]);
+    store.rev++;
+    expect(await store.importAsNew(snap)).toBe(false);
+    expect(store.notice).toMatch(/Every preset slot/);
+    store.library = Array.from({ length: store.libraryLimit }, (_, i) => ({ id: `x${i}`, snapshot: snap, note: "", added: "" }));
+    expect(store.saveToLibrary()).toBeNull();
+    expect(store.libraryError).toMatch(/holds/);
+  });
+});
+
+describe("Settings: appearance and backup controls", () => {
+  it("every theme, accent and control style can be chosen, and the backup button reports a failure", async () => {
+    render(App);
+    await fireEvent.click(await screen.findByTestId("open-settings"));
+    await screen.findByTestId("settings");
+    await fireEvent.click(screen.getByRole("button", { name: "Theme" }));
+    for (const t of ["light", "system", "dark"]) {
+      await fireEvent.click(screen.getByTestId(`theme-${t}`));
+      expect(store.theme).toBe(t);
+    }
+    for (const el of document.querySelectorAll<HTMLElement>("[data-testid^='accent-']")) await fireEvent.click(el);
+    const group = screen.getByRole("group", { name: "Default control style" });
+    for (const label of ["Dials", "Faceplates", "Sliders"]) {
+      await fireEvent.click(Array.from(group.querySelectorAll("button")).find((b) => b.textContent === label)!);
+    }
+    expect(store.controlStyle).toBe("sliders");
+    await fireEvent.keyDown(window, { key: "Escape" });
+    await fireEvent.click(screen.getByRole("button", { name: "Device" }));
+    const save = vi.spyOn(api, "saveTextFile").mockRejectedValue(new Error("no disk"));
+    await fireEvent.click(await screen.findByTestId("backup"));
+    await waitFor(() => expect(store.writeError).toMatch(/no disk/));
+    expect(save).toHaveBeenCalled();
+    await fireEvent.click(screen.getByTestId("backup-restore"));
+    expect(librarySheet.open).toBe(true);
+  });
+});

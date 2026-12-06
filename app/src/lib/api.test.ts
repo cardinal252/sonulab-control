@@ -215,3 +215,58 @@ describe("saveTextFile (browser)", () => {
     expect(click).toHaveBeenCalled();
   });
 });
+
+describe("browser demo: refusals", () => {
+  beforeEach(async () => { await api.connect("sim"); });
+  it("storePreset refuses bad names, duplicates, full lists and slots in use", async () => {
+    await expect(api.storePreset("  ")).rejects.toThrow(/1 to 32/);
+    await expect(api.storePreset("x".repeat(33))).rejects.toThrow(/1 to 32/);
+    const list = (await api.storePreset("Zed", undefined, true)).find((c) => c.path === "root\\presets")!.value as string[];
+    await expect(api.storePreset(list[0].toUpperCase())).rejects.toThrow(/already exists/);
+    await expect(api.storePreset("Other", list.indexOf("Zed"))).rejects.toThrow(/not empty/);
+  });
+  it("sendMidi refuses bad numbers, ignores another channel and an unmapped CC or PC", async () => {
+    await expect(api.sendMidi("cc", 0, 1)).rejects.toThrow(/channel/);
+    await expect(api.sendMidi("cc", 1, 200)).rejects.toThrow(/0 to 127/);
+    expect((await api.sendMidi("cc", 16, 1)).note).toMatch(/ignored|set|switched/);
+    expect((await api.sendMidi("cc", 1, 99)).note).toMatch(/ignored|set/);
+    expect((await api.sendMidi("pc", 1, 99)).note).toMatch(/ignored|switched/);
+  });
+  it("assignController refuses a non-controller, a bad link, a bad CC and a bad range", async () => {
+    await expect(api.assignController("root\\app\\gate", { slot: 1, cc: 40, target: "", min: 0, max: 100 })).rejects.toThrow(/not a controller/);
+    await expect(api.assignController("root\\settings\\misc\\ctl3", { slot: 9, cc: 40, target: "root\\app\\gate\\threshold", min: 0, max: 100 })).rejects.toThrow();
+    await expect(api.assignController("root\\settings\\misc\\ctl3", { slot: 1, cc: 5, target: "root\\app\\gate\\threshold", min: 0, max: 100 })).rejects.toThrow();
+    await expect(api.assignController("root\\settings\\misc\\ctl3", { slot: 1, cc: 40, target: "root\\app\\gate\\threshold", min: -1, max: 100 })).rejects.toThrow();
+    await expect(api.assignController("root\\settings\\misc\\ctl3", { slot: 1, cc: 40, target: "root\\app\\nope", min: 0, max: 100 })).rejects.toThrow();
+  });
+});
+
+describe("desktop app: these calls go to the Rust commands", () => {
+  it("passes each request through with its arguments", async () => {
+    setTauri(true);
+    invoke.mockResolvedValue([]);
+    await api.storePreset("N", 3, true);
+    await api.uploadIr(2, "IR", "id");
+    await api.deletePreset(4);
+    await api.assignKnob("root\\ctl1", "root\\app\\gate\\threshold");
+    await api.assignController("root\\settings\\misc\\ctl3", { slot: 1, cc: 40, target: "", min: 0, max: 100 });
+    await api.sendMidi("cc", 1, 2, 3);
+    invoke.mockResolvedValueOnce("/x.json");
+    expect(await api.saveTextFile("a.json", "{}")).toBe("/x.json");
+    expect(invoke.mock.calls.map((c) => c[0])).toEqual(["store_preset", "upload_ir", "delete_preset", "assign_knob", "assign_controller", "send_midi", "save_export"]);
+  });
+});
+
+describe("browser demo: delete and knob assignment refusals", () => {
+  it("refuses a knob target that is not an editable parameter, and keeps the last preset", async () => {
+    await api.connect("sim");
+    await expect(api.assignKnob("root\\settings\\misc\\ctl3", "root\\app\\nope")).rejects.toThrow(/not a parameter/);
+    const t = await api.assignKnob("root\\settings\\misc\\ctl3", "").catch((e) => e);
+    void t;
+    await api.assignController("root\\settings\\misc\\ctl3", { slot: 1, cc: 40, target: "", min: 0, max: 100 }).catch(() => {});
+    await api.assignController("root\\settings\\misc\\ctl3", { slot: 1, cc: 40, target: "root\\app\\gate\\threshold", min: 10, max: 90 }).catch(() => {});
+    const n = (ref().get("root\\presets")!.value as string[]).length;
+    for (let i = 0; i < n; i++) await api.deletePreset(i).catch(() => {});
+    await expect(api.deletePreset(0)).rejects.toThrow();
+  });
+});

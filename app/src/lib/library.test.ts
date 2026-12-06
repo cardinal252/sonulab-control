@@ -70,3 +70,46 @@ describe("model notes", () => {
     expect(loadModelNotes("PRO")).toEqual({ a: { tags: ["x".repeat(24)], note: "", sentAs: undefined } });
   });
 });
+
+describe("stored data that is damaged or odd", () => {
+  beforeEach(() => localStorage.clear());
+  it("the library survives garbage, drops entries it cannot read and trims long fields", () => {
+    localStorage.setItem("stomp.library", "not json");
+    expect(loadLibrary()).toEqual([]);
+    localStorage.setItem("stomp.library", JSON.stringify({ not: "a list" }));
+    expect(loadLibrary()).toEqual([]);
+    const sn = snap("Keep");
+    localStorage.setItem("stomp.library", JSON.stringify([{ id: 5 }, { id: "bad", snapshot: { nope: 1 } }, { id: "ok", snapshot: sn, note: "n".repeat(900) }, { id: "ok2", snapshot: sn, note: 7, added: 3 }]));
+    const got = loadLibrary();
+    expect(got.map((e) => e.id)).toEqual(["ok", "ok2"]);
+    expect(got[0].note).toHaveLength(500);
+    expect(got[1]).toMatchObject({ note: "", added: "" });
+    expect(() => addToLibrary(Array.from({ length: MAX_ENTRIES }, () => got[0]), sn)).toThrow(/holds/);
+  });
+  it("setlists and model notes survive garbage, bad items and a stale active id", () => {
+    localStorage.setItem("stomp.setlists.D", "{{");
+    expect(loadSetlists("D")).toEqual({ lists: [], active: null });
+    localStorage.setItem("stomp.setlists.D", JSON.stringify({ lists: [{ id: "a", name: "A", items: [{ preset: "P", note: 4, song: 9 }, { nope: 1 }] }, { id: 3 }], active: "gone" }));
+    const s = loadSetlists("D");
+    expect(s.lists).toHaveLength(1);
+    expect(s.lists[0].items).toEqual([{ preset: "P", note: "", song: "" }]);
+    expect(s.active).toBeNull();
+    expect(newSetlist("   ").name).toBe("Setlist");
+    localStorage.setItem("stomp.modelnotes.D", "x");
+    expect(loadModelNotes("D")).toEqual({});
+    localStorage.setItem("stomp.modelnotes.D", JSON.stringify({ a: null, b: "s", c: { tags: "no", note: 1 }, d: { tags: ["t", 5], note: "n", sentAs: "S" } }));
+    const m = loadModelNotes("D");
+    expect(Object.keys(m).sort()).toEqual(["c", "d"]);
+    expect(m.c).toMatchObject({ tags: [], note: "" });
+    expect(m.d).toMatchObject({ tags: ["t"], sentAs: "S" });
+  });
+  it("setlistStep walks both ways, skips missing presets and stops at the ends", () => {
+    const l = { id: "x", name: "x", items: ["A", "B", "C"].map((preset) => ({ preset, note: "", song: "" })) };
+    const has = (n: string) => n !== "B";
+    expect(setlistStep(l, "A", 1, has)).toBe("C");
+    expect(setlistStep(l, "C", -1, has)).toBe("A");
+    expect(setlistStep(l, "C", 1, has)).toBeNull();
+    expect(setlistStep(l, "other", 1, has)).toBe("A");
+    expect(setlistStep(l, "other", -1, has)).toBeNull();
+  });
+});

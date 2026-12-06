@@ -92,3 +92,39 @@ describe("plan", () => {
     expect(p.skipped[0].path).toBe(ROUTER);
   });
 });
+
+describe("snapshot validation and planning, odd inputs", () => {
+  const ok = () => JSON.parse(serializeSnapshot(captureSnapshot(fresh(), { name: "N" })));
+  const parse = (o: unknown) => parseSnapshot(JSON.stringify(o));
+  it("rejects each kind of damage with a reason, and trims optional fields", () => {
+    expect(() => parse({ ...ok(), name: "  " })).toThrow(/valid preset name/);
+    expect(() => parse({ ...ok(), values: null })).toThrow(/missing its values/);
+    expect(() => parse({ ...ok(), values: { "root\\other": 1 } })).toThrow(/Unexpected path/);
+    expect(() => parse({ ...ok(), values: { "root\\app\\x": NaN } })).toThrow(/Bad value/);
+    expect(() => parse({ ...ok(), values: { "root\\app\\x": true } })).toThrow(/Bad value/);
+    expect(() => parse({ ...ok(), models: { "root\\app\\x": 5 } })).toThrow(/Bad model/);
+    expect(() => parse({ ...ok(), router: [[1]] })).toThrow(/signal chain/);
+    expect(() => parse({ ...ok(), version: 99 })).toThrow(/version 99/);
+    const s = parse({ ...ok(), created: 5, firmware: "f".repeat(90) });
+    expect(s.created).toBe("");
+    expect(s.firmware).toHaveLength(40);
+  });
+  it("plans around a bad chain, a bad value and an unknown model slot or model", () => {
+    const t = fresh();
+    const s = ok();
+    s.router = [["no\\such\\block"]];
+    s.values[GATE] = "not a number";
+    s.models["root\\app\\nothing\\model"] = "X";
+    const plan = planApply(t, parseSnapshot(JSON.stringify(s)));
+    const why = plan.skipped.map((k) => k.path);
+    expect(why).toContain(ROUTER);
+    expect(why).toContain(GATE);
+    expect(why).toContain("root\\app\\nothing\\model");
+    const m = ok();
+    const slot = Object.keys(m.models)[0];
+    if (slot) {
+      m.models[slot] = "A model nobody holds";
+      expect(planApply(fresh(), parseSnapshot(JSON.stringify(m))).skipped.some((k) => k.path === slot)).toBe(true);
+    }
+  });
+});
