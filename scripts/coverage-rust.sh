@@ -17,7 +17,8 @@
 #   app/src-tauri/src/bridge_hw_tests.rs  the #[ignore]d MIDI-loopback / real-pedal tests included into bridge.rs's
 #                                 test module; they only run by hand with an IAC port or a pedal attached.
 # Left IN the numbers but not fully coverable (each spot carries a `// coverage:` comment):
-#   app/src-tauri/src/lib.rs      the #[tauri::command] wrappers, start_tuner's thread and run()
+#   app/src-tauri/src/{lib,session,device,discovery,export,tuner}.rs
+#                                 the #[tauri::command] wrappers, start_tuner's thread and run()
 #                                 need a live AppHandle/window; all logic behind them is tested.
 #   crates/core/src/serial.rs     opening a real USB port needs the device (the transport itself
 #                                 is tested over a pseudo-terminal).

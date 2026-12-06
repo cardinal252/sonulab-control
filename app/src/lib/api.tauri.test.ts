@@ -57,6 +57,29 @@ describe("MIDI bridge in the desktop app", () => {
     offs.forEach((o) => expect(o).toHaveBeenCalled());
   });
 
+  it("releases the listeners it did register when a later one cannot be set up", async () => {
+    const off = vi.fn();
+    listen.mockResolvedValueOnce(off).mockRejectedValueOnce(new Error("no events"));
+    await expect(api.bridgeStart("IAC", [], { change() {}, seen() {}, error() {} })).rejects.toThrow("no events");
+    expect(off).toHaveBeenCalledTimes(1);
+    expect(invoke).not.toHaveBeenCalled();
+  });
+
+  it("reports IR upload progress while it runs and stops listening afterwards", async () => {
+    const handlers: Record<string, (e: { payload: unknown }) => void> = {};
+    const off = vi.fn();
+    listen.mockImplementation(async (name: string, h: (e: { payload: unknown }) => void) => { handlers[name] = h; return off; });
+    invoke.mockImplementation(async () => { handlers["ir-progress"]({ payload: { done: 3, total: 65 } }); return []; });
+    const seen: [number, number][] = [];
+    await api.uploadIr(2, "IR", "irs/a.wav", (d, t) => seen.push([d, t]));
+    expect(seen).toEqual([[3, 65]]);
+    expect(off).toHaveBeenCalledTimes(1);
+    // and when the upload fails
+    invoke.mockRejectedValueOnce(new Error("refused"));
+    await expect(api.uploadIr(2, "IR", "irs/a.wav", () => {})).rejects.toThrow("refused");
+    expect(off).toHaveBeenCalledTimes(2);
+  });
+
   it("drops its listeners when Rust refuses to start", async () => {
     const off = vi.fn();
     listen.mockResolvedValue(off);

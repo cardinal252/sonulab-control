@@ -456,6 +456,38 @@ fn an_ir_is_uploaded_into_an_empty_slot_and_listed() {
 }
 
 #[test]
+fn an_ir_upload_reports_each_chunk_as_it_is_acknowledged() {
+    let mut c = client();
+    let mut t = c.browse("root").unwrap();
+    let slot = ir_names(&t).iter().position(String::is_empty).unwrap();
+    let mut seen = Vec::new();
+    c.upload_ir_with(
+        &mut t,
+        slot,
+        "Progress IR",
+        &ir_wav(48_000, 1, 3000),
+        &mut |done, total| seen.push((done, total)),
+    )
+    .unwrap();
+    let total = seen[0].1;
+    assert_eq!(seen[0], (0, total), "starts at zero");
+    assert_eq!(*seen.last().unwrap(), (total, total), "ends complete");
+    assert!(
+        seen.windows(2).all(|w| w[1].0 == w[0].0 + 1),
+        "one step per chunk"
+    );
+    // a refused upload reports nothing
+    let mut none = 0;
+    let taken = ir_names(&t).iter().position(|n| !n.is_empty()).unwrap();
+    assert!(c
+        .upload_ir_with(&mut t, taken, "X", &ir_wav(48_000, 1, 3000), &mut |_, _| {
+            none += 1
+        })
+        .is_err());
+    assert_eq!(none, 0);
+}
+
+#[test]
 fn an_ir_upload_that_is_refused_changes_nothing() {
     let mut c = client();
     let mut t = c.browse("root").unwrap();

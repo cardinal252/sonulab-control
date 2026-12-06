@@ -184,8 +184,20 @@ function blankChanges(t: Tree): ValueChange[] {
 
 /** Put a library IR (`irs/<file>.wav`) in the empty IR slot `slot` under `name`. SIMULATOR ONLY: the chunked upload was
  * captured from VoidX against the fake pedal, never against a real one. The browser demo only renames the slot. */
-export async function uploadIr(slot: number, name: string, id: string): Promise<ValueChange[]> {
-  if (inTauri()) return invoke<ValueChange[]>("upload_ir", { slot, name, id });
+export async function uploadIr(slot: number, name: string, id: string, onProgress?: (done: number, total: number) => void): Promise<ValueChange[]> {
+  if (inTauri()) {
+    // Over Bluetooth the chunks take several seconds: the backend reports each one as an `ir-progress` event.
+    let off: (() => void) | undefined;
+    if (onProgress) {
+      const { listen } = await import("@tauri-apps/api/event");
+      off = await listen<{ done: number; total: number }>("ir-progress", (e) => onProgress(e.payload.done, e.payload.total));
+    }
+    try {
+      return await invoke<ValueChange[]>("upload_ir", { slot, name, id });
+    } finally {
+      off?.();
+    }
+  }
   const t = need();
   const list = [...(t.get("root\\ir_list")?.value as string[])];
   if (slot < 0 || slot >= list.length) throw new Error(`there is no IR slot ${slot}`);
@@ -390,12 +402,11 @@ export async function bridgePorts(): Promise<string[]> {
 export async function bridgeStart(port: string, rules: BridgeRuleDto[], on: { change: (c: ValueChange[]) => void; seen: (s: MidiSeen) => void; error: (m: string) => void }): Promise<() => void> {
   if (!inTauri()) throw new Error("The MIDI bridge needs the desktop app");
   const { listen } = await import("@tauri-apps/api/event");
-  const offs = [
-    await listen<ValueChange[]>("bridge-change", (e) => on.change(e.payload)),
-    await listen<MidiSeen>("bridge-midi", (e) => on.seen(e.payload)),
-    await listen<string>("bridge-error", (e) => on.error(String(e.payload))),
-  ];
+  const offs: (() => void)[] = [];
   try {
+    offs.push(await listen<ValueChange[]>("bridge-change", (e) => on.change(e.payload)));
+    offs.push(await listen<MidiSeen>("bridge-midi", (e) => on.seen(e.payload)));
+    offs.push(await listen<string>("bridge-error", (e) => on.error(String(e.payload))));
     await invoke("bridge_start", { port, rules });
   } catch (e) {
     offs.forEach((f) => f());

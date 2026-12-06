@@ -1,0 +1,361 @@
+//! The device session: the open transport and tree, how a connection is made and ended, reading values back, and the
+//! helpers every command uses.
+
+use super::*;
+
+pub(crate) const SIM_TREE: &str = include_str!("../../../tests/fixtures/pro_tree.txt");
+
+pub(crate) type Boxed = Box<dyn Transport + Send>;
+
+pub(crate) struct Session {
+    pub(crate) client: Client<Boxed>,
+    pub(crate) tree: Tree,
+    /// "usb", "ble", "wifi" or "sim". Unconfirmed protocol features are sim-only.
+    pub(crate) source: String,
+    /// Mirrors the UI's "Enable editing" lock; every write command refuses while it is off.
+    pub(crate) editing: bool,
+    /// Set when a read failed: the link is probably dead, so cleanup must not try to write to it
+    /// (that would block until the transport times out).
+    pub(crate) broken: bool,
+}
+
+#[derive(Default)]
+pub(crate) struct AppState(pub(crate) Mutex<Option<Session>>);
+
+#[derive(Serialize)]
+pub(crate) struct NodeDto {
+    pub(crate) path: String,
+    pub(crate) meta: Value,
+}
+
+#[derive(Serialize)]
+pub(crate) struct Snapshot {
+    pub(crate) source: String,
+    pub(crate) name: String,
+    pub(crate) version: String,
+    pub(crate) nodes: Vec<NodeDto>,
+}
+
+#[derive(Serialize, Debug, Clone)]
+pub(crate) struct ValueChange {
+    pub(crate) path: String,
+    pub(crate) value: Value,
+}
+
+pub(crate) fn err<E: std::fmt::Display>(e: E) -> String {
+    e.to_string()
+}
+
+/// Run blocking device work off the async runtime (serial/BLE calls can take seconds).
+pub(crate) async fn blocking<T: Send + 'static>(
+    f: impl FnOnce() -> Result<T, String> + Send + 'static,
+) -> Result<T, String> {
+    tauri::async_runtime::spawn_blocking(f).await.map_err(err)?
+}
+
+/// Run `f` on a blocking thread with the session (if any) locked.
+pub(crate) async fn with_session<T: Send + 'static>(
+    app: AppHandle,
+    f: impl FnOnce(Option<&mut Session>) -> Result<T, String> + Send + 'static,
+) -> Result<T, String> {
+    blocking(move || with_state(&app.state::<AppState>(), f)).await
+}
+
+pub(crate) fn with_state<T>(
+    state: &AppState,
+    f: impl FnOnce(Option<&mut Session>) -> Result<T, String>,
+) -> Result<T, String> {
+    let mut guard = state.0.lock().map_err(err)?;
+    f(guard.as_mut())
+}
+
+/// Switch the pedal's tuner off (if on) and drop the session, releasing the connection.
+pub(crate) fn close_session(mut old: Option<Session>) {
+    tuner_off_in(old.as_mut());
+}
+
+/// How long to look for the pedal on the network before suggesting a manual address.
+pub(crate) const DISCOVERY_WAIT: Duration = Duration::from_secs(5);
+
+/// The address to use for Wi-Fi: the one the user typed, else the first pedal that announces itself.
+pub(crate) fn wifi_address(address: Option<&str>) -> Result<String, String> {
+    if let Some(a) = address.map(str::trim).filter(|a| !a.is_empty()) {
+        return Ok(a.to_string());
+    }
+    // coverage: `discover` needs a pedal announcing itself over mDNS; `first_pedal` is tested.
+    first_pedal(stomp_core::net::discover(DISCOVERY_WAIT).map_err(err)?)
+}
+
+pub(crate) fn first_pedal(found: Vec<stomp_core::net::Found>) -> Result<String, String> {
+    found.into_iter().next().map(|f| f.address).ok_or_else(|| {
+        "No pedal found on this network. Check that it is on the same Wi-Fi, or enter its address (like 192.168.1.20:5555)."
+            .to_string()
+    })
+}
+
+// coverage: the Tauri runtime glue (`connect`, `blocking`, `with_session`, the `#[tauri::command]`
+// wrappers, `start_tuner`'s thread spawn, `run`) needs a live `AppHandle`/window; the logic they call is
+// in the plain `*_in` / `*_loop` / `open_session` functions that the unit tests drive directly.
+pub(crate) fn connect_blocking(
+    app: &AppHandle,
+    source: &str,
+    address: Option<&str>,
+) -> Result<Snapshot, String> {
+    connect_in(
+        &app.state::<AppState>(),
+        &app.state::<TunerPoll>(),
+        source,
+        address,
+    )
+}
+
+pub(crate) fn connect_in(
+    state: &AppState,
+    poll: &TunerPoll,
+    source: &str,
+    address: Option<&str>,
+) -> Result<Snapshot, String> {
+    // Release any previous session first: the pedal (BLE) accepts only one connection.
+    poll.0.fetch_add(1, Ordering::SeqCst);
+    let old = state.0.lock().map_err(err)?.take();
+    close_session(old);
+
+    let (session, snapshot) = open_session(source, address)?;
+    *state.0.lock().map_err(err)? = Some(session);
+    Ok(snapshot)
+}
+
+/// Open the transport for `source`, read the device info and tree, and build the session plus the
+/// snapshot the UI gets.
+pub(crate) fn open_session(
+    source: &str,
+    address: Option<&str>,
+) -> Result<(Session, Snapshot), String> {
+    let transport: Boxed = match source {
+        // coverage: needs a real USB StompStation
+        #[cfg(not(any(target_os = "ios", target_os = "android")))]
+        "usb" => match address.map(str::trim).filter(|a| !a.is_empty()) {
+            Some(port) => Box::new(SerialTransport::open(port).map_err(err)?),
+            None => Box::new(SerialTransport::open_first().map_err(err)?),
+        },
+        #[cfg(any(target_os = "ios", target_os = "android"))]
+        "usb" => return Err("USB serial is not available on this platform".into()),
+        // coverage: needs a real Bluetooth adapter and pedal
+        #[cfg(not(target_os = "android"))]
+        "ble" => Box::new(BleTransport::connect_first().map_err(err)?),
+        #[cfg(target_os = "android")]
+        "ble" => return Err("Bluetooth is not available on this platform".into()),
+        "wifi" => Box::new(TcpTransport::connect(&wifi_address(address)?).map_err(err)?),
+        "sim" => Box::new(SimDevice::from_browse(SIM_TREE).map_err(err)?),
+        other => return Err(format!("unknown source: {other}")),
+    };
+    let mut client = Client::new(transport);
+    let info = client.info().map_err(err)?;
+    let tree = client.browse("root").map_err(err)?;
+    let nodes = snapshot_nodes(&tree);
+    Ok((
+        Session {
+            client,
+            tree,
+            source: source.to_string(),
+            editing: true,
+            broken: false,
+        },
+        Snapshot {
+            source: source.to_string(),
+            name: info.name,
+            version: info.version,
+            nodes,
+        },
+    ))
+}
+
+/// Last four characters only, never a byte slice (ids are ASCII, but this must not panic on
+/// anything else).
+pub(crate) fn mask_tail(s: &str) -> String {
+    let n = s.chars().count();
+    if n == 0 {
+        return String::new();
+    }
+    format!(
+        "•••• {}",
+        s.chars().skip(n.saturating_sub(4)).collect::<String>()
+    )
+}
+
+/// Values that must never reach the webview or the IPC channel: the licence, key, password and
+/// anything under `wifi`. The device id is sent masked (last four characters).
+pub(crate) fn is_secret(path: &str) -> bool {
+    let p = path.to_ascii_lowercase();
+    p == "root\\sys\\key"
+        || p == "root\\sys\\pwd"
+        || p == "root\\sys\\_license"
+        || p == "root\\sys\\wifi"
+        || p.starts_with("root\\sys\\wifi\\")
+}
+
+/// The node list for the UI, with secrets stripped and the id masked. Names, version, arch and
+/// author are kept.
+pub(crate) fn snapshot_nodes(tree: &Tree) -> Vec<NodeDto> {
+    tree.iter()
+        .map(|n| {
+            let mut meta = n.meta.clone();
+            let lower = n.path.to_ascii_lowercase();
+            let new = if is_secret(&n.path) {
+                Some(Value::String(String::new()))
+            } else if lower == "root\\sys\\_id" {
+                Some(Value::String(mask_tail(n.value.as_str().unwrap_or(""))))
+            } else {
+                None
+            };
+            if let (Some(v), Some(m)) = (new, meta.as_object_mut()) {
+                // `def` repeats the value on these nodes, so it is replaced too.
+                for k in ["value", "def"] {
+                    if m.contains_key(k) {
+                        m.insert(k.into(), v.clone());
+                    }
+                }
+            }
+            NodeDto {
+                path: n.path.clone(),
+                meta,
+            }
+        })
+        .collect()
+}
+
+/// Sets the flag back to false when dropped.
+pub(crate) struct ClearOnDrop<'a>(pub(crate) &'a AtomicBool);
+
+impl Drop for ClearOnDrop<'_> {
+    fn drop(&mut self) {
+        self.0.store(false, Ordering::SeqCst);
+    }
+}
+
+/// Runs `f` unless another connect is in progress; the flag is cleared afterwards, even if `f` panics,
+/// so later connects are not refused for good.
+pub(crate) fn connect_guarded<T>(
+    flag: &AtomicBool,
+    f: impl FnOnce() -> Result<T, String>,
+) -> Result<T, String> {
+    if flag.swap(true, Ordering::SeqCst) {
+        return Err("already connecting".to_string());
+    }
+    let _clear = ClearOnDrop(flag);
+    f()
+}
+
+/// Connect to the pedal over USB (`usb`), Bluetooth LE (`ble`), Wi-Fi (`wifi`, optionally at
+/// `address` as `host:port`, else discovered) or to the built-in simulator (`sim`).
+#[tauri::command]
+pub async fn connect(
+    source: String,
+    address: Option<String>,
+    app: AppHandle,
+) -> Result<Snapshot, String> {
+    blocking(move || {
+        // One connect at a time: two racing would fight over the single USB/BLE connection.
+        connect_guarded(&app.state::<TunerPoll>().1, || {
+            connect_blocking(&app, &source, address.as_deref())
+        })
+    })
+    .await
+}
+
+pub(crate) fn refresh_in(session: Option<&mut Session>) -> Result<Vec<ValueChange>, String> {
+    let s = session.ok_or("not connected")?;
+    match s.client.refresh_changes(&mut s.tree, "root\\app") {
+        Ok(c) => Ok(changes(c)),
+        Err(e) => {
+            s.broken = true;
+            Err(err(e))
+        }
+    }
+}
+
+/// Re-read the live values under `root\app` and return only what changed.
+#[tauri::command]
+pub async fn refresh(app: AppHandle) -> Result<Vec<ValueChange>, String> {
+    with_session(app, refresh_in).await
+}
+
+/// Re-read a handful of parameters (Live mode's four dials). Read-only, and limited to `root\\app`.
+pub(crate) fn refresh_paths_in(
+    session: Option<&mut Session>,
+    paths: &[String],
+) -> Result<Vec<ValueChange>, String> {
+    let s = session.ok_or("not connected")?;
+    if paths.len() > 8
+        || paths
+            .iter()
+            .any(|p| !p.to_ascii_lowercase().starts_with("root\\app\\"))
+    {
+        return Err("only a few root\\app parameters can be re-read this way".into());
+    }
+    let mut out = Vec::new();
+    for p in paths {
+        match s.client.refresh_changes(&mut s.tree, p) {
+            Ok(c) => out.extend(changes(c)),
+            Err(e) => return Err(note_link(s, e)),
+        }
+    }
+    Ok(out)
+}
+
+#[tauri::command]
+pub async fn refresh_paths(paths: Vec<String>, app: AppHandle) -> Result<Vec<ValueChange>, String> {
+    with_session(app, move |s| refresh_paths_in(s, &paths)).await
+}
+
+/// A timeout or I/O error means the link is probably dead: remember it so cleanup does not block on it.
+pub(crate) fn note_link(s: &mut Session, e: stomp_core::Error) -> String {
+    if matches!(e, stomp_core::Error::Timeout | stomp_core::Error::Io(_)) {
+        s.broken = true;
+    }
+    err(e)
+}
+
+pub(crate) fn require_editing(s: &Session) -> Result<(), String> {
+    if s.editing {
+        Ok(())
+    } else {
+        Err("editing is not enabled".into())
+    }
+}
+
+pub(crate) fn changes(list: Vec<(String, Value)>) -> Vec<ValueChange> {
+    list.into_iter()
+        .map(|(path, value)| ValueChange { path, value })
+        .collect()
+}
+
+pub(crate) fn editable(session: Option<&mut Session>) -> Result<&mut Session, String> {
+    let s = session.ok_or("not connected")?;
+    require_editing(s)?;
+    Ok(s)
+}
+
+#[tauri::command]
+pub async fn set_editing(on: bool, app: AppHandle) -> Result<(), String> {
+    with_session(app, move |s| set_editing_in(s, on)).await
+}
+
+pub(crate) fn set_editing_in(session: Option<&mut Session>, on: bool) -> Result<(), String> {
+    if let Some(s) = session {
+        s.editing = on;
+    }
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn disconnect(app: AppHandle) -> Result<(), String> {
+    app.state::<TunerPoll>().0.fetch_add(1, Ordering::SeqCst);
+    blocking(move || disconnect_in(&app.state::<AppState>())).await
+}
+
+pub(crate) fn disconnect_in(state: &AppState) -> Result<(), String> {
+    let old = state.0.lock().map_err(err)?.take();
+    close_session(old); // skips the tuner-off write when the link is known to be dead
+    Ok(())
+}

@@ -199,7 +199,7 @@
                         <label class="f"><span>Slot</span><select bind:value={d.slot} data-testid="mm-send-slot" aria-label="IR slot">{#each slots as n (n)}<option value={n}>{n + 1}</option>{/each}</select></label>
                         <label class="f grow"><span>Name on the pedal</span><input type="text" maxlength="32" bind:value={d.name} data-testid="mm-send-name" aria-label="Name on the pedal" /></label>
                         {#if d.dup}<label class="f dup" data-testid="mm-dup"><span>Already on the pedal as “{d.dup}”</span><span class="chk"><input type="checkbox" bind:checked={d.force} data-testid="mm-send-again" /> Send again</span></label>{/if}
-                        <button type="button" class="pill-btn primary" disabled={d.busy || !d.name.trim() || d.slot < 0 || (!!d.dup && !d.force)} data-testid="mm-send-go" onclick={() => models.sendNow()}>{d.busy ? "Sending…" : "Send"}</button>
+                        <button type="button" class="pill-btn primary" disabled={d.busy || !d.name.trim() || d.slot < 0 || (!!d.dup && !d.force)} data-testid="mm-send-go" onclick={() => models.sendNow()}>{d.busy ? `Sending… ${Math.round(d.progress * 100)}%` : "Send"}</button>
                       {/if}
                       <button type="button" class="pill-btn" data-testid="mm-send-cancel" onclick={() => { models.send = null; }}>Cancel</button>
                     </div>

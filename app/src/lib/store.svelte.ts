@@ -1,23 +1,26 @@
 import * as api from "./api";
-import { TunerSmoother, type TunerSample } from "./tuner";
+import type { TunerSample } from "./tuner";
 import { GLOBAL_EQ } from "./globalEq";
-import { Tree, chainSlots, footswitchCount, currentPreset, presetList as presetListOf, presetSlots, isBlockOn, isEditable, validateWrite } from "./model";
-import { LOCKED_NOTICE, chainFromValue, inParallel, leftParallel, parallelLane, ROUTER, chainToValue, inserted, insertedAt, moved, parseChain, removed, seriesGroup, swapped, withLink } from "./chain";
+import { Tree, footswitchCount, currentPreset, presetList as presetListOf, presetSlots, isBlockOn, isEditable, validateWrite } from "./model";
+import { LOCKED_NOTICE, inParallel, leftParallel, parallelLane, ROUTER, chainToValue, inserted, insertedAt, moved, parseChain, removed, seriesGroup, swapped, withLink } from "./chain";
 import { availability, effectiveBlock, freeInstance, type PickerEntry } from "./blocks";
-import { applyAppearance, checkedAccent, loadAccent, loadControlStyle, loadBridge, saveBridge, loadDevMode, saveDevMode, loadChainView, saveChainView, type ChainView, type BridgeRule, loadSidebar, loadTheme, loadTunerStyle, saveAccent, saveControlStyle, saveSidebar, saveTheme, saveTunerStyle, type ControlStyle, type Theme, type TunerStyle } from "./prefs";
+import { applyAppearance, checkedAccent, loadAccent, loadControlStyle, loadDevMode, saveDevMode, loadChainView, saveChainView, type ChainView, type BridgeRule, loadSidebar, loadTheme, saveAccent, saveControlStyle, saveSidebar, saveTheme, type ControlStyle, type Theme, type TunerStyle } from "./prefs";
 import { hardwareBlock } from "./policy";
-import { EditHistory } from "./history";
-import { captureSnapshot, diffSnapshots, pathLabel, planApply, serializeSnapshot, snapshotFileName, type ApplyPlan, type Snapshot, type SnapshotDiff } from "./snapshot";
-import { MAX_ENTRIES, SONG_NOTE_MAX, addToLibrary, parseImport, loadLibrary, loadSetlists, newSetlist, saveLibrary, saveSetlists, serializeBackup, setlistStep, type Backup, type LibraryEntry, type Setlist, type SetlistState } from "./library";
-import { KNOB_CONTROLLERS, liveParamPaths } from "./live";
+import { UndoCompare } from "./undo.svelte";
+import { pathLabel, type Snapshot } from "./snapshot";
+import { loadSetlists } from "./library";
+import { SnapshotLibrary } from "./library.svelte";
+import { Setlists } from "./setlists.svelte";
+import { MidiBridge } from "./bridge.svelte";
+import { KNOB_CONTROLLERS } from "./live";
+import { TunerLive, type View } from "./tunerlive.svelte";
 export { hardwareWritable } from "./policy";
 const POLL_MS = 1500;
 /** How long a notice stays on screen. */
 export const NOTICE_MS = 3000;
 /** At most this many notices show at once; the oldest goes first. */
 export const MAX_NOTICES = 4;
-/** Live mode re-reads its four dials this often (~5 Hz). */
-export const LIVE_POLL_MS = 200;
+export { LIVE_POLL_MS } from "./tunerlive.svelte";
 /** Minimum gap between writes to one node while dragging (~25/s). */
 export const WRITE_INTERVAL_MS = 40;
 
@@ -42,7 +45,6 @@ export const affectsPreset = (path: string) =>
  * while the editing lock is on. Nothing else gets this exemption.
  */
 export const LOCK_EXEMPT = new Set(["root\\settings\\tuner\\on_off", "root\\settings\\tuner\\tuner\\ref"]);
-const TUNER_ON = "root\\settings\\tuner\\on_off";
 
 export type DiscardVerb = "switch" | "disconnect" | "reorder" | "create" | "quit";
 export interface DiscardPrompt {
@@ -81,53 +83,25 @@ class AppStore {
   setChainView(v: ChainView) { this.chainView = v; saveChainView(v); }
   get facesView(): boolean { return this.chainView === "faces"; }
 
-  /**
-   * MIDI bridge (desktop app): CCs arriving on a computer MIDI port move parameters live. Changes are applied to the tree
-   * but never mark the preset as edited and are never saved: choosing a preset brings back what is stored.
-   */
-  bridgePort = $state(loadBridge().port);
-  bridgeRules = $state<BridgeRule[]>(loadBridge().rules);
-  bridgeOn = $state(false);
-  bridgeError = $state("");
-  bridgeSeen = $state<api.MidiSeen | null>(null);
+  /** MIDI bridge (desktop app); see bridge.svelte.ts. The members below forward to it. */
+  readonly #bridge = new MidiBridge({ connected: () => !!this.tree, applyChanges: (c) => this.#applyChanges(c) });
+  get bridgePort() { return this.#bridge.port; }
+  set bridgePort(v) { this.#bridge.port = v; }
+  get bridgeRules() { return this.#bridge.rules; }
+  set bridgeRules(v) { this.#bridge.rules = v; }
+  get bridgeOn() { return this.#bridge.on; }
+  set bridgeOn(v) { this.#bridge.on = v; }
+  get bridgeError() { return this.#bridge.error; }
+  set bridgeError(v) { this.#bridge.error = v; }
+  get bridgeSeen() { return this.#bridge.seen; }
+  set bridgeSeen(v) { this.#bridge.seen = v; }
   /** The rule being learned: the next CC seen on the port fills in its channel and CC. */
-  bridgeLearn = $state<number | null>(null);
-  #bridgeOff: (() => void) | null = null;
-  #saveBridge() { saveBridge({ port: this.bridgePort, rules: this.bridgeRules.map((r) => ({ ...r })) }); }
-  #bridgeDto() { return this.bridgeRules.filter((r) => r.target).map((r) => ({ ...r })); }
-  async setBridgeRules(rules: BridgeRule[]) {
-    this.bridgeRules = rules;
-    this.#saveBridge();
-    if (!this.bridgeOn) return;
-    try { await api.bridgeSetRules(this.#bridgeDto()); this.bridgeError = ""; } catch (e) { this.bridgeError = e instanceof Error ? e.message : String(e); }
-  }
-  setBridgePort(port: string) { this.bridgePort = port; this.#saveBridge(); }
-  async startBridge() {
-    if (!this.tree || this.bridgeOn) return;
-    this.bridgeError = "";
-    try {
-      this.#bridgeOff = await api.bridgeStart(this.bridgePort, this.#bridgeDto(), {
-        change: (c) => this.#applyChanges(c), // not `dirty`: a live change is not an edit of the preset
-        seen: (s) => {
-          this.bridgeSeen = s;
-          if (this.bridgeLearn !== null && this.bridgeRules[this.bridgeLearn]) {
-            const rules = this.bridgeRules.map((r, i) => (i === this.bridgeLearn ? { ...r, channel: s.channel, cc: s.cc } : r));
-            this.bridgeLearn = null;
-            void this.setBridgeRules(rules);
-          }
-        },
-        error: (m) => (this.bridgeError = m),
-      });
-      this.bridgeOn = true;
-    } catch (e) {
-      this.bridgeError = e instanceof Error ? e.message : String(e);
-    }
-  }
-  async stopBridge() {
-    this.#bridgeOff?.(); this.#bridgeOff = null;
-    this.bridgeOn = false; this.bridgeLearn = null;
-    try { await api.bridgeStop(); } catch (e) { this.bridgeError = e instanceof Error ? e.message : String(e); }
-  }
+  get bridgeLearn() { return this.#bridge.learn; }
+  set bridgeLearn(v) { this.#bridge.learn = v; }
+  setBridgeRules(rules: BridgeRule[]) { return this.#bridge.setRules(rules); }
+  setBridgePort(port: string) { this.#bridge.setPort(port); }
+  startBridge() { return this.#bridge.start(); }
+  stopBridge() { return this.#bridge.stop(); }
   /**
    * Whether to show features that are not confirmed on a real pedal yet (model select, Settings actions, the MIDI test,
    * knob assignment). They work in the simulator and the demo, so they show there; on a pedal they stay hidden until
@@ -175,57 +149,55 @@ class AppStore {
   /** The "Delete this preset?" question while one is open. */
   deleteDialog = $state<{ slot: number; name: string } | null>(null);
   /** Main view or the full-screen Settings sheet, and which of its sections is open. */
-  view = $state<"main" | "settings" | "tuner" | "live">("main");
-  /** The padlock as the user had it when Live mode was entered (restored on leaving). */
-  #editingBeforeLive = false;
-  tunerStyle = $state<TunerStyle>(loadTunerStyle());
+  view = $state<View>("main");
   settingsSection = $state(0);
 
-  // ---- Undo, redo and A/B compare ----
-  readonly history = new EditHistory();
-  /** Mirrors of the history for the UI (it is plain bookkeeping, not reactive). */
-  canUndo = $state(false);
-  canRedo = $state(false);
-  undoLabel = $state("");
-  redoLabel = $state("");
-  /** A/B compare: null = not comparing; otherwise which side is showing on the pedal. */
-  compare = $state<"saved" | "edited" | null>(null);
-  /** The preset as last loaded or saved (what A/B calls "saved"); captured on the way in, never written. */
-  #baseline: Snapshot | null = null;
-  #edited: Snapshot | null = null;
-  /** True while undo, redo or A/B is writing, so those writes are not recorded as new edits. */
-  #replaying = false;
+  // ---- Undo, redo, A/B compare and snapshot apply (undo.svelte.ts) ----
+  readonly #undo = new UndoCompare({
+    tree: () => this.tree, version: () => this.version, source: () => this.source,
+    busy: () => this.busy, dirty: () => this.dirty, setDirty: (v) => { this.dirty = v; },
+    setNotice: (t) => { this.notice = t; }, notice: () => this.notice,
+    writeError: () => this.writeError, setWriteError: (t) => { this.writeError = t; },
+    requireEditing: (w) => this.requireEditing(w),
+    writeChain: (build) => this.#writeChain(build),
+    selectModel: (p, n) => this.selectModel(p, n),
+    setValue: (p, v) => this.setValue(p, v),
+    idle: () => this.#idle(),
+    confirmDiscard: (v) => this.confirmDiscard(v),
+    exclusive: (fn) => this.#exclusive(fn),
+    applyChanges: (c) => this.#applyChanges(c),
+    savePreset: () => this.savePreset(),
+    markStored: () => { this.dirty = false; this.#resetHistory(); },
+    rev: () => this.rev,
+  });
+  readonly history = this.#undo.history;
+  get canUndo() { return this.#undo.canUndo; }
+  get canRedo() { return this.#undo.canRedo; }
+  get undoLabel() { return this.#undo.undoLabel; }
+  get redoLabel() { return this.#undo.redoLabel; }
+  get compare() { return this.#undo.compare; }
+  set compare(v) { this.#undo.compare = v; }
+  get applyReport() { return this.#undo.applyReport; }
+  set applyReport(v) { this.#undo.applyReport = v; }
+  undo() { return this.#undo.undo(); }
+  redo() { return this.#undo.redo(); }
+  toggleCompare() { return this.#undo.toggleCompare(); }
+  diffFromSaved() { return this.#undo.diffFromSaved(); }
+  currentSnapshot(name?: string) { return this.#undo.currentSnapshot(name); }
+  diffWithCurrent(snap: Snapshot) { return this.#undo.diffWithCurrent(snap); }
+  applySnapshot(snap: Snapshot) { return this.#undo.applySnapshot(snap); }
+  importAsNew(snap: Snapshot) { return this.#undo.importAsNew(snap); }
+  /** Run a keyboard shortcut chosen by `shortcutFor`; true when it did something that should stop the key's default. */
+  runShortcut(a: "undo" | "redo" | "save" | "compare"): boolean {
+    if (this.status !== "connected" || this.view !== "main" || this.prompt || this.nameDialog || this.deleteDialog) return false;
+    if (a === "undo") void this.undo();
+    else if (a === "redo") void this.redo();
+    else if (a === "save") void this.savePreset();
+    else void this.toggleCompare();
+    return true;
+  }
+  #resetHistory() { this.#undo.reset(); }
   #idleWaiters: (() => void)[] = [];
-
-  #syncHistory() {
-    this.canUndo = this.history.canUndo;
-    this.canRedo = this.history.canRedo;
-    this.undoLabel = this.history.undoLabel;
-    this.redoLabel = this.history.redoLabel;
-  }
-  #resetHistory() {
-    this.history.reset();
-    this.compare = null;
-    this.#edited = null;
-    this.#syncHistory();
-    this.#captureBaseline();
-  }
-  #captureBaseline() {
-    this.#baseline = this.tree ? captureSnapshot(this.tree, { name: currentPreset(this.tree), firmware: this.version }) : null;
-  }
-  /** A real edit was made (not a replay): it ends any A/B comparison. */
-  #recorded() {
-    this.compare = null;
-    this.#edited = null;
-    this.#syncHistory();
-  }
-  /** Something other than a recorded edit changed the preset: undo can no longer reach the saved state. */
-  #unrecorded() {
-    this.history.markUnrecorded();
-    this.compare = null;
-    this.#edited = null;
-    this.#syncHistory();
-  }
   #notifyIdle() {
     if (this.#pending.size) return;
     const w = this.#idleWaiters.splice(0);
@@ -288,17 +260,13 @@ class AppStore {
     this.notice = "";
     this.busy = false;
     this.dirty = false;
-    this.history.reset();
-    this.compare = null;
-    this.#baseline = null;
-    this.#edited = null;
-    this.#syncHistory();
+    this.#undo.clear();
     this.backup = null;
     this.midiLog = [];
     this.nameDialog = null;
     this.deleteDialog = null;
-    this.#stopTunerPoll();
-    this.#stopLive();
+    this.#tl.stopTunerPoll();
+    this.#tl.stopLive();
     if (this.bridgeOn) await this.stopBridge();
     this.view = "main";
     this.settingsSection = 0;
@@ -346,78 +314,30 @@ class AppStore {
     this.#answer(c);
   }
 
-  /** Smooths the tuner readout; the view draws from it every animation frame. */
-  readonly tuner = new TunerSmoother();
-  #stopTuner: (() => void) | undefined;
-  /** Counts tuner opens so a slow start that was superseded cleans up after itself. */
-  #tunerOpen = 0;
-  /** The tuner is reachable from Live mode too; closing it returns there. */
-  #tunerFrom: "main" | "live" = "main";
-
-  /** Opens with the tuner off, like the original app; its power button is explicit. */
-  openTuner() {
-    this.#tunerFrom = this.view === "live" ? "live" : "main";
-    this.view = "tuner";
-    this.tuner.reset();
-    const open = ++this.#tunerOpen;
-    this.#stopTunerPoll(); // never leave an earlier subscription running
-    void api.startTuner((s) => this.tunerSample(s), (m) => { this.notice = `Tuner stopped: ${m}`; }).then((stop) => {
-      // Stale when the tuner was closed, or closed and reopened, while this was starting.
-      if (this.view === "tuner" && this.#tunerOpen === open) this.#stopTuner = stop;
-      else stop();
-    }, (e) => { if (this.#tunerOpen === open) this.notice = `Tuner stopped: ${e instanceof Error ? e.message : e}`; });
-  }
-  /** Feed one reading (from the Rust poll; tests call it directly). */
-  tunerSample(s: TunerSample, now = performance.now()) {
-    this.tuner.push(s, now);
-  }
-  #stopTunerPoll() {
-    this.#stopTuner?.();
-    this.#stopTuner = undefined;
-  }
-  setTunerStyle(v: TunerStyle) { this.tunerStyle = v; saveTunerStyle(v); }
-  /** Live mode: performance screen. Editing is locked while it is open and restored on leaving. */
-  enterLive() {
-    if (this.view === "live" || this.status !== "connected") return;
-    this.#editingBeforeLive = this.editing;
-    this.setEditing(false);
-    this.view = "live";
-    this.#startLive();
-  }
-  exitLive() {
-    if (this.view !== "live") return;
-    this.#stopLive();
-    this.view = "main";
-    this.setEditing(this.#editingBeforeLive);
-  }
-  /** While Live is open: re-read just the four knob parameters ~5 times a second so the dials follow the pedal's knobs. */
-  #liveTimer: ReturnType<typeof setInterval> | undefined;
-  #startLive() {
-    this.#stopLive();
-    const tick = async () => {
-      const tree = this.tree;
-      if (!tree || this.view !== "live" || this.#busy || this.busy) return;
-      this.#busy = true;
-      try {
-        const changes = await api.refreshPaths(liveParamPaths(tree));
-        if (this.tree === tree && this.view === "live" && tree.apply(changes)) this.rev++;
-      } catch { /* a missed tick is fine; the main poll reports a dead link */ } finally { this.#busy = false; }
-    };
-    this.#liveTimer = setInterval(() => void tick(), LIVE_POLL_MS);
-  }
-  #stopLive() {
-    if (this.#liveTimer) clearInterval(this.#liveTimer);
-    this.#liveTimer = undefined;
-  }
+  // ---- Tuner and Live mode (tunerlive.svelte.ts) ----
+  readonly #tl = new TunerLive({
+    view: () => this.view, setView: (v) => { this.view = v; },
+    connected: () => this.status === "connected",
+    tree: () => this.tree,
+    editing: () => this.editing, setEditing: (on) => this.setEditing(on),
+    writing: () => this.busy,
+    tryLock: () => { if (this.#busy) return false; this.#busy = true; return true; },
+    unlock: () => { this.#busy = false; },
+    applyChanges: (c) => this.#applyChanges(c),
+    setNotice: (t) => { this.notice = t; },
+    setValue: (p, v) => this.setValue(p, v),
+  });
+  readonly tuner = this.#tl.tuner;
+  get tunerStyle() { return this.#tl.tunerStyle; }
+  set tunerStyle(v) { this.#tl.tunerStyle = v; }
+  openTuner() { this.#tl.openTuner(); }
+  tunerSample(s: TunerSample, now = performance.now()) { this.#tl.tunerSample(s, now); }
+  setTunerStyle(v: TunerStyle) { this.#tl.setTunerStyle(v); }
+  closeTuner() { this.#tl.closeTuner(); }
+  enterLive() { this.#tl.enterLive(); }
+  exitLive() { this.#tl.exitLive(); }
   openSettings() { this.view = "settings"; }
   closeSettings() { this.view = "main"; }
-  /** Closing writes OFF if the tuner is on, so the pedal is never left in tuner mode. */
-  closeTuner() {
-    this.#stopTunerPoll();
-    this.view = this.#tunerFrom;
-    this.#tunerFrom = "main";
-    if (this.tree?.get(TUNER_ON)?.value === "ON") this.setValue(TUNER_ON, "OFF");
-  }
 
   /**
    * Device actions (Clear Chain, Load Default Chain, Factory reset). Not enabled yet in the simulator
@@ -543,7 +463,7 @@ class AppStore {
       try {
         this.#applyChanges(await api.selectModel(path, name));
         this.dirty = true;
-        if (!this.#replaying) { this.history.record(path, previous, name, pathLabel(tree, path)); this.#recorded(); }
+        if (!this.#undo.replaying) { this.history.record(path, previous, name, pathLabel(tree, path)); this.#undo.recorded(); }
       } catch (e) {
         this.#showValue(tree, path, previous);
         this.writeError = e instanceof Error ? e.message : String(e);
@@ -603,9 +523,9 @@ class AppStore {
   }
 
   #recordChain(before: unknown, after: unknown) {
-    if (this.#replaying) return;
+    if (this.#undo.replaying) return;
     this.history.recordMany([{ path: ROUTER, before, after }], "Signal chain");
-    this.#recorded();
+    this.#undo.recorded();
   }
 
   moveBlock(from: number, to: number) {
@@ -749,22 +669,13 @@ class AppStore {
       this.notice = hardwareBlock(this.source, "presetSave") ?? "Nothing to save.";
       return false;
     }
-    if (this.compare === "saved" && this.#edited && this.tree) {
-      // Saving while A is showing would store the old sound: bring the edits back first.
-      const plan = this.#allowedPlan(planApply(this.tree, this.#edited));
-      if (!(await this.#replay(this.#planChanges(plan)))) { this.notice = "Could not bring your edits back to save them."; return false; }
-      this.compare = "edited";
-    }
+    if (!(await this.#undo.bringBackEdits())) return false;
     let ok = false;
     await this.#exclusive(async () => {
       try {
         await api.savePreset();
         this.dirty = false;
-        this.history.markClean();
-        this.compare = null;
-        this.#edited = null;
-        this.#captureBaseline();
-        this.#syncHistory();
+        this.#undo.saved();
         ok = true;
         this.notice = this.source === "sim" ? "Preset saved (simulator)." : "Preset saved on the pedal.";
       } catch (e) {
@@ -856,14 +767,14 @@ class AppStore {
 
   /** Delete it. If it was the active preset, the next one (else the previous one) is selected instead. */
   /** Send a library IR to an empty IR slot (confirmed on a pedal over USB 2026-12-06; see docs/tone3000.md). Resolves to an error message, or null when it worked. */
-  async uploadIr(slot: number, name: string, id: string): Promise<string | null> {
+  async uploadIr(slot: number, name: string, id: string, onProgress?: (done: number, total: number) => void): Promise<string | null> {
     if (!this.tree) return "Not connected.";
     const block = hardwareBlock(this.source, "irUpload");
     if (block) return block;
     let err: string | null = null;
     const ran = await this.#exclusive(async () => {
       try {
-        this.#applyChanges(await api.uploadIr(slot, name, id));
+        this.#applyChanges(await api.uploadIr(slot, name, id, onProgress));
         this.notice = `Sent “${name}” to the pedal.`;
       } catch (e) {
         err = e instanceof Error ? e.message : String(e);
@@ -911,7 +822,7 @@ class AppStore {
       try {
         this.#applyChanges(await api.assignKnob(ctl, target));
         this.dirty = true;
-        this.#unrecorded();
+        this.#undo.unrecorded();
       } catch (e) {
         this.writeError = e instanceof Error ? e.message : String(e);
       }
@@ -928,7 +839,7 @@ class AppStore {
       try {
         this.#applyChanges(await api.assignController(ctl, link));
         this.dirty = true;
-        this.#unrecorded();
+        this.#undo.unrecorded();
       } catch (e) {
         this.writeError = e instanceof Error ? e.message : String(e);
       }
@@ -968,7 +879,7 @@ class AppStore {
         if (r.changes.some((c) => affectsPreset(c.path))) {
           const switched = r.changes.some((c) => c.path === "root\\app\\preset");
           this.dirty = !switched;
-          if (switched) this.#resetHistory(); else this.#unrecorded();
+          if (switched) this.#resetHistory(); else this.#undo.unrecorded();
         }
         this.midiLog = [{ sent, note: r.note }, ...this.midiLog].slice(0, 20);
       } catch (e) {
@@ -995,366 +906,55 @@ class AppStore {
     });
   }
 
-  // ---- Undo, redo, A/B compare, snapshots ----
+  // ---- Library of snapshots, preset files and backups (library.svelte.ts) ----
+  readonly #library = new SnapshotLibrary({
+    tree: () => this.tree, version: () => this.version, deviceName: () => this.name,
+    setNotice: (t) => { this.notice = t; }, setWriteError: (t) => { this.writeError = t; },
+    dirty: () => this.dirty,
+    markClean: () => { this.dirty = false; this.#resetHistory(); },
+    currentSnapshot: (n) => this.currentSnapshot(n),
+    selectPreset: (n) => this.selectPreset(n),
+    importAsNew: (snap) => this.importAsNew(snap),
+    exclusive: (fn) => this.#exclusive(fn),
+    applyChanges: (c) => this.#applyChanges(c),
+  });
+  get library() { return this.#library.entries; }
+  set library(v) { this.#library.entries = v; }
+  get libraryError() { return this.#library.error; }
+  set libraryError(v) { this.#library.error = v; }
+  get libraryLimit() { return this.#library.limit; }
+  get backup() { return this.#library.backup; }
+  set backup(v) { this.#library.backup = v; }
+  saveToLibrary(name?: string) { return this.#library.saveCurrent(name); }
+  addToLibrary(snaps: Snapshot[]) { return this.#library.add(snaps); }
+  removeFromLibrary(id: string) { this.#library.remove(id); }
+  setLibraryNote(id: string, note: string) { this.#library.setNote(id, note); }
+  exportSnapshot(snap: Snapshot) { return this.#library.exportSnapshot(snap); }
+  exportPreset(name: string) { return this.#library.exportPreset(name); }
+  importPresetFiles(files: { name: string; text: () => Promise<string> }[]) { return this.#library.importPresetFiles(files); }
+  cancelBackup() { this.#library.cancelBackup(); }
+  backupAll() { return this.#library.backupAll(); }
+  exportBackup() { return this.#library.exportBackup(); }
 
-  /**
-   * Write `changes` back through the normal checked writes without recording them as new edits. Resolves to whether
-   * they all went through. The router goes first so blocks exist before their parameters are set.
-   */
-  async #replay(changes: { path: string; value: unknown }[]): Promise<boolean> {
-    const tree = this.tree;
-    if (!tree) return false;
-    this.#replaying = true;
-    this.writeError = "";
-    try {
-      const ordered = [...changes].sort((a, b) => Number(b.path === ROUTER) - Number(a.path === ROUTER));
-      for (const c of ordered) {
-        if (c.path === ROUTER) {
-          const ran = await this.#writeChain((cur) => chainFromValue(c.value, cur.fixed.flatMap((f, i) => (i ? [false, f] : [f]))));
-          if (!ran) return false;
-        } else if (tree.get(c.path)?.type === "plist") {
-          await this.selectModel(c.path, String(c.value));
-          if (tree.get(c.path)?.value !== c.value) return false;
-        } else {
-          this.setValue(c.path, c.value);
-        }
-        if (this.writeError) return false;
-      }
-      await this.#idle();
-      return !this.writeError;
-    } finally {
-      this.#replaying = false;
-    }
-  }
-
-  async #step(dir: "undo" | "redo") {
-    if (!this.tree || !this.requireEditing(dir === "undo" ? "undo" : "redo")) return;
-    if (this.busy || (dir === "undo" ? !this.history.canUndo : !this.history.canRedo)) return;
-    const e = dir === "undo" ? this.history.undo() : this.history.redo();
-    if (!e) return;
-    const ok = await this.#replay(e.values.map((v) => ({ path: v.path, value: dir === "undo" ? v.before : v.after })));
-    if (ok) {
-      this.dirty = !this.history.atClean;
-      this.notice = `${dir === "undo" ? "Undid" : "Redid"}: ${e.label}`;
-    } else {
-      // Half-applied: the steps no longer describe the pedal, so start again from what is there now.
-      this.history.reset();
-      this.history.markUnrecorded();
-      this.dirty = true;
-      this.notice = `Could not ${dir} “${e.label}”; undo history cleared.`;
-    }
-    this.compare = null;
-    this.#edited = null;
-    this.#syncHistory();
-  }
-  undo() { return this.#step("undo"); }
-  redo() { return this.#step("redo"); }
-
-  /** Run a keyboard shortcut chosen by `shortcutFor`; true when it did something that should stop the key's default. */
-  runShortcut(a: "undo" | "redo" | "save" | "compare"): boolean {
-    if (this.status !== "connected" || this.view !== "main" || this.prompt || this.nameDialog || this.deleteDialog) return false;
-    if (a === "undo") void this.undo();
-    else if (a === "redo") void this.redo();
-    else if (a === "save") void this.savePreset();
-    else void this.toggleCompare();
-    return true;
-  }
-
-  /** The model/IR choices `plan` would make, minus any this connection may not write (listed as skipped instead). */
-  #allowedPlan(plan: ApplyPlan): ApplyPlan {
-    const models = plan.models.filter((m) => !hardwareBlock(this.source, "model", m.path));
-    const dropped = plan.models.filter((m) => !models.includes(m)).map((m) => ({ path: m.path, why: "models can only be changed in the simulator for now" }));
-    return { ...plan, models, skipped: [...plan.skipped, ...dropped] };
-  }
-  #planChanges(plan: ApplyPlan) {
-    return [
-      ...(plan.router !== null ? [{ path: ROUTER, value: plan.router }] : []),
-      ...plan.models,
-      ...plan.writes,
-    ];
-  }
-
-  /** A/B: flip the pedal between the preset as saved (A) and your unsaved edits (B). Nothing is stored either way. */
-  async toggleCompare() {
-    const tree = this.tree;
-    if (!tree || !this.requireEditing("compare")) return;
-    if (this.busy || !this.#baseline) return;
-    if (this.compare === null) {
-      if (!this.dirty) { this.notice = "Nothing to compare: this preset has no unsaved edits."; return; }
-      const edited = captureSnapshot(tree, { name: currentPreset(tree), firmware: this.version });
-      const plan = this.#allowedPlan(planApply(tree, this.#baseline));
-      if (!(await this.#replay(this.#planChanges(plan)))) { this.notice = "Could not show the saved sound."; return; }
-      this.#edited = edited;
-      this.compare = "saved";
-      this.notice = "A: the saved preset. Your edits are kept; press A/B again to bring them back.";
-    } else {
-      const target = this.compare === "saved" ? this.#edited : this.#baseline;
-      if (!target) { this.compare = null; return; }
-      const plan = this.#allowedPlan(planApply(tree, target));
-      if (!(await this.#replay(this.#planChanges(plan)))) { this.notice = "Could not switch."; return; }
-      this.compare = this.compare === "saved" ? "edited" : "saved";
-      this.notice = this.compare === "saved" ? "A: the saved preset." : "B: your edits.";
-    }
-    this.dirty = true;
-  }
-
-  /** What differs between the saved preset (as loaded or last saved here) and the sound on the pedal now. */
-  diffFromSaved(): SnapshotDiff | null {
-    void this.rev;
-    const tree = this.tree;
-    if (!tree || !this.#baseline) return null;
-    const now = this.compare === "saved" && this.#edited ? this.#edited : captureSnapshot(tree, { name: currentPreset(tree), firmware: this.version });
-    return diffSnapshots(this.#baseline, now, tree);
-  }
-
-  /** Capture the sound on the pedal now (unsaved edits included). */
-  currentSnapshot(name?: string): Snapshot | null {
-    return this.tree ? captureSnapshot(this.tree, { name: name ?? currentPreset(this.tree), firmware: this.version }) : null;
-  }
-  /** What differs between the sound now (a) and `snap` (b). */
-  diffWithCurrent(snap: Snapshot): SnapshotDiff | null {
-    void this.rev;
-    const cur = this.currentSnapshot();
-    return cur && this.tree ? diffSnapshots(cur, snap, this.tree) : null;
-  }
-
-  /** What the last snapshot apply could not do, for the library sheet. */
-  applyReport = $state<{ name: string; applied: number; chain: boolean; skipped: { label: string; why: string }[] } | null>(null);
-
-  /**
-   * Make the current preset sound like `snap` (only what differs). Leaves the preset edited so it can be undone,
-   * compared or saved. Simulator only until it has been tried on a pedal: see docs/write-policy.md.
-   */
-  async applySnapshot(snap: Snapshot): Promise<boolean> {
-    const tree = this.tree;
-    if (!tree || !this.requireEditing("apply a preset")) return false;
-    const blocked = hardwareBlock(this.source, "presetImport");
-    if (blocked) { this.notice = blocked; return false; }
-    if (this.busy) return false;
-    const plan = this.#allowedPlan(planApply(tree, snap));
-    const changes = this.#planChanges(plan);
-    const before = changes.map((c) => ({ path: c.path, before: structuredClone(tree.get(c.path)?.value) }));
-    const ok = await this.#replay(changes);
-    const after = before.map((b) => ({ ...b, after: structuredClone(tree.get(b.path)?.value) }));
-    this.history.recordMany(after, `Apply “${snap.name}”`);
-    this.dirty = true;
-    this.#recorded();
-    this.applyReport = { name: snap.name, applied: plan.writes.length + plan.models.length, chain: plan.router !== null, skipped: plan.skipped.map((k) => ({ label: pathLabel(tree, k.path), why: k.why })) };
-    this.notice = ok
-      ? `Applied “${snap.name}”: ${plan.writes.length + plan.models.length} values${plan.router !== null ? " and the chain" : ""}${plan.skipped.length ? `, ${plan.skipped.length} skipped` : ""}. Save to keep it.`
-      : `Applying “${snap.name}” stopped early; undo puts back what was changed.`;
-    return ok;
-  }
-
-  /** Store `snap` as a new preset in the first empty slot (its own name, made unique), apply it, and save. */
-  async importAsNew(snap: Snapshot): Promise<boolean> {
-    const tree = this.tree;
-    if (!tree || !this.requireEditing("create presets")) return false;
-    const blocked = hardwareBlock(this.source, "presetImport") ?? hardwareBlock(this.source, "presetNew") ?? hardwareBlock(this.source, "presetStore");
-    if (blocked) { this.notice = blocked; return false; }
-    const slot = presetSlots(tree).findIndex((p) => !p.name);
-    if (slot < 0) { this.notice = "Every preset slot is in use."; return false; }
-    if (!(await this.confirmDiscard("create"))) return false;
-    const taken = new Set(presetListOf(tree).map((p) => p.name.toLowerCase()));
-    let name = snap.name;
-    for (let n = 2; taken.has(name.toLowerCase()); n++) name = `${snap.name.slice(0, 32 - ` ${n}`.length).trimEnd()} ${n}`;
-    let stored = false;
-    await this.#exclusive(async () => {
-      try { this.#applyChanges(await api.storePreset(name, slot, true)); this.dirty = false; this.#resetHistory(); stored = true; } catch (e) { this.writeError = e instanceof Error ? e.message : String(e); }
-    });
-    if (!stored) return false;
-    const ok = await this.applySnapshot(snap);
-    if (ok) await this.savePreset();
-    this.notice = ok ? `Created “${name}” from the snapshot${this.dirty ? "; it is not saved yet." : "."}` : this.notice;
-    return ok;
-  }
-
-  // ---- Library of snapshots ----
-  library = $state<LibraryEntry[]>(loadLibrary());
-  libraryError = $state("");
-
-  #persistLibrary(): boolean {
-    const ok = saveLibrary(this.library);
-    this.libraryError = ok ? "" : "The browser could not store the library (storage is full). Export snapshots to files and delete some.";
-    return ok;
-  }
-  /** Keep the sound on the pedal now (edits included) in the library. */
-  saveToLibrary(name?: string): LibraryEntry | null {
-    const snap = this.currentSnapshot(name);
-    return snap ? this.addToLibrary([snap])[0] ?? null : null;
-  }
-  /** Add snapshots (from a file or a backup) to the library; returns the entries added. A full library stops with a message. */
-  addToLibrary(snaps: Snapshot[]): LibraryEntry[] {
-    const added: LibraryEntry[] = [];
-    let items = this.library;
-    this.libraryError = "";
-    try {
-      for (const s of snaps) { const r = addToLibrary(items, s); items = r.items; added.push(r.entry); }
-    } catch (e) {
-      this.libraryError = e instanceof Error ? e.message : String(e);
-    }
-    const full = this.libraryError;
-    if (added.length) {
-      const prev = this.library;
-      this.library = items;
-      if (!this.#persistLibrary()) { this.library = prev; return []; }
-    }
-    this.libraryError = full; // a full library is reported even when some snapshots were added
-    return added;
-  }
-  removeFromLibrary(id: string) {
-    this.library = this.library.filter((e) => e.id !== id);
-    this.#persistLibrary();
-  }
-  setLibraryNote(id: string, note: string) {
-    this.library = this.library.map((e) => (e.id === id ? { ...e, note: note.slice(0, 500) } : e));
-    this.#persistLibrary();
-  }
-  readonly libraryLimit = MAX_ENTRIES;
-
-  /** Write a snapshot to a file the user chooses (the system Save dialog); resolves to where it went, or null if they cancelled. */
-  async exportSnapshot(snap: Snapshot): Promise<string | null> {
-    const where = await api.saveTextFile(snapshotFileName(snap.name), serializeSnapshot(snap));
-    if (where) this.notice = `Saved ${where}`;
-    return where;
-  }
-
-  /**
-   * Export the preset called `name` as a file. A preset that is not the active one is loaded first (asking about unsaved
-   * edits), because the pedal only gives up a preset's sound when it is selected. The sound exported is what is on the pedal
-   * now, unsaved edits included.
-   */
-  async exportPreset(name: string): Promise<string | null> {
-    const tree = this.tree;
-    if (!tree) return null;
-    if (currentPreset(tree) !== name) {
-      await this.selectPreset(name);
-      if (!this.tree || currentPreset(this.tree) !== name) return null;
-    }
-    const snap = this.currentSnapshot(name);
-    return snap ? this.exportSnapshot(snap).catch((e) => { this.writeError = e instanceof Error ? e.message : String(e); return null; }) : null;
-  }
-
-  /**
-   * Import preset files. One preset file becomes a new preset in the first empty slot (refused on a real pedal until it has
-   * been tried there); a backup file, or several files, go to the Library as snapshots to pick from. Resolves to a message
-   * when something was wrong with a file, else null.
-   */
-  async importPresetFiles(files: { name: string; text: () => Promise<string> }[]): Promise<string | null> {
-    const snaps = [];
-    for (const f of files) {
-      try { snaps.push(...parseImport(await f.text())); } catch (e) { return `${f.name}: ${e instanceof Error ? e.message : e}`; }
-    }
-    if (!snaps.length) return null;
-    if (snaps.length === 1 && files.length === 1) { await this.importAsNew(snaps[0]); return null; }
-    const added = this.addToLibrary(snaps);
-    this.notice = `Added ${added.length} of ${snaps.length} presets to the Library. Apply one there to use it.`;
-    return this.libraryError || null;
-  }
-
-  /** Progress of a whole-pedal backup while one runs. */
-  backup = $state<{ done: number; total: number; name: string } | null>(null);
-  #cancelBackup = false;
-  cancelBackup() { this.#cancelBackup = true; }
-
-  /**
-   * Read every stored preset into one backup file by selecting each in turn (read only: nothing is written but the
-   * preset selection), then go back to the preset that was active. Needs no unsaved edits.
-   */
-  async backupAll(): Promise<Backup | null> {
-    const tree = this.tree;
-    if (!tree || this.backup) return null;
-    if (this.dirty) { this.notice = "Save or discard your edits before backing up."; return null; }
-    const names = presetListOf(tree).map((p) => p.name);
-    const original = currentPreset(tree);
-    const out: Snapshot[] = [];
-    this.#cancelBackup = false;
-    let failed = "";
-    const ran = await this.#exclusive(async () => {
-      try {
-        for (const [i, name] of names.entries()) {
-          if (this.#cancelBackup) break;
-          this.backup = { done: i, total: names.length, name };
-          if (currentPreset(tree) !== name) this.#applyChanges(await api.selectPreset(name));
-          out.push(captureSnapshot(tree, { name, firmware: this.version }));
-        }
-      } catch (e) {
-        failed = e instanceof Error ? e.message : String(e);
-      } finally {
-        try { if (currentPreset(tree) !== original) this.#applyChanges(await api.selectPreset(original)); } catch (e) { failed ||= `could not return to “${original}”: ${e instanceof Error ? e.message : e}`; }
-        this.dirty = false;
-        this.#resetHistory();
-        this.backup = null;
-      }
-    });
-    if (!ran) { this.notice = "The pedal is busy; try again in a moment."; return null; }
-    if (failed) { this.writeError = `Backup stopped: ${failed}`; return null; }
-    if (this.#cancelBackup) { this.notice = "Backup cancelled."; return null; }
-    return { format: "stompstation-backup", version: 1, created: new Date().toISOString(), device: this.name, firmware: this.version, presets: out };
-  }
-  async exportBackup(): Promise<string | null> {
-    const b = await this.backupAll();
-    if (!b) return null;
-    const stamp = b.created.slice(0, 10);
-    const where = await api.saveTextFile(`StompStation backup ${stamp}.stompbackup.json`, serializeBackup(b));
-    if (where) this.notice = `Backed up ${b.presets.length} presets: ${where}`;
-    return where;
-  }
-
-  // ---- Setlists ----
-  setlists = $state<SetlistState>({ lists: [], active: null });
-  get activeSetlist(): Setlist | null {
-    return this.setlists.lists.find((l) => l.id === this.setlists.active) ?? null;
-  }
-  #saveSetlists() {
-    if (!saveSetlists(this.name, this.setlists)) this.notice = "Could not remember the setlists (browser storage is full).";
-  }
-  #editSetlists(f: (s: SetlistState) => SetlistState) {
-    this.setlists = f(this.setlists);
-    this.#saveSetlists();
-  }
-  createSetlist(name: string): string {
-    const l = newSetlist(name);
-    this.#editSetlists((s) => ({ lists: [...s.lists, l], active: s.active ?? l.id }));
-    return l.id;
-  }
-  deleteSetlist(id: string) {
-    this.#editSetlists((s) => ({ lists: s.lists.filter((l) => l.id !== id), active: s.active === id ? null : s.active }));
-  }
-  renameSetlist(id: string, name: string) {
-    this.#editSetlists((s) => ({ ...s, lists: s.lists.map((l) => (l.id === id ? { ...l, name: name.trim().slice(0, 60) || l.name } : l)) }));
-  }
-  setActiveSetlist(id: string | null) {
-    this.#editSetlists((s) => ({ ...s, active: id === null || s.lists.some((l) => l.id === id) ? id : s.active }));
-  }
-  #editItems(id: string, f: (items: Setlist["items"]) => Setlist["items"]) {
-    this.#editSetlists((s) => ({ ...s, lists: s.lists.map((l) => (l.id === id ? { ...l, items: f(l.items).slice(0, 200) } : l)) }));
-  }
-  addToSetlist(id: string, preset: string, song = "") { this.#editItems(id, (it) => [...it, { preset, note: "", song: song.slice(0, 60) }]); }
-  setSetlistSong(id: string, index: number, song: string) {
-    this.#editItems(id, (it) => it.map((x, i) => (i === index ? { ...x, song: song.trim().slice(0, 60) } : x)));
-  }
-  removeFromSetlist(id: string, index: number) { this.#editItems(id, (it) => it.filter((_, i) => i !== index)); }
-  moveInSetlist(id: string, from: number, to: number) {
-    this.#editItems(id, (it) => {
-      if (from < 0 || to < 0 || from >= it.length || to >= it.length) return it;
-      const c = [...it];
-      c.splice(to, 0, ...c.splice(from, 1));
-      return c;
-    });
-  }
-  setSetlistNote(id: string, index: number, note: string) {
-    this.#editItems(id, (it) => it.map((x, i) => (i === index ? { ...x, note: note.slice(0, SONG_NOTE_MAX) } : x)));
-  }
-  /** Go to the next/previous song of the active setlist (skipping presets the pedal no longer has). */
-  async stepSetlist(dir: -1 | 1) {
-    const list = this.activeSetlist, tree = this.tree;
-    if (!list || !tree) return;
-    const names = new Set(presetListOf(tree).map((p) => p.name));
-    const next = setlistStep(list, currentPreset(tree), dir, (n) => names.has(n));
-    if (next) await this.selectPreset(next);
-    else this.notice = dir === 1 ? "That is the end of the setlist." : "That is the start of the setlist.";
-  }
+  // ---- Setlists (setlists.svelte.ts) ----
+  readonly #setlists = new Setlists({
+    tree: () => this.tree, deviceName: () => this.name,
+    setNotice: (t) => { this.notice = t; },
+    selectPreset: (n) => this.selectPreset(n),
+  });
+  get setlists() { return this.#setlists.state; }
+  set setlists(v) { this.#setlists.state = v; }
+  get activeSetlist() { return this.#setlists.active; }
+  createSetlist(name: string) { return this.#setlists.create(name); }
+  deleteSetlist(id: string) { this.#setlists.delete(id); }
+  renameSetlist(id: string, name: string) { this.#setlists.rename(id, name); }
+  setActiveSetlist(id: string | null) { this.#setlists.setActive(id); }
+  addToSetlist(id: string, preset: string, song = "") { this.#setlists.add(id, preset, song); }
+  setSetlistSong(id: string, index: number, song: string) { this.#setlists.setSong(id, index, song); }
+  removeFromSetlist(id: string, index: number) { this.#setlists.remove(id, index); }
+  moveInSetlist(id: string, from: number, to: number) { this.#setlists.move(id, from, to); }
+  setSetlistNote(id: string, index: number, note: string) { this.#setlists.setNote(id, index, note); }
+  stepSetlist(dir: -1 | 1) { return this.#setlists.step(dir); }
 
   dismissWriteError() {
     this.writeError = "";
@@ -1417,7 +1017,7 @@ class AppStore {
       if (JSON.stringify(p.latest) !== JSON.stringify(sent)) return this.#schedule(tree, path, p);
       this.#pending.delete(path);
       this.#showValue(tree, path, reply.value); // the device's answer wins
-      if (affectsPreset(path) && !this.#replaying) { this.history.record(path, p.origin, reply.value, pathLabel(tree, path)); this.#recorded(); }
+      if (affectsPreset(path) && !this.#undo.replaying) { this.history.record(path, p.origin, reply.value, pathLabel(tree, path)); this.#undo.recorded(); }
       this.#notifyIdle();
     } catch (e) {
       if (this.tree !== tree || this.#pending.get(path) !== p) return;

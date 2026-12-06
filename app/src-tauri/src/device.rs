@@ -1,0 +1,465 @@
+//! Commands that change the pedal (presets, chain, models, IRs, MIDI, Wi-Fi, single values). Every one goes through
+//! `hardware_write_allowed` and the editing lock; the logic is in the plain `*_in` functions the tests drive.
+
+use super::*;
+
+/// Switching preset is a performance action (like the pedal's footswitches), so it
+/// does not need the editing lock.
+pub(crate) fn select_preset_in(
+    session: Option<&mut Session>,
+    name: &str,
+) -> Result<Vec<ValueChange>, String> {
+    let s = session.ok_or("not connected")?;
+    hardware_write_allowed(&s.source, WriteKind::PresetSelect, "")?;
+    Ok(changes(
+        s.client
+            .select_preset(&mut s.tree, name)
+            .map_err(|e| note_link(s, e))?,
+    ))
+}
+
+pub(crate) fn set_chain_in(
+    session: Option<&mut Session>,
+    value: &Value,
+) -> Result<Vec<ValueChange>, String> {
+    let s = editable(session)?;
+    hardware_write_allowed(&s.source, WriteKind::Chain, "root\\app\\router")?;
+    Ok(changes(
+        s.client
+            .set_chain(&mut s.tree, value)
+            .map_err(|e| note_link(s, e))?,
+    ))
+}
+
+/// Saving writes the preset slot: simulator-only until the protocol is confirmed.
+pub(crate) fn save_preset_in(session: Option<&mut Session>) -> Result<(), String> {
+    let s = editable(session)?;
+    hardware_write_allowed(&s.source, WriteKind::PresetSave, "")?;
+    s.client.save_preset(&s.tree).map_err(|e| note_link(s, e))
+}
+
+/// Preset reorder (`dmove`, the pedal echoes the request and the list is read back).
+pub(crate) fn move_preset_in(
+    session: Option<&mut Session>,
+    from: usize,
+    to: usize,
+) -> Result<Vec<ValueChange>, String> {
+    let s = editable(session)?;
+    hardware_write_allowed(&s.source, WriteKind::PresetMove, "")?;
+    s.client
+        .move_preset(&mut s.tree, from, to)
+        .map_err(|e| note_link(s, e))?;
+    let v = s
+        .tree
+        .get("root\\presets")
+        .map(|n| n.value.clone())
+        .unwrap_or(Value::Null);
+    Ok(vec![ValueChange {
+        path: "root\\presets".into(),
+        value: v,
+    }])
+}
+
+/// Preset swap (two `dmove`s).
+pub(crate) fn swap_presets_in(
+    session: Option<&mut Session>,
+    a: usize,
+    b: usize,
+) -> Result<Vec<ValueChange>, String> {
+    let s = editable(session)?;
+    hardware_write_allowed(&s.source, WriteKind::PresetMove, "")?;
+    s.client
+        .swap_presets(&mut s.tree, a, b)
+        .map_err(|e| note_link(s, e))?;
+    let v = s
+        .tree
+        .get("root\\presets")
+        .map(|n| n.value.clone())
+        .unwrap_or(Value::Null);
+    Ok(vec![ValueChange {
+        path: "root\\presets".into(),
+        value: v,
+    }])
+}
+
+/// Store the current sound as a new preset, in `slot` (an empty one) or the first empty slot. The write is
+/// the plain save with a new name (`value` first), which the real pedal took on 2026-12-05 for the first
+/// empty slot; any other slot needs the unconfirmed `dmove` swap, so that stays simulator-only.
+pub(crate) fn store_preset_in(
+    session: Option<&mut Session>,
+    name: &str,
+    slot: Option<usize>,
+) -> Result<Vec<ValueChange>, String> {
+    let s = editable(session)?;
+    let first_empty = s
+        .tree
+        .get("root\\presets")
+        .and_then(|n| n.value.as_array())
+        .and_then(|a| a.iter().position(|v| v.as_str() == Some("")));
+    let kind = if slot.is_none() || slot == first_empty {
+        WriteKind::PresetStore
+    } else {
+        WriteKind::PresetStoreAt
+    };
+    hardware_write_allowed(&s.source, kind, "")?;
+    let (_, ch) = s
+        .client
+        .store_preset(&mut s.tree, name, slot)
+        .map_err(|e| note_link(s, e))?;
+    Ok(changes(ch))
+}
+
+/// A new BLANK preset: the working sound is cleared (as VoidX's Clear Chain does) and stored under `name`.
+/// Simulator only until it has been tried on a pedal (`PresetNew`).
+pub(crate) fn new_preset_in(
+    session: Option<&mut Session>,
+    name: &str,
+    slot: Option<usize>,
+) -> Result<Vec<ValueChange>, String> {
+    let s = editable(session)?;
+    hardware_write_allowed(&s.source, WriteKind::PresetNew, "")?;
+    let first_empty = s
+        .tree
+        .get("root\\presets")
+        .and_then(|n| n.value.as_array())
+        .and_then(|a| a.iter().position(|v| v.as_str() == Some("")));
+    let kind = if slot.is_none() || slot == first_empty {
+        WriteKind::PresetStore
+    } else {
+        WriteKind::PresetStoreAt
+    };
+    hardware_write_allowed(&s.source, kind, "")?;
+    let (_, ch) = s
+        .client
+        .new_preset(&mut s.tree, name, slot)
+        .map_err(|e| note_link(s, e))?;
+    Ok(changes(ch))
+}
+
+/// Delete a stored preset (a blank-record `dwrite`, confirmed on the pedal 2026-12-05).
+pub(crate) fn delete_preset_in(
+    session: Option<&mut Session>,
+    slot: usize,
+) -> Result<Vec<ValueChange>, String> {
+    let s = editable(session)?;
+    hardware_write_allowed(&s.source, WriteKind::PresetDelete, "")?;
+    Ok(changes(
+        s.client
+            .delete_preset(&mut s.tree, slot)
+            .map_err(|e| note_link(s, e))?,
+    ))
+}
+
+/// Put a library IR in an empty IR slot (`WriteKind::IrUpload`, confirmed on a pedal over USB 2026-12-06).
+#[cfg(test)]
+pub(crate) fn upload_ir_in(
+    session: Option<&mut Session>,
+    slot: usize,
+    name: &str,
+    wav: &[u8],
+) -> Result<Vec<ValueChange>, String> {
+    upload_ir_progress_in(session, slot, name, wav, &mut |_, _| {})
+}
+
+/// [`upload_ir_in`], reporting `(chunks done, chunks in all)` as the pedal acknowledges them.
+pub(crate) fn upload_ir_progress_in(
+    session: Option<&mut Session>,
+    slot: usize,
+    name: &str,
+    wav: &[u8],
+    progress: &mut dyn FnMut(usize, usize),
+) -> Result<Vec<ValueChange>, String> {
+    let s = editable(session)?;
+    hardware_write_allowed(&s.source, WriteKind::IrUpload, "")?;
+    Ok(changes(
+        s.client
+            .upload_ir_with(&mut s.tree, slot, name, wav, progress)
+            .map_err(|e| note_link(s, e))?,
+    ))
+}
+
+/// Live knob (F1-F4) assignment: where the pedal stores it is a guess, so simulator-only.
+pub(crate) fn assign_knob_in(
+    session: Option<&mut Session>,
+    ctl: &str,
+    target: &str,
+) -> Result<Vec<ValueChange>, String> {
+    let s = editable(session)?;
+    hardware_write_allowed(&s.source, WriteKind::KnobAssign, ctl)?;
+    Ok(changes(
+        s.client
+            .assign_knob(&mut s.tree, ctl, target)
+            .map_err(|e| note_link(s, e))?,
+    ))
+}
+
+/// Point a MIDI CC at a parameter through one of the pedal's controllers (source, CC address, link target and
+/// range). The tree shows these nodes but no write to them was tried on the pedal, so simulator-only.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn assign_controller_in(
+    session: Option<&mut Session>,
+    ctl: &str,
+    slot: u8,
+    cc: u8,
+    target: &str,
+    min: f64,
+    max: f64,
+) -> Result<Vec<ValueChange>, String> {
+    let s = editable(session)?;
+    hardware_write_allowed(&s.source, WriteKind::ControllerAssign, ctl)?;
+    let link = stomp_core::ControllerLink {
+        slot,
+        cc,
+        target: target.to_string(),
+        min,
+        max,
+    };
+    Ok(changes(
+        s.client
+            .assign_controller(&mut s.tree, ctl, &link)
+            .map_err(|e| note_link(s, e))?,
+    ))
+}
+
+#[derive(Serialize)]
+pub(crate) struct MidiResult {
+    pub(crate) note: String,
+    pub(crate) changes: Vec<ValueChange>,
+}
+
+/// MIDI test message ("pc" or "cc"; channel 1-16). Simulator only: a real pedal takes MIDI on its own
+/// input, which this app cannot reach yet. It can change the sound, so it needs editing on.
+pub(crate) fn send_midi_in(
+    session: Option<&mut Session>,
+    kind: &str,
+    channel: u8,
+    number: u8,
+    value: u8,
+) -> Result<MidiResult, String> {
+    let s = editable(session)?;
+    hardware_write_allowed(&s.source, WriteKind::MidiSend, "")?;
+    let msg = match kind {
+        "pc" => MidiMessage::ProgramChange {
+            channel,
+            program: number,
+        },
+        "cc" => MidiMessage::ControlChange {
+            channel,
+            controller: number,
+            value,
+        },
+        _ => return Err("unknown MIDI message".into()),
+    };
+    let (note, ch) = s
+        .client
+        .send_midi(&mut s.tree, msg)
+        .map_err(|e| note_link(s, e))?;
+    Ok(MidiResult {
+        note,
+        changes: changes(ch),
+    })
+}
+
+/// Model/IR pickers: the write format is assumed from the preset plist and unconfirmed, so
+/// simulator-only until the user opts in.
+pub(crate) fn select_model_in(
+    session: Option<&mut Session>,
+    path: &str,
+    name: &str,
+) -> Result<Vec<ValueChange>, String> {
+    let s = editable(session)?;
+    hardware_write_allowed(&s.source, WriteKind::Model, path)?;
+    Ok(changes(
+        s.client
+            .select_model(&mut s.tree, path, name)
+            .map_err(|e| note_link(s, e))?,
+    ))
+}
+
+#[tauri::command]
+pub async fn select_model(
+    path: String,
+    name: String,
+    app: AppHandle,
+) -> Result<Vec<ValueChange>, String> {
+    with_session(app, move |s| select_model_in(s, &path, &name)).await
+}
+
+#[tauri::command]
+pub async fn select_preset(name: String, app: AppHandle) -> Result<Vec<ValueChange>, String> {
+    // MIDI bridge values still waiting belonged to the sound being left: never write them onto the new preset.
+    app.state::<bridge::BridgeState>().clear_pending();
+    with_session(app, move |s| select_preset_in(s, &name)).await
+}
+
+#[tauri::command]
+pub async fn set_chain(value: Value, app: AppHandle) -> Result<Vec<ValueChange>, String> {
+    with_session(app, move |s| set_chain_in(s, &value)).await
+}
+
+#[tauri::command]
+pub async fn save_preset(app: AppHandle) -> Result<(), String> {
+    with_session(app, save_preset_in).await
+}
+
+#[tauri::command]
+pub async fn store_preset(
+    name: String,
+    slot: Option<usize>,
+    blank: Option<bool>,
+    app: AppHandle,
+) -> Result<Vec<ValueChange>, String> {
+    with_session(app, move |s| {
+        if blank.unwrap_or(false) {
+            new_preset_in(s, &name, slot)
+        } else {
+            store_preset_in(s, &name, slot)
+        }
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn delete_preset(slot: usize, app: AppHandle) -> Result<Vec<ValueChange>, String> {
+    with_session(app, move |s| delete_preset_in(s, slot)).await
+}
+
+#[tauri::command]
+pub async fn upload_ir(
+    slot: usize,
+    name: String,
+    id: String,
+    app: AppHandle,
+) -> Result<Vec<ValueChange>, String> {
+    let wav = tone3000::library_ir_bytes(&app, &id)?;
+    let events = app.clone();
+    with_session(app, move |s| {
+        // Progress goes to the screen as `ir-progress` events: over Bluetooth the chunks take several seconds.
+        upload_ir_progress_in(s, slot, &name, &wav, &mut |done, total| {
+            let _ = events.emit(
+                "ir-progress",
+                serde_json::json!({ "done": done, "total": total }),
+            );
+        })
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn assign_knob(
+    ctl: String,
+    target: String,
+    app: AppHandle,
+) -> Result<Vec<ValueChange>, String> {
+    with_session(app, move |s| assign_knob_in(s, &ctl, &target)).await
+}
+
+#[tauri::command]
+pub async fn assign_controller(
+    ctl: String,
+    slot: u8,
+    cc: u8,
+    target: String,
+    min: f64,
+    max: f64,
+    app: AppHandle,
+) -> Result<Vec<ValueChange>, String> {
+    with_session(app, move |s| {
+        assign_controller_in(s, &ctl, slot, cc, &target, min, max)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn send_midi(
+    kind: String,
+    channel: u8,
+    number: u8,
+    value: u8,
+    app: AppHandle,
+) -> Result<MidiResult, String> {
+    with_session(app, move |s| send_midi_in(s, &kind, channel, number, value)).await
+}
+
+#[tauri::command]
+pub async fn swap_presets(a: usize, b: usize, app: AppHandle) -> Result<Vec<ValueChange>, String> {
+    with_session(app, move |s| swap_presets_in(s, a, b)).await
+}
+
+#[tauri::command]
+pub async fn move_preset(
+    from: usize,
+    to: usize,
+    app: AppHandle,
+) -> Result<Vec<ValueChange>, String> {
+    with_session(app, move |s| move_preset_in(s, from, to)).await
+}
+
+/// Validate (stomp-core's `validate_write`), write, and return the value the device reports.
+/// Rejected writes never reach the device.
+/// The only tuner writes: power and reference pitch. They work on hardware and while the editing
+/// lock is on (the tuner is a performance tool, like switching presets).
+pub(crate) const TUNER_LEVEL: &str = "root\\settings\\tuner\\tuner\\lvl";
+
+pub(crate) fn write_in(
+    session: Option<&mut Session>,
+    path: &str,
+    value: &Value,
+) -> Result<ValueChange, String> {
+    let s = session.ok_or("not connected")?;
+    hardware_write_allowed(&s.source, WriteKind::Value, path)?;
+    if path != TUNER_ON && path != TUNER_REF {
+        require_editing(s)?;
+    }
+    let reported = s
+        .client
+        .write_checked(&mut s.tree, path, value)
+        .map_err(|e| note_link(s, e))?;
+    Ok(ValueChange {
+        path: path.to_string(),
+        value: reported,
+    })
+}
+
+/// Give the pedal a Wi-Fi network. Allowed on the pedal (the one `root\sys` exception, see
+/// `hardware_write_allowed`); editing must be on. The name and password are validated, sent, and never stored or echoed.
+pub(crate) fn join_wifi_in(
+    session: Option<&mut Session>,
+    ssid: &str,
+    password: &str,
+) -> Result<String, String> {
+    let s = session.ok_or("not connected")?;
+    hardware_write_allowed(&s.source, WriteKind::Value, stomp_core::client::WIFI_SSID)?;
+    require_editing(s)?;
+    s.client
+        .join_wifi(ssid, password)
+        .map_err(|e| note_link(s, e))?;
+    s.client.wifi_state().map_err(|e| note_link(s, e))
+}
+
+#[tauri::command]
+pub async fn join_wifi(ssid: String, password: String, app: AppHandle) -> Result<String, String> {
+    with_session(app, move |s| join_wifi_in(s, &ssid, &password)).await
+}
+
+/// The pedal's Wi-Fi state text only (never the network name or password). Read-only.
+#[tauri::command]
+pub async fn wifi_state(app: AppHandle) -> Result<String, String> {
+    with_session(app, wifi_state_in).await
+}
+
+pub(crate) fn wifi_state_in(session: Option<&mut Session>) -> Result<String, String> {
+    let s = session.ok_or("not connected")?;
+    s.client.wifi_state().map_err(|e| note_link(s, e))
+}
+
+/// Write one parameter. Only float/enum/simple item nodes outside `root\sys` and
+/// `root\presets` are accepted; see `Tree::validate_write`.
+#[tauri::command]
+pub async fn write_value(
+    path: String,
+    value: Value,
+    app: AppHandle,
+) -> Result<ValueChange, String> {
+    with_session(app, move |s| write_in(s, &path, &value)).await
+}

@@ -11,13 +11,16 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant};
 use stomp_core::{parse_cc, rule_value, validate_rule, BridgeRule};
 use tauri::{AppHandle, Emitter, Manager};
 
-/// How often pending values are written: a fast knob sweep sends many CCs, only the latest per parameter matters.
-const FLUSH_EVERY: Duration = Duration::from_millis(20);
+/// The shortest gap between two rounds of writes (the sliders send at most one write per 40 ms): a fast knob sweep
+/// sends many CCs, only the latest per parameter matters, and a slower link is not flooded.
+const FLUSH_EVERY: Duration = Duration::from_millis(40);
+/// How long the worker sleeps with nothing to do before it checks whether it was stopped.
+const IDLE_CHECK: Duration = Duration::from_millis(250);
 /// A problem (not connected, editing locked) is reported at most this often.
 const ERROR_EVERY: Duration = Duration::from_secs(1);
 
@@ -55,21 +58,61 @@ pub enum Out {
     Error(String),
 }
 
+/// A queued value: the rule that produced it and the CC value.
+type Queued = (Arc<BridgeRule>, u8);
+
+/// A rule with its target shared, so queuing a CC costs two reference counts and no allocation.
+struct Rule {
+    rule: Arc<BridgeRule>,
+    target: Arc<str>,
+}
+
 #[derive(Default)]
 pub struct Shared {
-    rules: Mutex<Vec<BridgeRule>>,
+    rules: Mutex<Vec<Rule>>,
     /// The latest value per target waiting to be written, with the rule that produced it.
-    pending: Mutex<HashMap<String, (BridgeRule, u8)>>,
+    pending: Mutex<HashMap<Arc<str>, Queued>>,
     /// The latest control change seen, for the screen's monitor and Learn.
     seen: Mutex<Option<MidiSeen>>,
+    /// Set when a CC arrives; the worker sleeps on it instead of waking up on a timer.
+    work: Mutex<bool>,
+    wake: Condvar,
 }
 
 impl Shared {
     pub fn set_rules(&self, rules: Vec<BridgeRule>) {
         if let Ok(mut r) = self.rules.lock() {
-            *r = rules;
+            *r = rules
+                .into_iter()
+                .map(|rule| Rule {
+                    target: Arc::from(rule.target.as_str()),
+                    rule: Arc::new(rule),
+                })
+                .collect();
         }
         self.clear();
+    }
+
+    /// Sleep until a CC arrives (or `timeout` passes, or [`Shared::wake_up`]); false when it timed out idle.
+    pub fn wait_for_work(&self, timeout: Duration) -> bool {
+        let Ok(mut work) = self.work.lock() else {
+            return false;
+        };
+        if !*work {
+            work = match self.wake.wait_timeout_while(work, timeout, |w| !*w) {
+                Ok((w, _)) => w,
+                Err(_) => return false,
+            };
+        }
+        std::mem::take(&mut *work)
+    }
+
+    /// Wake the worker now (the bridge was stopped or replaced).
+    pub fn wake_up(&self) {
+        if let Ok(mut w) = self.work.lock() {
+            *w = true;
+        }
+        self.wake.notify_all();
     }
 
     /// Called for every MIDI message from the port; cheap, takes no session lock.
@@ -83,9 +126,11 @@ impl Shared {
         let (Ok(rules), Ok(mut pending)) = (self.rules.lock(), self.pending.lock()) else {
             return;
         };
-        for r in rules.iter().filter(|r| r.matches(channel, cc)) {
-            pending.insert(r.target.clone(), (r.clone(), value));
+        for r in rules.iter().filter(|r| r.rule.matches(channel, cc)) {
+            pending.insert(r.target.clone(), (r.rule.clone(), value));
         }
+        drop((rules, pending));
+        self.wake_up(); // also for a CC no rule uses: the monitor and Learn show it
     }
 
     /// Drop what has not been written yet (the app switched preset: those values belonged to the old sound).
@@ -100,7 +145,7 @@ impl Shared {
         if let Some(s) = self.seen.lock().ok().and_then(|mut s| s.take()) {
             emit(Out::Seen(s));
         }
-        let pending: Vec<(String, (BridgeRule, u8))> = match self.pending.lock() {
+        let pending: Vec<(Arc<str>, Queued)> = match self.pending.lock() {
             Ok(mut p) if !p.is_empty() => p.drain().collect(),
             _ => return,
         };
@@ -112,7 +157,21 @@ impl Shared {
         for (target, (rule, v)) in pending {
             let value = match guard.as_ref() {
                 None => Err("not connected".to_string()),
+                // A link that already failed is not tried again: every attempt would block until the
+                // transport times out, with the session locked for everything else.
+                Some(s) if s.broken => Err("the pedal is not responding".to_string()),
                 Some(s) => rule_value(&s.tree, &rule, v).map_err(|e| e.to_string()),
+            };
+            let value = match value {
+                // The pedal already has this value: nothing to send.
+                Ok(value)
+                    if guard
+                        .as_ref()
+                        .is_some_and(|s| same_value(&s.tree, &target, &value)) =>
+                {
+                    continue
+                }
+                other => other,
             };
             match value.and_then(|value| write_in(guard.as_mut(), &target, &value)) {
                 Ok(c) => done.push(c),
@@ -125,6 +184,15 @@ impl Shared {
         if let Some(e) = problem {
             emit(Out::Error(e));
         }
+    }
+}
+
+/// Is `value` what the tree already holds at `path`? Numbers compare as numbers (`1` and `1.0` are the same).
+fn same_value(tree: &stomp_core::Tree, path: &str, value: &Value) -> bool {
+    match (tree.get(path).map(|n| &n.value), value) {
+        (Some(Value::Number(a)), Value::Number(b)) => a.as_f64() == b.as_f64(),
+        (Some(have), want) => have == want,
+        (None, _) => false,
     }
 }
 
@@ -224,7 +292,14 @@ fn spawn_worker(app: AppHandle, shared: Arc<Shared>, generation: Arc<AtomicU64>,
     std::thread::spawn(move || {
         let mut last_error: Option<Instant> = None;
         while generation.load(Ordering::SeqCst) == mine {
-            std::thread::sleep(FLUSH_EVERY);
+            // Asleep until a CC arrives; the timeout only lets a stopped worker notice and leave.
+            if !shared.wait_for_work(IDLE_CHECK) {
+                continue;
+            }
+            if generation.load(Ordering::SeqCst) != mine {
+                break;
+            }
+            std::thread::sleep(FLUSH_EVERY); // let a sweep gather: only its latest value is written
             shared.flush(&app.state::<AppState>(), &mut |o| {
                 forward(o, &mut last_error, &mut |name, v| {
                     let _ = app.emit(name, v);
@@ -245,6 +320,7 @@ fn start_in(
 ) -> Result<u64, String> {
     check_rules(state, &rules)?;
     b.generation.fetch_add(1, Ordering::SeqCst);
+    b.shared.wake_up(); // the old worker leaves now rather than at its next check
     b.conn.lock().map_err(|e| e.to_string())?.take();
     b.shared.set_rules(rules);
     let conn = connect(port, b.shared.clone())?;
@@ -258,8 +334,9 @@ fn set_rules_in(state: &AppState, b: &BridgeState, rules: Vec<BridgeRule>) -> Re
     Ok(())
 }
 
-fn stop_in(b: &BridgeState) -> Result<(), String> {
+pub(crate) fn stop_in(b: &BridgeState) -> Result<(), String> {
     b.generation.fetch_add(1, Ordering::SeqCst);
+    b.shared.wake_up();
     b.conn.lock().map_err(|e| e.to_string())?.take();
     b.shared.clear();
     Ok(())
@@ -578,6 +655,55 @@ mod tests {
     fn mobile_has_no_midi_input_yet() {
         assert!(input_names().is_err());
         assert!(connect("x", Arc::new(Shared::default())).is_err());
+    }
+
+    #[test]
+    fn a_dead_link_is_not_written_to_and_an_unchanged_value_is_not_sent() {
+        let (shared, st) = (Shared::default(), state(true));
+        shared.set_rules(vec![rule(40, "root\\app\\delay\\fdbk", 0.0, 100.0)]);
+        shared.on_message(&[0xB0, 40, 127]);
+        assert_eq!(
+            run(&shared, &st)
+                .iter()
+                .filter(|o| matches!(o, Out::Changes(_)))
+                .count(),
+            1
+        );
+        // the same CC again: the pedal already has that value, so nothing goes out
+        shared.on_message(&[0xB0, 40, 127]);
+        assert!(run(&shared, &st).iter().all(|o| matches!(o, Out::Seen(_))));
+        // a link that failed is reported once and never tried again
+        st.0.lock().unwrap().as_mut().unwrap().broken = true;
+        shared.on_message(&[0xB0, 40, 0]);
+        let out = run(&shared, &st);
+        assert!(out
+            .iter()
+            .any(|o| matches!(o, Out::Error(e) if e.contains("not responding"))));
+        assert!(!out.iter().any(|o| matches!(o, Out::Changes(_))));
+        assert_ne!(value(&st, "root\\app\\delay\\fdbk").as_f64(), Some(0.0));
+    }
+
+    #[test]
+    fn the_worker_sleeps_until_a_cc_arrives_and_can_be_woken_to_leave() {
+        let shared = Arc::new(Shared::default());
+        shared.set_rules(vec![rule(40, "root\\app\\delay\\fdbk", 0.0, 100.0)]);
+        assert!(
+            !shared.wait_for_work(Duration::from_millis(20)),
+            "idle: times out"
+        );
+        let s2 = shared.clone();
+        let t = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(30));
+            s2.on_message(&[0xB0, 99, 1]); // not a rule's CC: still wakes, for the monitor
+        });
+        assert!(shared.wait_for_work(Duration::from_secs(5)));
+        t.join().unwrap();
+        assert!(
+            !shared.wait_for_work(Duration::from_millis(10)),
+            "the wake-up was used up"
+        );
+        shared.wake_up();
+        assert!(shared.wait_for_work(Duration::from_millis(10)));
     }
 
     include!("bridge_hw_tests.rs");

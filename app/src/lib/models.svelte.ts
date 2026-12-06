@@ -32,7 +32,7 @@ class ModelManager {
   confirmDelete = $state<string | null>(null);
 
   /** The IR being sent to the pedal: which one, into which slot, under which name. `dup` is the name of a copy of this file already on the pedal (sent from here earlier); `force` is the user's go-ahead to send it again. */
-  send = $state<{ id: string; slot: number; name: string; busy: boolean; dup: string | null; force: boolean } | null>(null);
+  send = $state<{ id: string; slot: number; name: string; busy: boolean; dup: string | null; force: boolean; progress: number } | null>(null);
 
   /** Tags and notes the user keeps on library files, and where each was sent on the pedal. Remembered per pedal on this computer. */
   notes = $state<Record<string, ModelNote>>({});
@@ -240,7 +240,7 @@ class ModelManager {
     const taken = new Set(((store.tree?.get("root\\ir_list")?.value as string[] | undefined) ?? []).map((n) => n.toLowerCase()));
     let name = t3k.pedalName(base) || "IR";
     for (let k = 2; taken.has(name.toLowerCase()); k++) name = `${t3k.pedalName(base).slice(0, 29).trim()} ${k}`;
-    this.send = { id: item.id, slot: this.emptyIrSlots()[0] ?? -1, name, busy: false, dup: this.onPedalAs(item.id), force: false };
+    this.send = { id: item.id, slot: this.emptyIrSlots()[0] ?? -1, name, busy: false, dup: this.onPedalAs(item.id), force: false, progress: 0 };
     this.error = "";
   }
   async sendNow() {
@@ -249,7 +249,8 @@ class ModelManager {
     if (d.dup && !d.force) { this.error = `This file is already on the pedal as “${d.dup}”. Tick “Send again” if you want a second copy.`; return; }
     d.busy = true;
     this.error = "";
-    const err = await store.uploadIr(d.slot, d.name, d.id);
+    d.progress = 0;
+    const err = await store.uploadIr(d.slot, d.name, d.id, (done, total) => { d.progress = total ? done / total : 0; });
     if (err) {
       this.error = err;
       d.busy = false;

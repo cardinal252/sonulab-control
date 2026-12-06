@@ -211,6 +211,16 @@ impl Tree {
     pub fn get(&self, path: &str) -> Option<&Node> {
         self.index.get(path).map(|&i| &self.nodes[i])
     }
+    /// The strings in a list node's value (`root\\presets`, `root\\ir_list`), an empty string for an empty slot.
+    /// `None` when there is no such node or its value is not a list.
+    pub fn strings(&self, path: &str) -> Option<Vec<String>> {
+        let list = self.get(path)?.value.as_array()?;
+        Some(
+            list.iter()
+                .map(|v| v.as_str().unwrap_or("").to_string())
+                .collect(),
+        )
+    }
     /// Direct children, in device order.
     pub fn children(&self, path: &str) -> Vec<&Node> {
         self.children
