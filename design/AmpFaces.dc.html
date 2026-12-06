@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Amp faceplates</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+.kn{cursor:ns-resize}.kn:focus-visible{outline:3px solid {{accent}}66;outline-offset:2px}
+</style>
+</helmet>
+<div style="width:1700px;height:640px;box-sizing:border-box;padding:44px 40px;background:radial-gradient(120% 90% at 50% 20%,#3A3A3C,#2C2C2E 45%,#1C1C1E);color:#F5F5F7;font-family:-apple-system,BlinkMacSystemFont,'SF Pro Text','Helvetica Neue',sans-serif;font-size:13px;display:flex;gap:44px;align-items:flex-start;overflow:hidden">
+<sc-for list="{{rigs}}" as="g" hint-placeholder-count="3">
+  <div style="display:flex;flex-direction:column;gap:18px;align-items:flex-start">
+      <div style="{{g.wrap}}">
+        <sc-if value="{{g.hasHandle}}" hint-placeholder-val="{{ true }}"><div style="{{g.handle}}"></div></sc-if>
+        <sc-if value="{{g.hasStrap}}" hint-placeholder-val="{{ false }}"><div style="{{g.strap}}"></div></sc-if>
+        <div style="{{g.body}}">
+          <div style="{{g.plate}}">
+            <sc-for list="{{g.screws}}" as="s" hint-placeholder-count="4"><i style="{{s.style}}"></i></sc-for>
+            <div style="{{g.logoBox}}"><div style="{{g.logoMain}}">{{g.logoText}}</div><div style="{{g.logoSubStyle}}">{{g.logoSub}}</div></div>
+            <div style="{{g.jacksBox}}"><sc-for list="{{g.jacks}}" as="j" hint-placeholder-count="2"><div style="{{j.col}}"><span style="{{j.lab}}">{{j.label}}</span><span style="{{j.ring}}"><span style="{{j.hole}}"></span></span></div></sc-for></div>
+            <div style="{{g.knobsBox}}"><sc-for list="{{g.knobs}}" as="k" hint-placeholder-count="5">
+              <div style="{{k.col}}"><span style="{{k.legendStyle}}">{{k.legend}}</span>
+                <div class="kn" role="slider" tabindex="0" aria-label="{{k.aria}}" aria-valuemin="0" aria-valuemax="1" aria-valuenow="{{k.now}}" aria-valuetext="{{k.val}}" style="{{k.wrap}}">
+                  <sc-for list="{{k.marks}}" as="m" hint-placeholder-count="11"><i style="{{m.style}}"></i></sc-for>
+                  <sc-for list="{{k.nums}}" as="n" hint-placeholder-count="11"><span style="{{n.style}}">{{n.t}}</span></sc-for>
+                  <div style="{{k.body}}"><div style="{{k.cap}}"></div><i style="{{k.ptr}}"></i></div>
+                </div>
+                <span style="{{k.valStyle}}">{{k.val}}</span></div>
+            </sc-for></div>
+            <div style="{{g.lampWrap}}"><span style="{{g.lampLab}}">POWER</span><span style="{{g.lampBezel}}"><span style="{{g.lampGem}}"></span></span></div>
+          </div>
+        </div>
+        <div style="{{g.lower}}"><div style="{{g.cloth}}"></div><sc-if value="{{g.hasBadge}}" hint-placeholder-val="{{ false }}"><div style="{{g.badge}}">Fairmount</div></sc-if></div>
+      </div>
+      <div style="font-size:13px;color:#98989D;max-width:520px">{{g.caption}}</div>
+  </div>
+</sc-for>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"accent":{"editor":"color","default":"#0A84FF","options":["#0A84FF"]},"$preview":{"width":1700,"height":640}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const accent = this.props.accent ?? '#0A84FF';
+    // ---- shared rig builder (pasted into both boards) ----
+    const A = { tolex: '#121214', tolexHi: '#232327', tolexLo: '#08080A', gold: '#D2AE55', goldHi: '#F0D78F', goldLo: '#9C7A2C', silver: '#C9CDD2', silverHi: '#EEF0F2', silverLo: '#8E949B', chrome: '#B7BCC3', chromeHi: '#F4F6F8', chromeLo: '#5E646C', ink: '#17140E', cream: '#F4F1E6', jewel: '#E5281E', jewelHi: '#FF8A7A', grille: '#1A1A1C', sparkle: '#B8BCC4', sparkleLo: '#868B94', strap: '#5A3B22', strapHi: '#7A5232', strapLo: '#3A2514', plate: '#0E0E10', plateHi: '#2A2A2E' };
+    const SANS = "'Helvetica Neue',Helvetica,Arial,sans-serif", SCRIPT = "'Snell Roundhand','Apple Chancery','Brush Script MT','Segoe Script',cursive";
+    const PARAMS = [{ k: 'Gain', p: 0.63, v: '5.1 dB' }, { k: 'Low', p: 0.5, v: '0.0 dB' }, { k: 'Mid', p: 0.5, v: '0.0 dB' }, { k: 'Treble', p: 0.5, v: '0.0 dB' }, { k: 'Volume', p: 0.5, v: '50 %' }];
+    const LEGEND = { Gain: 'GAIN', Low: 'BASS', Mid: 'MIDDLE', Treble: 'TREBLE', Volume: 'VOLUME' };
+    const brush = (hi, mid, lo) => 'repeating-linear-gradient(90deg,rgba(255,255,255,.07) 0 1px,rgba(0,0,0,.05) 1px 3px),linear-gradient(180deg,' + hi + ',' + mid + ' 48%,' + lo + ')';
+    const tolexBg = 'radial-gradient(rgba(255,255,255,.05) 1px,transparent 1.4px) 0 0/4px 4px,linear-gradient(180deg,' + A.tolexHi + ',' + A.tolex + ' 30%,' + A.tolexLo + ')';
+    const chromeG = 'radial-gradient(circle at 38% 32%,' + A.chromeHi + ',' + A.chrome + ' 52%,' + A.chromeLo + ')';
+    const weave = (a, b) => 'repeating-linear-gradient(45deg,' + a + ' 0 2px,transparent 2px 5px),repeating-linear-gradient(-45deg,' + b + ' 0 2px,transparent 2px 5px),' + A.grille;
+    const FACES = {
+      british: { W: 880, head: true, plateH: 178, plateBg: brush(A.goldHi, A.gold, A.goldLo), plateEdge: A.goldLo, text: A.ink, knob: 'cap', nums: 'all', marks: true,
+        jacks: ['HIGH TREBLE', 'LOW TREBLE'], logo: 'Britannia', logoSub: 'CLEAN · 100 WATT', logoKind: 'badge', cab: { piping: A.cream, cloth: weave('rgba(210,174,85,.22)', 'rgba(255,255,255,.07)') } },
+      cali: { W: 880, head: true, plateH: 178, plateBg: brush(A.silverHi, A.silver, A.silverLo), plateEdge: A.silverLo, text: A.ink, knob: 'gloss', nums: 'ends', marks: true,
+        jacks: ['INPUT'], logo: 'SOL DORADO', logoSub: 'SUPER LEAD · CALI', logoKind: 'print', cab: { piping: A.silver, cloth: weave('rgba(255,255,255,.05)', 'rgba(255,255,255,.05)') } },
+      american: { W: 840, head: false, plateH: 152, plateBg: 'linear-gradient(180deg,' + A.plateHi + ',' + A.plate + ' 22%,' + A.tolexLo + ')', plateEdge: A.chrome, text: A.cream, knob: 'dome', nums: 'ten', marks: false,
+        jacks: ['INPUT 1', 'INPUT 2'], logo: 'Fairmount', logoSub: 'BLACKLINE REVERB', logoKind: 'script' }
+    };
+    const rig = (face, zoom, caption, on) => {
+      const f = FACES[face], tx = f.text, mid = f.head ? 'ink' : 'cream';
+      const knobs = PARAMS.map((q, i) => {
+        const a = -135 + 270 * q.p, W = 88, S = 60, c = W / 2;
+        const marks = f.marks ? Array.from({ length: 11 }, (_, j) => ({ style: 'position:absolute;left:50%;top:50%;width:2px;height:' + (j % 5 === 0 ? 7 : 4) + 'px;margin:-37px 0 0 -1px;transform-origin:1px 37px;transform:rotate(' + (-135 + 27 * j) + 'deg);background:' + tx + ';border-radius:1px' })) : [];
+        const idx = f.nums === 'all' ? [...Array(11).keys()] : f.nums === 'ends' ? [0, 5, 10] : [...Array(10).keys()];
+        const nums = idx.map((j) => { const ang = f.nums === 'ten' ? -135 + 270 * j / 9 : -135 + 27 * j; return { t: f.nums === 'ten' ? String(j + 1) : String(j), style: 'position:absolute;left:50%;top:50%;width:14px;height:12px;margin:-6px 0 0 -7px;display:grid;place-items:center;font:700 9px/1 ' + SANS + ';color:' + tx + ';transform:rotate(' + ang + 'deg) translateY(-' + (f.marks ? 44 : 39) + 'px) rotate(' + (-ang) + 'deg)' }; });
+        const bodyBg = f.knob === 'cap' ? 'repeating-conic-gradient(rgba(255,255,255,.07) 0 3deg,transparent 3deg 6deg),radial-gradient(circle at 36% 28%,' + A.tolexHi + ',' + A.tolex + ' 58%,' + A.tolexLo + ')' : 'radial-gradient(circle at 36% 26%,' + A.plateHi + ',' + (f.knob === 'gloss' ? A.tolex : A.plate) + ' 58%,' + A.tolexLo + ')';
+        const cap = f.knob === 'cap' ? 'inset:14px;background:radial-gradient(circle at 36% 30%,' + A.goldHi + ',' + A.gold + ' 55%,' + A.goldLo + ');box-shadow:0 1px 2px rgba(0,0,0,.6)'
+          : f.knob === 'gloss' ? 'inset:9px;background:radial-gradient(circle at 40% 32%,' + A.tolexHi + ',' + A.tolexLo + ');box-shadow:inset 0 0 0 1px rgba(255,255,255,.12)'
+          : 'inset:12px;background:' + chromeG + ';box-shadow:0 2px 3px rgba(0,0,0,.6)';
+        const ptr = f.knob === 'dome' ? 'top:3px;height:10px' : f.knob === 'gloss' ? 'top:4px;height:22px' : 'top:5px;height:16px';
+        return { marks, nums, now: q.p.toFixed(2), val: q.v, aria: q.k, legend: LEGEND[q.k],
+          col: 'width:' + W + 'px;flex:none;display:flex;flex-direction:column;align-items:center;gap:2px',
+          legendStyle: 'font:700 11px/1 ' + SANS + ';letter-spacing:.14em;color:' + tx,
+          wrap: 'position:relative;width:' + W + 'px;height:' + W + 'px;border-radius:50%;touch-action:none',
+          body: 'position:absolute;left:' + (c - S / 2) + 'px;top:' + (c - S / 2) + 'px;width:' + S + 'px;height:' + S + 'px;border-radius:50%;background:' + bodyBg + ';box-shadow:0 6px 10px rgba(0,0,0,.55),inset 0 1px 0 rgba(255,255,255,.2),0 0 0 1.5px ' + A.tolexLo + ';transform:rotate(' + a.toFixed(0) + 'deg)',
+          cap: 'position:absolute;border-radius:50%;' + cap,
+          ptr: 'position:absolute;left:50%;width:3px;margin-left:-1.5px;border-radius:2px;background:' + A.cream + ';box-shadow:0 0 0 .5px rgba(0,0,0,.5);' + ptr,
+          valStyle: 'margin-top:-2px;padding:3px 9px;border-radius:9px;background:rgba(0,0,0,.78);color:' + A.cream + ';font:600 11px/1 ui-monospace,Menlo,monospace;font-variant-numeric:tabular-nums;box-shadow:inset 0 1px 2px rgba(0,0,0,.8)' };
+      });
+      const jacks = f.jacks.map((label) => ({ label, col: 'display:flex;flex-direction:column;align-items:center;gap:5px', lab: 'font:700 8px/1 ' + SANS + ';letter-spacing:.1em;color:' + tx,
+        ring: 'width:26px;height:26px;border-radius:50%;background:' + chromeG + ';display:grid;place-items:center;box-shadow:0 2px 3px rgba(0,0,0,.5)', hole: 'width:11px;height:11px;border-radius:50%;background:radial-gradient(circle at 50% 70%,' + A.tolex + ',' + A.tolexLo + ');box-shadow:inset 0 1px 3px #000' }));
+      const logo = f.logoKind === 'badge' ? { box: 'display:flex;flex-direction:column;align-items:center;gap:7px', main: 'padding:6px 16px 9px;border-radius:6px;background:' + A.tolexLo + ';color:' + A.cream + ';font:400 31px/1 ' + SCRIPT + ';box-shadow:0 1px 0 rgba(255,255,255,.3),inset 0 0 0 1px rgba(255,255,255,.12)', sub: 'font:700 8.5px/1 ' + SANS + ';letter-spacing:.16em;color:' + A.ink }
+        : f.logoKind === 'print' ? { box: 'display:flex;flex-direction:column;align-items:flex-start;gap:6px', main: 'font:800 italic 21px/1 ' + SANS + ';letter-spacing:.04em;color:' + A.ink, sub: 'font:700 8.5px/1 ' + SANS + ';letter-spacing:.16em;color:' + A.ink }
+        : { box: 'display:flex;flex-direction:column;align-items:flex-end;gap:5px;order:3', main: 'font:400 28px/1 ' + SCRIPT + ';color:' + A.chromeHi + ';text-shadow:0 1px 2px #000', sub: 'font:700 8px/1 ' + SANS + ';letter-spacing:.18em;color:' + A.chrome };
+      const lamp = { wrap: 'display:flex;flex-direction:column;align-items:center;gap:5px;flex:none', lab: 'font:700 8px/1 ' + SANS + ';letter-spacing:.1em;color:' + tx,
+        bezel: 'width:30px;height:30px;border-radius:50%;background:' + chromeG + ';display:grid;place-items:center;box-shadow:0 2px 3px rgba(0,0,0,.5)',
+        gem: 'width:20px;height:20px;border-radius:50%;background:radial-gradient(circle at 38% 30%,' + (on ? A.jewelHi : A.jewel) + ',' + A.jewel + ' 55%,' + A.tolexLo + ');box-shadow:' + (on ? '0 0 16px 4px rgba(229,40,30,.55),' : '') + 'inset 0 -2px 3px rgba(0,0,0,.45)' };
+      const screw = (x, y) => ({ style: 'position:absolute;' + x + ';' + y + ';width:9px;height:9px;border-radius:50%;background:' + chromeG + ';box-shadow:0 1px 1px rgba(0,0,0,.5);overflow:hidden' });
+      const h = f.head;
+      return { zoom, caption, showCaption: !!caption, knobs, jacks, logoMain: logo.main, logoSubStyle: logo.sub, logoText: f.logo, logoSub: f.logoSub, lampWrap: lamp.wrap, lampLab: lamp.lab, lampBezel: lamp.bezel, lampGem: lamp.gem, hasHandle: h, hasStrap: !h, hasBadge: !h,
+        wrap: 'width:' + f.W + 'px;flex:none;zoom:' + zoom + ';display:flex;flex-direction:column;position:relative',
+        handle: 'margin:0 auto;width:210px;height:20px;border-radius:10px 10px 0 0;background:linear-gradient(180deg,' + A.plateHi + ',' + A.tolexLo + ');box-shadow:inset 0 1px 0 rgba(255,255,255,.2),0 -1px 0 #000',
+        strap: 'margin:0 auto;width:170px;height:18px;border-radius:9px 9px 0 0;background:linear-gradient(180deg,' + A.strapHi + ',' + A.strap + ' 50%,' + A.strapLo + ');box-shadow:inset 0 1px 0 rgba(255,255,255,.25),0 -1px 0 #000',
+        body: 'padding:' + (h ? '12px 14px 14px' : '12px 14px 0') + ';border-radius:' + (h ? '6px 6px 3px 3px' : '14px 14px 0 0') + ';background:' + tolexBg + ';box-shadow:' + (h ? '0 16px 34px rgba(0,0,0,.55),' : '') + 'inset 0 1px 0 rgba(255,255,255,.1)',
+        plate: 'position:relative;height:' + f.plateH + 'px;box-sizing:border-box;padding:0 ' + (h ? 40 : 34) + 'px;display:flex;align-items:center;gap:' + (h ? 14 : 12) + 'px;border-radius:3px;background:' + f.plateBg + ';border:' + (h ? '1px solid ' : '4px solid ') + f.plateEdge + ';box-shadow:inset 0 1px 0 rgba(255,255,255,' + (h ? .5 : .25) + '),0 2px 4px rgba(0,0,0,.6)',
+        screws: [screw('left:9px', 'top:9px'), screw('right:9px', 'top:9px'), screw('left:9px', 'bottom:9px'), screw('right:9px', 'bottom:9px')],
+        logoBox: logo.box + ';flex:none;' + (h ? 'width:150px' : 'width:124px'), jacksBox: 'display:flex;gap:12px;flex:none;order:' + (h ? 1 : 0), knobsBox: 'flex:1;display:flex;justify-content:space-between;order:2',
+        lower: h ? 'height:170px;margin:4px 12px 0;box-sizing:border-box;padding:14px 14px 0;border-radius:4px 4px 0 0;background:' + tolexBg + ';-webkit-mask-image:linear-gradient(#000 55%,transparent);mask-image:linear-gradient(#000 55%,transparent)' : 'position:relative;height:216px;box-sizing:border-box;padding:12px 14px 14px;border-radius:0 0 10px 10px;background:' + tolexBg + ';box-shadow:0 18px 34px rgba(0,0,0,.55)',
+        cloth: h ? 'height:100%;box-sizing:border-box;border:3px solid ' + f.cab.piping + ';border-bottom:0;border-radius:3px 3px 0 0;background:' + f.cab.cloth + ';box-shadow:inset 0 3px 10px rgba(0,0,0,.7)'
+          : 'height:100%;box-sizing:border-box;border:2px solid ' + A.tolexLo + ';border-radius:2px;background:radial-gradient(circle,rgba(255,255,255,.55) 0 .8px,transparent 1.2px) 0 0/6px 6px,repeating-linear-gradient(0deg,rgba(0,0,0,.14) 0 1px,transparent 1px 3px),repeating-linear-gradient(90deg,rgba(0,0,0,.14) 0 1px,transparent 1px 3px),linear-gradient(160deg,' + A.sparkle + ',' + A.sparkleLo + ');box-shadow:inset 0 2px 8px rgba(0,0,0,.45)',
+        badge: 'position:absolute;left:34px;bottom:30px;padding:3px 10px 5px;border-radius:3px;background:' + A.plate + ';box-shadow:0 1px 3px rgba(0,0,0,.6),inset 0 0 0 1px ' + A.chromeLo + ';font:400 17px/1 ' + SCRIPT + ';color:' + A.chromeHi };
+    };
+    // ---- end rig builder ----
+    
+    return { accent, rigs: [
+      rig('american', 0.6, 'American clean: black-panel combo, chrome-dome knobs, silver sparkle grille (CR - American Clean).', true),
+      rig('british', 0.6, 'British: gold brushed plate, cream-pointer knobs with gold caps, script badge, basketweave cab (CR - British Clean, Crunch, Lead, 900).', true),
+      rig('cali', 0.6, 'Cali: silver brushed plate, printed legend, glossy black knobs, single input (CR - Cali).', true)
+    ] };
+  }
+}
+</script>
+</body>
+</html>

@@ -14,6 +14,8 @@
 #                                 powered StompStation. Its pure helpers (is_stomp_name, chunks,
 #                                 ble_err) are still unit tested, they just do not count here.
 #   app/src-tauri/src/main.rs     two-line entry point that calls the Tauri runtime.
+#   app/src-tauri/src/bridge_hw_tests.rs  the #[ignore]d MIDI-loopback / real-pedal tests included into bridge.rs's
+#                                 test module; they only run by hand with an IAC port or a pedal attached.
 # Left IN the numbers but not fully coverable (each spot carries a `// coverage:` comment):
 #   app/src-tauri/src/lib.rs      the #[tauri::command] wrappers, start_tuner's thread and run()
 #                                 need a live AppHandle/window; all logic behind them is tested.
@@ -24,7 +26,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-IGNORE='(crates/core/src/ble\.rs|app/src-tauri/src/main\.rs)$'
+IGNORE='(crates/core/src/ble\.rs|app/src-tauri/src/main\.rs|app/src-tauri/src/bridge_hw_tests\.rs)$'
 
 if ! cargo llvm-cov --version >/dev/null 2>&1; then
   echo "cargo-llvm-cov is not installed: cargo install cargo-llvm-cov --locked" >&2

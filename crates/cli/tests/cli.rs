@@ -237,3 +237,238 @@ fn move_and_delete_preset_report_what_changed_on_the_simulated_pedal() {
     assert!(o.status.success(), "{out} {}", text(&o.stderr));
     assert!(out.contains("slot 36"), "{out}");
 }
+
+#[test]
+fn ctl_assign_is_experimental_checked_and_reads_every_node_back() {
+    let addr = serve();
+    let run = |args: &[&str]| {
+        let mut a = vec!["--wifi", addr.as_str()];
+        a.extend_from_slice(args);
+        ctl(&a)
+    };
+    let c3 = "root\\settings\\misc\\ctl3";
+    let mix = "root\\app\\reverb\\mix";
+    // refused without both flags, before anything is sent
+    assert_eq!(
+        run(&["ctl-assign", c3, "1", "41", mix]).status.code(),
+        Some(3)
+    );
+    assert_eq!(
+        run(&["--allow-write", "ctl-assign", c3, "1", "41", mix])
+            .status
+            .code(),
+        Some(3)
+    );
+    // bad input is an error
+    for bad in [
+        &["ctl-assign", c3, "x", "41", mix][..],
+        &["ctl-assign", c3, "1", "31", mix][..],
+        &["ctl-assign", c3, "1", "41", "root\\sys\\key"][..],
+        &["ctl-assign", "root\\app\\gate", "1", "41", mix][..],
+    ] {
+        let mut a = vec!["--allow-write", "--experimental"];
+        a.extend_from_slice(bad);
+        assert!(!run(&a).status.success(), "{bad:?}");
+    }
+    let o = run(&[
+        "--allow-write",
+        "--experimental",
+        "ctl-assign",
+        c3,
+        "1",
+        "41",
+        mix,
+        "10",
+        "90",
+    ]);
+    let out = String::from_utf8_lossy(&o.stdout);
+    assert!(
+        o.status.success(),
+        "{out} {}",
+        String::from_utf8_lossy(&o.stderr)
+    );
+    assert!(out.contains("opt1_address = 41"), "{out}");
+    assert!(
+        out.contains("lnk1\\lnk = \"root\\\\app\\\\reverb\\\\mix\""),
+        "{out}"
+    );
+    assert!(
+        out.contains("lnk1\\min = 10") && out.contains("lnk1\\max = 90"),
+        "{out}"
+    );
+}
+
+#[test]
+fn latency_times_checked_writes_and_restores_the_value() {
+    let addr = serve();
+    let p = "root\\app\\reverb\\mix";
+    let before = text(&ctl(&["--wifi", &addr, "read", p]).stdout);
+    assert_eq!(ctl(&["--wifi", &addr, "latency", p]).status.code(), Some(3));
+    let o = ctl(&["--wifi", &addr, "--allow-write", "latency", p, "6"]);
+    let out = text(&o.stdout);
+    assert!(o.status.success(), "{out} {}", text(&o.stderr));
+    assert!(out.contains("6 writes") && out.contains("median"), "{out}");
+    assert_eq!(text(&ctl(&["--wifi", &addr, "read", p]).stdout), before);
+}
+
+#[test]
+fn latency_rejects_bad_arguments_and_non_numbers_and_the_policy() {
+    let addr = serve();
+    let p = "root\\app\\reverb\\mix";
+    let o = ctl(&["--wifi", &addr, "--allow-write", "latency", p, "many"]);
+    assert_eq!(o.status.code(), Some(1));
+    assert!(text(&o.stderr).contains("N must be a number"));
+    // a node that is not a number
+    let o = ctl(&[
+        "--wifi",
+        &addr,
+        "--allow-write",
+        "latency",
+        "root\\app\\gate\\on_off",
+    ]);
+    assert_eq!(o.status.code(), Some(1));
+    assert!(
+        text(&o.stderr).contains("is not a number"),
+        "{}",
+        text(&o.stderr)
+    );
+    // the hardware policy applies to the timing writes as to any other
+    let o = ctl(&[
+        "--wifi",
+        &addr,
+        "--allow-write",
+        "latency",
+        "root\\sys\\key",
+    ]);
+    assert_eq!(o.status.code(), Some(3));
+    assert!(text(&o.stderr).contains("refusing to write"));
+    // and so does a plain write
+    let o = ctl(&[
+        "--wifi",
+        &addr,
+        "--allow-write",
+        "write",
+        "root\\sys\\key",
+        "1",
+    ]);
+    assert_eq!(o.status.code(), Some(3));
+}
+
+#[test]
+fn select_and_save_need_the_flag_and_work_on_the_simulated_pedal() {
+    let addr = serve();
+    for args in [vec!["select", "x"], vec!["save"]] {
+        let mut a = vec!["--wifi", addr.as_str()];
+        a.extend(args.iter());
+        let o = ctl(&a);
+        assert_eq!(o.status.code(), Some(3), "{args:?}");
+        assert!(text(&o.stderr).contains("--allow-write"));
+    }
+    let presets = text(&ctl(&["--wifi", &addr, "presets"]).stdout);
+    let name = presets
+        .lines()
+        .nth(1)
+        .and_then(|l| l.split_once(' ').map(|x| x.1))
+        .expect("a second preset")
+        .to_string();
+    let o = ctl(&["--wifi", &addr, "--allow-write", "select", &name]);
+    assert!(o.status.success(), "{}", text(&o.stderr));
+    assert!(text(&o.stdout).contains("active preset now"));
+    let o = ctl(&["--wifi", &addr, "--allow-write", "save"]);
+    assert!(o.status.success(), "{}", text(&o.stderr));
+    assert!(text(&o.stdout).contains("saved the active preset"));
+}
+
+#[test]
+fn ctl_assign_rejects_a_range_that_is_not_a_number() {
+    let addr = serve();
+    for (min, max, what) in [("x", "90", "MIN"), ("10", "y", "MAX")] {
+        let o = ctl(&[
+            "--wifi",
+            &addr,
+            "--allow-write",
+            "--experimental",
+            "ctl-assign",
+            "root\\settings\\misc\\ctl3",
+            "1",
+            "40",
+            "root\\app\\reverb\\mix",
+            min,
+            max,
+        ]);
+        assert_eq!(o.status.code(), Some(1), "{what}");
+        assert!(text(&o.stderr).contains(what), "{}", text(&o.stderr));
+    }
+}
+
+#[test]
+fn new_preset_stores_a_blank_one_and_send_ir_uploads_a_wav() {
+    let addr = serve();
+    let o = ctl(&[
+        "--wifi",
+        &addr,
+        "--allow-write",
+        "--experimental",
+        "new-preset",
+        "Blank Test",
+    ]);
+    assert!(o.status.success(), "{}", text(&o.stderr));
+    assert!(text(&o.stdout).contains("stored \"Blank Test\""));
+
+    // send-ir: refused without both flags, then a real upload into an empty slot
+    // cargo gives integration tests their own scratch folder inside target/, so nothing is written to a shared temp dir
+    let dir = std::path::Path::new(env!("CARGO_TARGET_TMPDIR"))
+        .join(format!("stompctl-ir-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let wav = dir.join("click.wav");
+    let data: Vec<u8> = (0..3000)
+        .flat_map(|i| (0.5 * (-(i as f32) / 300.0).exp()).to_le_bytes())
+        .collect();
+    let mut b = b"RIFF".to_vec();
+    b.extend((36 + data.len() as u32).to_le_bytes());
+    b.extend(b"WAVEfmt ");
+    b.extend(16u32.to_le_bytes());
+    b.extend(3u16.to_le_bytes());
+    b.extend(1u16.to_le_bytes());
+    b.extend(48_000u32.to_le_bytes());
+    b.extend((48_000u32 * 4).to_le_bytes());
+    b.extend(4u16.to_le_bytes());
+    b.extend(32u16.to_le_bytes());
+    b.extend(b"data");
+    b.extend((data.len() as u32).to_le_bytes());
+    b.extend(data);
+    std::fs::write(&wav, b).unwrap();
+    let w = wav.to_str().unwrap();
+
+    let o = ctl(&["--wifi", &addr, "send-ir", w, "Click", "0"]);
+    assert_eq!(o.status.code(), Some(3));
+    let list = text(&ctl(&["--wifi", &addr, "read", "root\\ir_list"]).stdout);
+    let slot = serde_json::from_str::<Vec<String>>(list.trim())
+        .unwrap()
+        .iter()
+        .position(String::is_empty)
+        .expect("an empty IR slot")
+        .to_string();
+    let ex = [
+        "--wifi",
+        &addr,
+        "--allow-write",
+        "--experimental",
+        "send-ir",
+    ];
+    let run = |rest: &[&str]| ctl(&[&ex[..], rest].concat());
+    let o = run(&[w, "Click", "x"]);
+    assert_eq!(o.status.code(), Some(1));
+    assert!(text(&o.stderr).contains("SLOT must be a number"));
+    let o = run(&["/no/such/file.wav", "Click", &slot]);
+    assert_eq!(o.status.code(), Some(1));
+    assert!(text(&o.stderr).contains("cannot read"));
+    let o = run(&[w, "Click", &slot]);
+    assert!(o.status.success(), "{}", text(&o.stderr));
+    let out = text(&o.stdout);
+    assert!(
+        out.contains("uploaded \"Click\"") && out.contains("Some"),
+        "{out}"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}

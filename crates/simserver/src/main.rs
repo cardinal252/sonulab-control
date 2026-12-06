@@ -3,7 +3,7 @@
 //! Point VoidX at it (mDNS announce, see docs/capture.md), edit things in VoidX, and read
 //! the log to learn the exact wire requests. Unlike `SimDevice` it is deliberately permissive:
 //! any `write` to an existing node is accepted so VoidX's UI keeps working, and unknown verbs
-//! (`dread`, `dwrite`, `list`, `upd`…) are logged loudly and answered with an empty frame.
+//! (`dread`, `list`, `upd`…; `dwrite` to the model and IR lists is acknowledged) are logged loudly and answered with an empty frame.
 
 use serde_json::{json, Value};
 use std::fs::OpenOptions;
@@ -101,6 +101,25 @@ fn handle_line(sh: &Shared, line: &str) -> Vec<String> {
                     sh.log(&format!(
                         "!! WRITE with no value {path}: {}",
                         clip(body.unwrap_or(""), 500)
+                    ));
+                    vec![]
+                }
+            }
+        }
+        "dwrite" => {
+            let (path, body) = split_path_json(rest);
+            match stomp_core::sim::model_dwrite(&mut tree, path, body) {
+                Some(ack) => {
+                    sh.log(&format!(
+                        ">> DWRITE {path} {}",
+                        clip(body.unwrap_or(""), 400)
+                    ));
+                    vec![format!("dwrite {ack}")]
+                }
+                None => {
+                    sh.log(&format!(
+                        "!! UNHANDLED dwrite (not a model or IR list): {}",
+                        clip(line, 3000)
                     ));
                     vec![]
                 }
@@ -416,6 +435,15 @@ mod tests {
         assert!(handle_line(&sh, "write root\\app\\gate\\on_off").is_empty());
         assert!(handle_line(&sh, "garbage").is_empty());
         assert!(handle_line(&sh, "dread root").is_empty());
+        let ack = handle_line(
+            &sh,
+            "dwrite root\\nam_amp:{\"index\":10,\"chunk\":0,\"value\":\"4142\"}",
+        );
+        assert_eq!(
+            ack,
+            vec![s("dwrite root\\nam_amp:{\"chunk\":0,\"index\":10}")]
+        );
+        assert!(handle_line(&sh, "dwrite root\\nope:{\"index\":1,\"chunk\":0}").is_empty());
         assert_eq!(handle_line(&sh, "token abc"), vec![s("token abc y")]);
         let log = std::fs::read_to_string(&path).unwrap();
         for needle in [
@@ -424,6 +452,8 @@ mod tests {
             "!! WRITE with no value",
             "!! MALFORMED line",
             "!! UNHANDLED verb 'dread'",
+            ">> DWRITE root\\nam_amp",
+            "!! UNHANDLED dwrite (not a model or IR list)",
             ">> TOKEN abc",
         ] {
             assert!(log.contains(needle), "{needle} missing from {log}");

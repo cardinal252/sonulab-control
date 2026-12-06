@@ -1,6 +1,9 @@
 //! Tauri shell: owns the device session and exposes read-only commands to the UI.
 //! All protocol logic lives in `stomp-core`; this file is glue.
 
+mod bridge;
+mod tone3000;
+
 use serde::Serialize;
 use serde_json::Value;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -51,7 +54,7 @@ struct Snapshot {
     nodes: Vec<NodeDto>,
 }
 
-#[derive(Serialize, Debug)]
+#[derive(Serialize, Debug, Clone)]
 struct ValueChange {
     path: String,
     value: Value,
@@ -713,6 +716,22 @@ fn delete_preset_in(
     ))
 }
 
+/// Put a library IR in an empty IR slot (`WriteKind::IrUpload`, confirmed on a pedal over USB 2026-12-06).
+fn upload_ir_in(
+    session: Option<&mut Session>,
+    slot: usize,
+    name: &str,
+    wav: &[u8],
+) -> Result<Vec<ValueChange>, String> {
+    let s = editable(session)?;
+    hardware_write_allowed(&s.source, WriteKind::IrUpload, "")?;
+    Ok(changes(
+        s.client
+            .upload_ir(&mut s.tree, slot, name, wav)
+            .map_err(|e| note_link(s, e))?,
+    ))
+}
+
 /// Live knob (F1-F4) assignment: where the pedal stores it is a guess, so simulator-only.
 fn assign_knob_in(
     session: Option<&mut Session>,
@@ -724,6 +743,34 @@ fn assign_knob_in(
     Ok(changes(
         s.client
             .assign_knob(&mut s.tree, ctl, target)
+            .map_err(|e| note_link(s, e))?,
+    ))
+}
+
+/// Point a MIDI CC at a parameter through one of the pedal's controllers (source, CC address, link target and
+/// range). The tree shows these nodes but no write to them was tried on the pedal, so simulator-only.
+#[allow(clippy::too_many_arguments)]
+fn assign_controller_in(
+    session: Option<&mut Session>,
+    ctl: &str,
+    slot: u8,
+    cc: u8,
+    target: &str,
+    min: f64,
+    max: f64,
+) -> Result<Vec<ValueChange>, String> {
+    let s = editable(session)?;
+    hardware_write_allowed(&s.source, WriteKind::ControllerAssign, ctl)?;
+    let link = stomp_core::ControllerLink {
+        slot,
+        cc,
+        target: target.to_string(),
+        min,
+        max,
+    };
+    Ok(changes(
+        s.client
+            .assign_controller(&mut s.tree, ctl, &link)
             .map_err(|e| note_link(s, e))?,
     ))
 }
@@ -806,6 +853,8 @@ fn set_editing_in(session: Option<&mut Session>, on: bool) -> Result<(), String>
 
 #[tauri::command]
 async fn select_preset(name: String, app: AppHandle) -> Result<Vec<ValueChange>, String> {
+    // MIDI bridge values still waiting belonged to the sound being left: never write them onto the new preset.
+    app.state::<bridge::BridgeState>().clear_pending();
     with_session(app, move |s| select_preset_in(s, &name)).await
 }
 
@@ -842,12 +891,39 @@ async fn delete_preset(slot: usize, app: AppHandle) -> Result<Vec<ValueChange>, 
 }
 
 #[tauri::command]
+async fn upload_ir(
+    slot: usize,
+    name: String,
+    id: String,
+    app: AppHandle,
+) -> Result<Vec<ValueChange>, String> {
+    let wav = tone3000::library_ir_bytes(&app, &id)?;
+    with_session(app, move |s| upload_ir_in(s, slot, &name, &wav)).await
+}
+
+#[tauri::command]
 async fn assign_knob(
     ctl: String,
     target: String,
     app: AppHandle,
 ) -> Result<Vec<ValueChange>, String> {
     with_session(app, move |s| assign_knob_in(s, &ctl, &target)).await
+}
+
+#[tauri::command]
+async fn assign_controller(
+    ctl: String,
+    slot: u8,
+    cc: u8,
+    target: String,
+    min: f64,
+    max: f64,
+    app: AppHandle,
+) -> Result<Vec<ValueChange>, String> {
+    with_session(app, move |s| {
+        assign_controller_in(s, &ctl, slot, cc, &target, min, max)
+    })
+    .await
 }
 
 #[tauri::command]
@@ -953,6 +1029,8 @@ pub fn run() {
     tauri::Builder::default()
         .manage(AppState::default())
         .manage(TunerPoll::default())
+        .manage(bridge::BridgeState::default())
+        .manage(tone3000::Tone3000State::default())
         .on_page_load(|webview, payload| {
             // A (re)load throws away the page's tuner listeners: stop the poll thread they fed.
             if matches!(payload.event(), tauri::webview::PageLoadEvent::Started) {
@@ -996,7 +1074,24 @@ pub fn run() {
             swap_presets,
             store_preset,
             delete_preset,
+            upload_ir,
             assign_knob,
+            assign_controller,
+            bridge::bridge_ports,
+            bridge::bridge_start,
+            bridge::bridge_set_rules,
+            bridge::bridge_stop,
+            tone3000::tone3000_status,
+            tone3000::tone3000_sign_in,
+            tone3000::tone3000_cancel_sign_in,
+            tone3000::tone3000_sign_out,
+            tone3000::tone3000_tones,
+            tone3000::tone3000_tone,
+            tone3000::tone3000_download,
+            tone3000::tone3000_library,
+            tone3000::tone3000_library_delete,
+            tone3000::tone3000_open_library,
+            tone3000::tone3000_open_url,
             send_midi,
             disconnect
         ])
@@ -1091,8 +1186,24 @@ mod tests {
         assert!(move_preset_in(Some(&mut s), 0, 1).is_err());
         assert!(store_preset_in(Some(&mut s), "X", None).is_err());
         assert!(delete_preset_in(Some(&mut s), 0).is_err());
+        assert!(upload_ir_in(Some(&mut s), 40, "Locked", &click_wav()).is_err());
         assert!(assign_knob_in(Some(&mut s), "root\\app\\output\\pst\\ctl1", "").is_err());
         assert!(send_midi_in(Some(&mut s), "pc", 1, 1, 0).is_err());
+        // controller assignment is allowed on a pedal (confirmed over USB 2026-12-06) but still validated
+        let ctl = "root\\app\\output\\pst\\ctl1";
+        assert!(
+            assign_controller_in(Some(&mut s), ctl, 1, 40, "root\\sys\\key", 0.0, 100.0).is_err()
+        );
+        assert!(assign_controller_in(
+            Some(&mut s),
+            "root\\settings\\misc\\ctl4",
+            1,
+            40,
+            "root\\app\\reverb\\mix",
+            0.0,
+            100.0
+        )
+        .is_err()); // never set up
         assert!(swap_presets_in(Some(&mut s), 0, 1).is_err());
     }
 
@@ -1123,6 +1234,21 @@ mod tests {
         let r = send_midi_in(Some(&mut s), "pc", 1, 1, 0).unwrap();
         assert!(r.note.starts_with("switched"));
         assert!(send_midi_in(Some(&mut s), "cc", 1, 9, 127).is_ok());
+        let ctl = "root\\app\\output\\pst\\ctl1";
+        let ch = assign_controller_in(
+            Some(&mut s),
+            ctl,
+            1,
+            40,
+            "root\\app\\reverb\\mix",
+            0.0,
+            100.0,
+        )
+        .unwrap();
+        assert!(ch.iter().any(|c| c.path.ends_with("ctl1\\lnk1\\lnk")));
+        assert!(
+            assign_controller_in(Some(&mut s), ctl, 1, 40, "root\\sys\\key", 0.0, 100.0).is_err()
+        );
         assert!(send_midi_in(Some(&mut s), "xx", 1, 9, 127).is_err());
         assert!(send_midi_in(Some(&mut s), "cc", 0, 9, 127).is_err());
         let ctl = "root\\app\\output\\pst\\ctl1";
@@ -1153,6 +1279,56 @@ mod tests {
             s.editing = false;
             assert!(new_preset_in(Some(&mut s), "Locked", None).is_err());
         }
+    }
+
+    /// A 48 kHz mono 32-bit float WAV of a decaying click, 3000 samples.
+    fn click_wav() -> Vec<u8> {
+        let data: Vec<u8> = (0..3000)
+            .flat_map(|i| (0.5 * (-(i as f32) / 300.0).exp()).to_le_bytes())
+            .collect();
+        let mut b = b"RIFF".to_vec();
+        b.extend((36 + data.len() as u32).to_le_bytes());
+        b.extend(b"WAVEfmt ");
+        for v in [
+            16u32.to_le_bytes().to_vec(),
+            3u16.to_le_bytes().to_vec(),
+            1u16.to_le_bytes().to_vec(),
+            48_000u32.to_le_bytes().to_vec(),
+            192_000u32.to_le_bytes().to_vec(),
+            4u16.to_le_bytes().to_vec(),
+            32u16.to_le_bytes().to_vec(),
+        ] {
+            b.extend(v);
+        }
+        b.extend(b"data");
+        b.extend((data.len() as u32).to_le_bytes());
+        b.extend(data);
+        b
+    }
+
+    #[test]
+    fn an_ir_can_be_uploaded_in_the_simulator_and_is_listed() {
+        let mut s = session();
+        let list = s.tree.get("root\\ir_list").unwrap().value.clone();
+        let free = list
+            .as_array()
+            .unwrap()
+            .iter()
+            .position(|n| n == "")
+            .unwrap();
+        let ch = upload_ir_in(Some(&mut s), free, "Uploaded IR", &click_wav()).unwrap();
+        assert!(ch.iter().any(|c| c.path == "root\\ir_list"));
+        assert_eq!(
+            s.tree.get("root\\ir_list").unwrap().value[free],
+            "Uploaded IR"
+        );
+        // the slot is now taken, and an unusable file is refused with the reason
+        assert!(upload_ir_in(Some(&mut s), free, "Again", &click_wav())
+            .unwrap_err()
+            .contains("already holds"));
+        let e = upload_ir_in(Some(&mut s), free + 1, "Bad", b"nope").unwrap_err();
+        assert!(e.contains("not a WAV"), "{e}");
+        assert!(upload_ir_in(None, 0, "X", &[]).is_err());
     }
 
     #[test]
@@ -1282,6 +1458,17 @@ mod tests {
                     .unwrap_err()
                     .contains("simulator")
             );
+            // uploading an IR, with the file and slot fine
+            let ir_before = s.tree.get("root\\ir_list").unwrap().value.clone();
+            let free = ir_before
+                .as_array()
+                .unwrap()
+                .iter()
+                .position(|n| n == "")
+                .unwrap();
+            // (IR upload was confirmed on a pedal over USB 2026-12-06, so it is allowed here; models are not built)
+            assert!(upload_ir_in(Some(&mut s), free, "Allowed", &click_wav()).is_ok());
+            assert_eq!(s.tree.get("root\\ir_list").unwrap().value[free], "Allowed");
             // sys and settings values (other than the tuner)
             for p in [
                 "root\\sys\\key",

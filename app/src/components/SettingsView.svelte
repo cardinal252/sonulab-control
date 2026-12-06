@@ -6,8 +6,11 @@
   import SettingsRow from "./SettingsRow.svelte";
   import MidiMap from "./MidiMap.svelte";
   import KnobAssign from "./KnobAssign.svelte";
+  import ControllerAssign from "./ControllerAssign.svelte";
+  import MidiBridge from "./MidiBridge.svelte";
   import MidiTest from "./MidiTest.svelte";
   import WifiCard from "./WifiCard.svelte";
+  import { models } from "../lib/models.svelte";
   import Switch from "./Switch.svelte";
   import EditToggle from "./EditToggle.svelte";
   import { onMount } from "svelte";
@@ -64,6 +67,7 @@
         <button type="button" class:cur={store.settingsSection === i} aria-current={store.settingsSection === i ? "true" : undefined} onclick={() => (store.settingsSection = i)}>{l}</button>
         {/if}
       {/each}
+      <button type="button" data-testid="nav-models" onclick={() => models.show("library")}>Models and IRs…</button>
     </nav>
     <main>
       <h1 data-testid="settings-title">{SECTION_LABELS[store.settingsSection]}</h1>
@@ -83,7 +87,7 @@
           </div>
         {/each}
 
-        {#if store.settingsSection === 2}<MidiMap />{#if store.unconfirmedUi}<MidiTest /><KnobAssign />{/if}{/if}
+        {#if store.settingsSection === 2}<MidiMap /><ControllerAssign /><MidiBridge />{#if store.unconfirmedUi}<MidiTest /><KnobAssign />{/if}{/if}
 
         {#if store.settingsSection === 5}
           <div><h3>Connection</h3><div class="card">
@@ -93,6 +97,7 @@
             <div class="row"><span class="lbl">Author</span><span class="val">{sys("_author")}</span></div>
           </div></div>
           <WifiCard />
+          <div><h3>Models and IRs</h3><div class="card"><div class="act"><button type="button" data-testid="open-models" onclick={() => models.show("library")}>Manage models and IRs…</button></div></div><p class="note">Browse and download from TONE3000 into a library on this computer, and see what the pedal holds.</p></div>
         {:else if store.settingsSection === 6}
           <div class="appearance">
             <div class="left">
@@ -136,8 +141,8 @@
                 <h3>Controls</h3>
                 <div class="card">
                   <div class="row"><span class="lbl">Control style</span>
-                    <div class="seg"><Segmented options={["Sliders", "Dials"]} value={store.controlStyle === "sliders" ? "Sliders" : "Dials"} label="Default control style"
-                      onpick={(o) => store.setControlStyle(o === "Dials" ? "dials" : "sliders")} /></div></div>
+                    <div class="seg"><Segmented options={["Sliders", "Dials", "Faceplates"]} value={store.controlStyle === "sliders" ? "Sliders" : store.controlStyle === "faceplates" ? "Faceplates" : "Dials"} label="Default control style"
+                      onpick={(o) => store.setControlStyle(o === "Faceplates" ? "faceplates" : o === "Dials" ? "dials" : "sliders")} /></div></div>
                 </div>
                 <p class="note">These are kept on this computer only; nothing is sent to the pedal.</p>
               </div>
@@ -258,7 +263,7 @@
   .pvtrack::before { content: ""; position: absolute; left: 0; right: 0; top: 20px; height: 4px; border-radius: 2px; background: var(--color-track); }
   .pvfill { position: absolute; left: 0; top: 20px; height: 4px; border-radius: 2px; background: var(--color-accent); }
   .pvthumb { position: absolute; top: 8px; margin-left: -14px; width: 28px; height: 28px; border-radius: 50%; background: var(--color-white); box-shadow: 0 1px 4px rgba(0, 0, 0, 0.45); }
-  .lbl { flex: 1; } .val { color: var(--muted); } .seg { width: 150px; display: flex; }
+  .lbl { flex: 1; } .val { color: var(--muted); } .seg { width: 260px; max-width: 62%; display: flex; }
   .scrim { position: absolute; inset: 0; background: rgba(0, 0, 0, 0.5); z-index: 20; display: grid; place-items: center; }
   .dlg { width: min(400px, 92vw); padding: 22px 22px 16px; border-radius: 14px; background: var(--color-surface); border: 1px solid var(--color-track); box-shadow: 0 20px 60px rgba(0, 0, 0, 0.65); }
   .t { font-size: 17px; font-weight: 600; } .b { margin-top: 8px; color: var(--muted); line-height: 1.4; }

@@ -20,6 +20,18 @@
         <p class="note">A CC with value 127 (or any value for the preset buttons) on the pedal's MIDI channel acts on that target.</p>
       </div>
     {/if}
+    {#if map.controllers.length}
+      <div><h3>Control changes to parameters (controllers)</h3>
+        <div class="card">
+          {#each map.controllers as c (c.path)}
+            {#each c.links as l (l.slot)}
+              <div class="row" data-testid="midi-controller"><span class="num">CC {c.cc}</span><span class="lbl">{l.target}</span><span class="val">{l.min}–{l.max}% · {c.label}</span></div>
+            {/each}
+          {/each}
+        </div>
+        <p class="note">A CC from 32 to 127 on the pedal's MIDI channel moves each linked parameter between its minimum and maximum.</p>
+      </div>
+    {/if}
     {#if map.pc.length}
       <div><h3>Program changes the pedal receives (PC)</h3>
         <div class="card grid">

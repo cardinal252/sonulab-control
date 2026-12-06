@@ -27,14 +27,19 @@ describe("hardware write policy (mirrors stomp_core::policy)", () => {
 describe("knob assignment and preset store", () => {
   it("are simulator only, and controller links cannot be written as plain values on a pedal", () => {
     expect(hardwareBlock("sim", "knobAssign")).toBeNull();
+    expect(hardwareBlock("sim", "controllerAssign")).toBeNull();
     for (const src of ["usb", "ble", "wifi"]) {
       expect(hardwareBlock(src, "knobAssign")).toContain("simulator only");
+      expect(hardwareBlock(src, "controllerAssign")).toBeNull(); // confirmed over USB 2026-12-06 (a plain value write inside a controller stays blocked, below)
       expect(hardwareBlock(src, "presetStoreAt")).toBeNull(); // save as into a chosen empty slot, confirmed 2026-12-05
       expect(hardwareBlock(src, "presetStore")).toBeNull(); // save as into the first empty slot, confirmed 2026-12-05
       expect(hardwareBlock(src, "presetDelete")).toBeNull(); // delete, confirmed 2026-12-05
       expect(hardwareBlock(src, "presetNew")).toBeNull(); // a blank new preset, confirmed 2026-12-05
       expect(hardwareBlock(src, "midiSend")).toContain("simulator only");
+      expect(hardwareBlock(src, "modelUpload")).toContain("Uploading models is simulator only"); // `.nam` upload is not built
+      expect(hardwareBlock(src, "irUpload")).toBeNull(); // confirmed over USB 2026-12-06
       expect(hardwareBlock(src, "value", "root\\app\\output\\pst\\ctl1\\lnk1")).toContain("simulator only");
+      for (const leaf of ["src", "opt1_address", "lnk2\\lnk", "lnk3\\max"]) expect(hardwareBlock(src, "value", `root\\app\\output\\pst\\ctl2\\${leaf}`), leaf).toContain("simulator only");
     }
     expect(hardwareBlock("usb", "value", "root\\app\\gate\\threshold")).toBeNull();
   });

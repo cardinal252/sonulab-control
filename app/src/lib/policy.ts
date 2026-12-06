@@ -6,7 +6,7 @@
  * links, stored as `p`) and saving the current preset. Everything else is simulator-only until the user
  * opts in per capability.
  */
-export type WriteKind = "value" | "chain" | "model" | "presetSelect" | "presetSave" | "presetMove" | "presetStore" | "presetStoreAt" | "presetNew" | "presetDelete" | "knobAssign" | "midiSend" | "action";
+export type WriteKind = "value" | "chain" | "model" | "presetSelect" | "presetSave" | "presetMove" | "presetStore" | "presetStoreAt" | "presetNew" | "presetDelete" | "knobAssign" | "controllerAssign" | "midiSend" | "modelUpload" | "irUpload" | "action";
 
 export const TUNER_ON = "root\\settings\\tuner\\on_off";
 export const TUNER_REF = "root\\settings\\tuner\\tuner\\ref";
@@ -20,10 +20,12 @@ const under = (path: string, base: string) => {
   return p === base || p.startsWith(`${base}\\`);
 };
 
-const WHAT: Record<Exclude<WriteKind, "value" | "presetSelect" | "chain" | "presetSave" | "presetStore" | "presetDelete" | "presetMove" | "presetStoreAt" | "presetNew">, string> = {
+const WHAT: Record<Exclude<WriteKind, "value" | "presetSelect" | "chain" | "presetSave" | "presetStore" | "presetDelete" | "presetMove" | "presetStoreAt" | "presetNew" | "controllerAssign">, string> = {
   model: "Changing models",
   knobAssign: "Assigning knobs",
   midiSend: "Sending MIDI",
+  modelUpload: "Uploading models",
+  irUpload: "Uploading IRs",
   action: "Settings actions",
 };
 
@@ -31,11 +33,11 @@ const WHAT: Record<Exclude<WriteKind, "value" | "presetSelect" | "chain" | "pres
 export function hardwareBlock(source: string | null, kind: WriteKind, path = ""): string | null {
   if (source === "sim" || source === null) return null;
   const no = (what: string) => `${what} is simulator only on this connection (not confirmed on the pedal yet).`;
-  if (kind === "presetSelect") return null;
-  if (kind === "chain" || kind === "presetSave" || kind === "presetStore" || kind === "presetDelete" || kind === "presetMove" || kind === "presetStoreAt" || kind === "presetNew") return null;
+  if (kind === "presetSelect" || kind === "irUpload") return null; // IR upload confirmed over USB 2026-12-06
+  if (kind === "chain" || kind === "presetSave" || kind === "presetStore" || kind === "presetDelete" || kind === "presetMove" || kind === "presetStoreAt" || kind === "presetNew" || kind === "controllerAssign") return null; // controllerAssign: confirmed over USB 2026-12-06, written only by the assign function (plain writes to a controller stay blocked below)
   if (kind !== "value") return no(WHAT[kind]);
   if (path === TUNER_ON || path === TUNER_REF) return null;
-  if (/\\ctl[^\\]*\\lnk[^\\]*$/i.test(path)) return no("Assigning knobs");
+  if (/\\ctl\d+\\/i.test(path)) return no("Assigning controllers");
   if (under(path, "root\\app\\router") || under(path, "root\\app\\preset")) return no("Writing the router or preset directly");
   if (under(path, "root\\app")) return null;
   if (path.toLowerCase() === WIFI_SSID || path.toLowerCase() === WIFI_PASSWORD) return null;

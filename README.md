@@ -54,9 +54,17 @@ Nothing is sent to the pedal until editing is unlocked with the padlock at the b
 
 ![Desktop with dial controls: the Amp block](docs/screenshots/dials.png)
 
-Parameters can be shown as dials, as above, or as sliders (choose the default control style on the Theme page in Settings):
+Parameters can be shown as dials, as above, as sliders, or on faceplates. Choose the control style on the Theme page in Settings; it is kept on this computer only. Sliders:
 
 ![Desktop: preset list, signal chain and parameter sliders](docs/screenshots/main.png)
+
+**Faceplates** draw the amp and the effect blocks as the real thing: the Amp as a head and cab, the Compressor and other effects as pedals, the EQ as a graphic EQ with a slider per band, and so on. The knobs and sliders on them are the block's real parameters. Anything a faceplate doesn't draw (model menus and the extra parameters) stays below it as dials.
+
+| Amp | Compressor |
+|---|---|
+| ![Faceplate: amp head and cab](docs/screenshots/face-amp.png) | ![Faceplate: compressor pedal](docs/screenshots/face-pedal.png) |
+
+![Faceplate: graphic EQ](docs/screenshots/face-eq.png)
 
 | Tablet / iPad | Phone |
 |---|---|
@@ -95,9 +103,25 @@ The gear in the toolbar opens the pedal's global settings, grouped by page: Inpu
 |---|---|
 | ![Settings: input and output](docs/screenshots/settings-io.png) | ![Settings: controllers](docs/screenshots/settings-controllers.png) |
 
-*Input and output* has the two input gains and which inputs are connected, plus headphone mode, ground lift and encoder direction. *Controllers* sets the source (control input or MIDI CC), learn mode and address for each global controller, and calibrates the expression pedal. *Device* shows how you are connected and lets you join the pedal to a Wi-Fi network. *Theme* is stored on this computer only and is never sent to the pedal:
+![Settings: MIDI address and the control changes the pedal receives](docs/screenshots/settings-midi.png)
+
+*Input and output* has the two input gains and which inputs are connected, plus headphone mode, ground lift and encoder direction. *Controllers* sets the source (control input or MIDI CC), learn mode and address for each global controller, and calibrates the expression pedal. *MIDI* sets the pedal's MIDI address and lists which control changes (CC) it receives and what each one does, such as switching a block on or off. *Device* shows how you are connected and lets you join the pedal to a Wi-Fi network. *Theme* is stored on this computer only and is never sent to the pedal:
 
 ![Settings: theme, accent colour and control style with a live preview](docs/screenshots/settings-theme.png)
+
+### Models and IRs (TONE3000)
+
+**Manage models and IRs…** on the Device page of Settings, or **Browse TONE3000…** at the foot of a model picker, opens the Models and IRs sheet. It has three tabs:
+
+- **TONE3000** signs you in to [TONE3000](https://www.tone3000.com) through your browser and lists your Favorites, Created and Downloaded tones, with search and a Browse TONE3000 button for the whole catalogue. You can filter by format (NAM models, IRs or both) and NAM architecture. A tone's page shows its creator and licence, and each model has a Download button.
+- **My library** lists the NAM models (`.nam`) and IRs (`.wav`) downloaded to this computer, with where each came from and a delete button. Files you drop into the library folder are listed too. An IR can be sent to an empty IR slot on the pedal.
+- **On the pedal** shows what the pedal holds (its amp, drive and IR lists, and how many slots are used), read only.
+
+![Models and IRs: signed in to TONE3000](docs/screenshots/models-tone3000.png)
+
+![A TONE3000 tone with its creator, licence and downloads](docs/screenshots/models-detail.png)
+
+Models and IRs belong to their creators, so check each licence before using one. These shots are from the demo, which uses a stand-in for tone3000.com. A real TONE3000 sign-in and downloads, and sending an IR to the pedal from this screen (only tried over USB, and refused on a real pedal for now), have not been tried end to end. Sending NAM models is not built yet. See [docs/tone3000.md](docs/tone3000.md).
 
 ### Live mode
 

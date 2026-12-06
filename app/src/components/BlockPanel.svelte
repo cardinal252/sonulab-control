@@ -6,6 +6,8 @@
   import Param from "./Param.svelte";
   import Group from "./Group.svelte";
   import PowerSwitch from "./PowerSwitch.svelte";
+  import Faceplate from "./Faceplate.svelte";
+  import { faceFor, facePaths } from "../lib/faceplates";
   const sel = $derived(store.selected);
   /** Where this block's controls live: the Expression block shows only its active effect's folder. */
   const shown = $derived.by(() => { void store.rev; return store.tree && sel ? effectiveBlock(store.tree, sel) : null; });
@@ -13,6 +15,10 @@
   const view = $derived.by(() => { void store.rev; return store.tree && sel ? blockView(store.tree, sel) : null; });
   const title = $derived.by(() => { void store.rev; return store.tree && sel ? blockName(store.tree, sel) : ""; });
   const on = $derived.by(() => { void store.rev; return store.tree && sel ? isBlockOn(store.tree, shown ?? sel) : null; });
+  /** Faceplate style: the block drawn as an amp or pedal. What it draws is left out of the lists below. */
+  const face = $derived.by(() => { void store.rev; return store.controlStyle === "faceplates" && store.tree && shown ? faceFor(store.tree, shown, title) : null; });
+  const skip = $derived(face ? facePaths(face) : undefined);
+  const sections = $derived(view?.map((s) => ({ ...s, params: s.params.filter((vp) => !skip?.has(vp.node.path)) })).filter((s) => s.params.length));
 </script>
 
 <section class="panel" aria-label="Block parameters">
@@ -21,17 +27,18 @@
       {#if on !== null}<PowerSwitch path={shown ?? sel} on={on === true} name={title} />{/if}
       <h2 data-testid="block-title">{title}</h2>
     </div>
+    {#if face}<Faceplate {face} power={shown ?? sel} on={on === true} />{/if}
     <div class="cols">
-      {#if view}
-        {#each view as sec (sec.title)}
+      {#if sections}
+        {#each sections as sec (sec.title)}
           <section class="sec">
             <h3>{sec.title}</h3>
-            <div class="inset" class:grid={store.controlStyle === "dials"}>
+            <div class="inset" class:grid={store.controlStyle !== "sliders"}>
               {#each sec.params as vp (vp.node.path)}<Param node={vp.node} label={vp.label} />{/each}
             </div>
           </section>
         {/each}
-      {:else}<Group group={root} top />{/if}
+      {:else}<Group group={root} top {skip} />{/if}
     </div>
   {:else}
     <p class="dim">Select a block in the signal chain.</p>
@@ -48,6 +55,8 @@
   h3 { margin: 0 0 6px 14px; font-size: 11px; font-weight: 600; color: var(--muted); }
   .inset { background: var(--color-surface); border-radius: var(--radius-group); overflow: hidden; }
   .inset.grid { display: grid; grid-template-columns: repeat(4, 1fr); }
+  /* a menu or switch among dials gets a whole row, not one dial-sized cell */
+  .inset.grid > :global(.prow) { grid-column: 1 / -1; border-top: 1px solid var(--color-separator); }
   @media (max-width: 899px) { .inset.grid { grid-template-columns: repeat(2, 1fr); } }
   @media (min-width: 1200px) { .cols { column-count: 2; column-gap: 20px; } }
   /* with EQ faders: faders take the room, everything else is a narrow column on the right */

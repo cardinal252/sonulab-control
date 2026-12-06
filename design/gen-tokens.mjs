@@ -8,6 +8,7 @@ for (const [k, v] of Object.entries(t.category || {})) lines.push(`  --cat-${k}:
 for (const [k, v] of Object.entries(t.radius)) lines.push(`  --radius-${k}: ${v}px;`);
 for (const [k, v] of Object.entries(t.size)) lines.push(`  --size-${k}: ${v}px;`);
 for (const [k, v] of Object.entries(t.font)) lines.push(`  --font-${k}: ${v};`);
+for (const [k, v] of Object.entries(t.amp || {})) lines.push(`  --amp-${k}: ${v};`);
 lines.push(`  --hairline: var(--color-black);`);
 lines.push("}");
 // Light palette: overrides under [data-theme="light"], and for "system" only while the OS is light.

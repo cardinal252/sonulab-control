@@ -140,7 +140,9 @@ impl SimDevice {
             if let Ok(v) = self.tree.validate_model_select(path, name) {
                 self.tree.set_value(path, json!(v));
             }
-        } else if crate::policy::is_controller_link(path) {
+        } else if crate::policy::is_controller_link(path)
+            || crate::policy::is_controller_target(path)
+        {
             // Simulated knob assignment (a guess, see `Client::assign_knob`): a link holds a path.
             if let Some(v) = requested.filter(Value::is_string) {
                 self.tree.set_value(path, v);
@@ -245,6 +247,9 @@ impl SimDevice {
     /// stored under that name. Echoes the request without the value, like the pedal. Anything else is
     /// ignored.
     fn dwrite(&mut self, path: &str, body: Option<&str>) -> Option<String> {
+        if MODEL_LISTS.contains(&path) {
+            return self.dwrite_model(path, body);
+        }
         if path != "root\\presets" {
             return None;
         }
@@ -269,6 +274,10 @@ impl SimDevice {
             path,
             r#"{"index":"#.to_string() + &i.to_string() + r#","chunk":-1}"#
         ))
+    }
+
+    fn dwrite_model(&mut self, path: &str, body: Option<&str>) -> Option<String> {
+        model_dwrite(&mut self.tree, path, body)
     }
 
     /// Step to the next (`+1`) or previous (`-1`) stored preset, wrapping.
@@ -304,6 +313,71 @@ impl SimDevice {
         };
         let note = self.apply_midi(status, d1, d2);
         vec![format!("root\\midi:{}", json!({ "value": note }))]
+    }
+
+    /// CC `cc` arriving at a controller whose source is MIDI CC and whose address is `cc` (32-127): each of its
+    /// links drives its parameter over the link's min..max percent of the parameter's range. Returns what
+    /// happened, or `None` if no controller listens to this CC. UNCONFIRMED: modelled on the controller nodes
+    /// in the tree, not on a captured pedal.
+    fn apply_controllers(&mut self, cc: u64, value: u64) -> Option<String> {
+        let bases: Vec<String> = self
+            .tree
+            .iter()
+            .filter(|n| {
+                crate::policy::is_controller_path(&format!("{}\\x", n.path))
+                    && n.name().starts_with("ctl")
+            })
+            .map(|n| n.path.clone())
+            .filter(|b| {
+                self.tree
+                    .get(&format!("{b}\\src"))
+                    .is_some_and(|n| n.value == json!("MIDI CC"))
+            })
+            .filter(|b| {
+                self.tree
+                    .get(&format!("{b}\\opt1_address"))
+                    .is_some_and(|n| n.value.as_f64().map(f64::round) == Some(cc as f64))
+            })
+            .collect();
+        let mut notes = Vec::new();
+        for b in bases {
+            for k in 1..=3 {
+                let num = |leaf: &str, d: f64| {
+                    self.tree
+                        .get(&format!("{b}\\lnk{k}\\{leaf}"))
+                        .and_then(|n| n.value.as_f64())
+                        .unwrap_or(d)
+                };
+                let (lo, hi) = (num("min", 0.0), num("max", 100.0));
+                let Some(target) = self
+                    .tree
+                    .get(&format!("{b}\\lnk{k}\\lnk"))
+                    .and_then(|n| n.value.as_str().map(String::from))
+                    .filter(|t| !t.is_empty())
+                else {
+                    continue;
+                };
+                let frac = (lo + (hi - lo) * (value.min(127) as f64 / 127.0)) / 100.0;
+                match self.tree.get(&target).map(|n| n.kind.clone()) {
+                    Some(Kind::Float { min, max, .. }) => {
+                        let x = min + (max - min) * frac;
+                        self.tree.set_value(&target, json!(x));
+                        notes.push(format!("set {target} to {x:.2}"));
+                    }
+                    // A link to an ON/OFF switch (the pedal links a gate's on_off): halfway is a GUESS.
+                    Some(Kind::Enum { options, .. })
+                        if options.iter().any(|o| o == "ON")
+                            && options.iter().any(|o| o == "OFF") =>
+                    {
+                        let v = if frac >= 0.5 { "ON" } else { "OFF" };
+                        self.tree.set_value(&target, json!(v));
+                        notes.push(format!("set {target} {v}"));
+                    }
+                    _ => {}
+                }
+            }
+        }
+        (!notes.is_empty()).then(|| notes.join("; "))
     }
 
     fn apply_midi(&mut self, status: u64, d1: u64, d2: u64) -> String {
@@ -354,7 +428,9 @@ impl SimDevice {
                     _ => None,
                 });
                 let Some(t) = target else {
-                    return format!("ignored: no control is mapped to CC {d1}");
+                    return self
+                        .apply_controllers(d1, d2)
+                        .unwrap_or_else(|| format!("ignored: no control is mapped to CC {d1}"));
                 };
                 match self.tree.get(&t).map(|n| n.kind.clone()) {
                     Some(Kind::Action { .. }) => {
@@ -406,12 +482,48 @@ impl SimDevice {
     }
 }
 
+/// Lists of models and IRs that VoidX fills with `dwrite` (chunks of a file).
+const MODEL_LISTS: [&str; 3] = ["root\\nam_amp", "root\\nam_drive", "root\\ir_list"];
 const PRESET: &str = "root\\app\\preset";
 
 impl Transport for SimDevice {
     fn request(&mut self, lines: &[String]) -> Result<String> {
         Ok(self.handle_frame(&lines.join(LINE_SEP)))
     }
+}
+
+/// VoidX adding a model or IR (captured 2026-12-06 against `stompsim`): `dwrite root\\nam_amp:{"index":i,
+/// "chunk":0,"value":"<128 bytes hex>"}`, the first 128 bytes holding the name (NUL padded). What follows
+/// the first message is NOT known yet (a fake that stayed silent made VoidX stop), so this only answers each
+/// chunk the way the pedal answers preset writes (the request without its value, with the verb in front) and
+/// puts the name in the list, to let VoidX carry on and show us the rest. A blank record (all zeros) empties
+/// the slot. Shared by `SimDevice` and `stompsim`. `None` for a path that is not a model or IR list.
+pub fn model_dwrite(tree: &mut Tree, path: &str, body: Option<&str>) -> Option<String> {
+    if !MODEL_LISTS.contains(&path) {
+        return None;
+    }
+    let v: Value = serde_json::from_str(body?).ok()?;
+    let i = v.get("index")?.as_u64()? as usize;
+    let chunk = v.get("chunk").and_then(Value::as_i64).unwrap_or(0);
+    let hex = v.get("value").and_then(Value::as_str).unwrap_or("");
+    let mut list = tree.get(path)?.value.as_array()?.clone();
+    if i < list.len() {
+        if !hex.is_empty() && hex.bytes().all(|b| b == b'0') {
+            list[i] = json!("");
+            tree.set_value(path, Value::Array(list));
+        } else if chunk == 0 && hex.len() >= 2 {
+            let bytes: Vec<u8> = (0..hex.len() / 2)
+                .map_while(|k| u8::from_str_radix(hex.get(2 * k..2 * k + 2)?, 16).ok())
+                .collect();
+            let name = String::from_utf8_lossy(bytes.split(|b| *b == 0).next().unwrap_or(&[]))
+                .into_owned();
+            if !name.is_empty() {
+                list[i] = json!(name);
+                tree.set_value(path, Value::Array(list));
+            }
+        }
+    }
+    Some(format!("{path}:{}", json!({ "index": i, "chunk": chunk })))
 }
 
 #[cfg(test)]
@@ -463,6 +575,53 @@ mod tests {
         // router write whose value is not a valid chain
         req(&mut d, "write root\\app\\router");
         assert_eq!(d.tree().get("root\\app\\router").unwrap().value, before);
+    }
+
+    #[test]
+    fn model_and_ir_uploads_are_acknowledged_and_named() {
+        let mut d =
+            SimDevice::from_browse(include_str!("../../../tests/fixtures/pro_tree.txt")).unwrap();
+        let name = "BCAT ER30 12AX7 Clean BRI DI";
+        let hex: String = name
+            .bytes()
+            .chain(std::iter::repeat_n(0, 128 - name.len()))
+            .map(|b| format!("{b:02x}"))
+            .collect();
+        let r = req(
+            &mut d,
+            &format!("dwrite root\\nam_amp:{{\"index\":10,\"chunk\":0,\"value\":\"{hex}\"}}"),
+        );
+        assert_eq!(r, "root\\nam_amp:{\"chunk\":0,\"index\":10}");
+        assert_eq!(d.tree.get("root\\nam_amp").unwrap().value[10], name);
+        // a later chunk is acknowledged but does not rename the slot
+        let r = req(
+            &mut d,
+            "dwrite root\\nam_amp:{\"index\":10,\"chunk\":1,\"value\":\"1f8b\"}",
+        );
+        assert!(r.contains("\"chunk\":1"));
+        assert_eq!(d.tree.get("root\\nam_amp").unwrap().value[10], name);
+        // a blank record empties the slot; an IR list answers the same way
+        let zeros = "0".repeat(256);
+        req(
+            &mut d,
+            &format!("dwrite root\\nam_amp:{{\"index\":10,\"chunk\":-1,\"value\":\"{zeros}\"}}"),
+        );
+        assert_eq!(d.tree.get("root\\nam_amp").unwrap().value[10], "");
+        assert!(req(
+            &mut d,
+            "dwrite root\\ir_list:{\"index\":3,\"chunk\":0,\"value\":\"4142\"}"
+        )
+        .contains("\"index\":3"));
+        assert_eq!(d.tree.get("root\\ir_list").unwrap().value[3], "AB");
+        // an unknown list or a bad index is ignored
+        assert_eq!(
+            req(&mut d, "dwrite root\\other:{\"index\":0,\"chunk\":0}"),
+            ""
+        );
+        req(
+            &mut d,
+            "dwrite root\\nam_amp:{\"index\":999,\"chunk\":0,\"value\":\"4142\"}",
+        );
     }
 
     #[test]

@@ -8,7 +8,7 @@
   let { node, label }: { node: Node; label?: string } = $props();
   const text = $derived.by(() => { void store.rev; return node.value == null || node.value === "" ? "–" : String(node.value); });
   const shown = $derived.by(() => { void store.rev; return formatFloat(node); });
-  const dial = $derived(node.type === "float" && store.controlStyle === "dials");
+  const dial = $derived(node.type === "float" && store.controlStyle !== "sliders");
 </script>
 
 {#if node.type === "plist"}

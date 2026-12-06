@@ -158,6 +158,7 @@ pub struct Tree {
     nodes: Vec<Node>,
     index: HashMap<String, usize>,
     children: HashMap<String, Vec<usize>>,
+    skipped: Vec<String>,
 }
 
 impl Tree {
@@ -168,20 +169,34 @@ impl Tree {
             if line.is_empty() {
                 continue;
             }
-            let n = Node::parse_line(line)?;
-            // A repeated path replaces the earlier node (last one wins) in place.
-            if let Some(&i) = t.index.get(&n.path) {
-                t.nodes[i] = n;
-                continue;
+            match Node::parse_line(line) {
+                Ok(n) => t.upsert(n),
+                // The pedal reports leftover memory for some unused nodes (seen in the unused global controllers'
+                // `src` and `lnk`), which can break the line's JSON. One such line must not lose the whole tree.
+                Err(Error::Json(_)) => t.skipped.push(split_path_json(line).0.to_string()),
+                Err(e) => return Err(e),
             }
-            let i = t.nodes.len();
-            t.index.insert(n.path.clone(), i);
-            if let Some(p) = n.parent_path() {
-                t.children.entry(p.to_string()).or_default().push(i);
-            }
-            t.nodes.push(n);
         }
         Ok(t)
+    }
+
+    /// Paths of lines the device sent that were not valid JSON and were left out of the tree (never their content).
+    pub fn skipped(&self) -> &[String] {
+        &self.skipped
+    }
+
+    /// Add a node, or replace the one at the same path in place (last one wins).
+    pub fn upsert(&mut self, n: Node) {
+        if let Some(&i) = self.index.get(&n.path) {
+            self.nodes[i] = n;
+            return;
+        }
+        let i = self.nodes.len();
+        self.index.insert(n.path.clone(), i);
+        if let Some(p) = n.parent_path() {
+            self.children.entry(p.to_string()).or_default().push(i);
+        }
+        self.nodes.push(n);
     }
 
     pub fn len(&self) -> usize {
@@ -282,7 +297,8 @@ impl Tree {
         for line in split_lines(frame) {
             let (path, json) = split_path_json(line);
             let Some(json) = json else { continue };
-            let v: Value = lenient_json(json)?;
+            // A line of leftover bytes (see `from_browse`) is skipped rather than failing the whole refresh.
+            let Ok(v) = lenient_json(json) else { continue };
             if let Some(val) = v.get("value") {
                 if self.get(path).map(|n| &n.value) != Some(val)
                     && self.set_value(path, val.clone())
@@ -323,6 +339,21 @@ mod tests {
         matches!(r, Err(Error::Rejected(_)))
     }
     const GATE: &str = "root\\app\\gate\\threshold";
+
+    #[test]
+    fn a_line_of_leftover_bytes_is_skipped_by_path_without_losing_the_rest() {
+        let frame = "root\\a:{\"type\":\"float\",\"value\":1}\r\nroot\\b\\src:{\"value\":\"x\"y\",\"type\":\"enum\"}\r\nroot\\c:{\"type\":\"float\",\"value\":2}";
+        let mut t = Tree::from_browse(frame).unwrap();
+        assert_eq!(t.len(), 2);
+        assert_eq!(t.skipped(), ["root\\b\\src"]);
+        // a read response with a bad line still applies the good ones
+        let ch = t
+            .apply_values_changes("root\\b\\src:{\"value\":\"x\"y\"}\r\nroot\\a:{\"value\":5}")
+            .unwrap();
+        assert_eq!(ch, vec![("root\\a".to_string(), json!(5))]);
+        // a line with no JSON at all is still an error
+        assert!(Tree::from_browse("root\\a").is_err());
+    }
 
     #[test]
     fn accepts_in_range_float_and_normalises_strings() {

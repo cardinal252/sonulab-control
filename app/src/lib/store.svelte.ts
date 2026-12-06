@@ -3,7 +3,7 @@ import { TunerSmoother, type TunerSample } from "./tuner";
 import { Tree, chainSlots, footswitchCount, currentPreset, presetList as presetListOf, presetSlots, isBlockOn, isEditable, validateWrite } from "./model";
 import { LOCKED_NOTICE, inParallel, leftParallel, parallelLane, ROUTER, chainToValue, inserted, insertedAt, moved, parseChain, removed, seriesGroup, swapped, withLink } from "./chain";
 import { availability, effectiveBlock, freeInstance, type PickerEntry } from "./blocks";
-import { applyAppearance, checkedAccent, loadAccent, loadControlStyle, loadDevMode, saveDevMode, loadSidebar, loadTheme, loadTunerStyle, saveAccent, saveControlStyle, saveSidebar, saveTheme, saveTunerStyle, type ControlStyle, type Theme, type TunerStyle } from "./prefs";
+import { applyAppearance, checkedAccent, loadAccent, loadControlStyle, loadBridge, saveBridge, loadDevMode, saveDevMode, type BridgeRule, loadSidebar, loadTheme, loadTunerStyle, saveAccent, saveControlStyle, saveSidebar, saveTheme, saveTunerStyle, type ControlStyle, type Theme, type TunerStyle } from "./prefs";
 import { hardwareBlock } from "./policy";
 import { KNOB_CONTROLLERS, liveParamPaths } from "./live";
 export { hardwareWritable } from "./policy";
@@ -65,6 +65,54 @@ class AppStore {
   /** Development features (e.g. editing MIDI assignments); off by default and remembered. */
   devMode = $state<boolean>(loadDevMode());
   setDevMode(on: boolean) { this.devMode = on; saveDevMode(on); }
+
+  /**
+   * MIDI bridge (desktop app): CCs arriving on a computer MIDI port move parameters live. Changes are applied to the tree
+   * but never mark the preset as edited and are never saved: choosing a preset brings back what is stored.
+   */
+  bridgePort = $state(loadBridge().port);
+  bridgeRules = $state<BridgeRule[]>(loadBridge().rules);
+  bridgeOn = $state(false);
+  bridgeError = $state("");
+  bridgeSeen = $state<api.MidiSeen | null>(null);
+  /** The rule being learned: the next CC seen on the port fills in its channel and CC. */
+  bridgeLearn = $state<number | null>(null);
+  #bridgeOff: (() => void) | null = null;
+  #saveBridge() { saveBridge({ port: this.bridgePort, rules: this.bridgeRules.map((r) => ({ ...r })) }); }
+  #bridgeDto() { return this.bridgeRules.filter((r) => r.target).map((r) => ({ ...r })); }
+  async setBridgeRules(rules: BridgeRule[]) {
+    this.bridgeRules = rules;
+    this.#saveBridge();
+    if (!this.bridgeOn) return;
+    try { await api.bridgeSetRules(this.#bridgeDto()); this.bridgeError = ""; } catch (e) { this.bridgeError = e instanceof Error ? e.message : String(e); }
+  }
+  setBridgePort(port: string) { this.bridgePort = port; this.#saveBridge(); }
+  async startBridge() {
+    if (!this.tree || this.bridgeOn) return;
+    this.bridgeError = "";
+    try {
+      this.#bridgeOff = await api.bridgeStart(this.bridgePort, this.#bridgeDto(), {
+        change: (c) => this.#applyChanges(c), // not `dirty`: a live change is not an edit of the preset
+        seen: (s) => {
+          this.bridgeSeen = s;
+          if (this.bridgeLearn !== null && this.bridgeRules[this.bridgeLearn]) {
+            const rules = this.bridgeRules.map((r, i) => (i === this.bridgeLearn ? { ...r, channel: s.channel, cc: s.cc } : r));
+            this.bridgeLearn = null;
+            void this.setBridgeRules(rules);
+          }
+        },
+        error: (m) => (this.bridgeError = m),
+      });
+      this.bridgeOn = true;
+    } catch (e) {
+      this.bridgeError = e instanceof Error ? e.message : String(e);
+    }
+  }
+  async stopBridge() {
+    this.#bridgeOff?.(); this.#bridgeOff = null;
+    this.bridgeOn = false; this.bridgeLearn = null;
+    try { await api.bridgeStop(); } catch (e) { this.bridgeError = e instanceof Error ? e.message : String(e); }
+  }
   /**
    * Whether to show features that are not confirmed on a real pedal yet (model select, Settings actions, the MIDI test,
    * knob assignment). They work in the simulator and the demo, so they show there; on a pedal they stay hidden until
@@ -154,6 +202,7 @@ class AppStore {
     this.deleteDialog = null;
     this.#stopTunerPoll();
     this.#stopLive();
+    if (this.bridgeOn) await this.stopBridge();
     this.view = "main";
     this.settingsSection = 0;
     this.editorHeight = null;
@@ -686,6 +735,23 @@ class AppStore {
   cancelDelete() { this.deleteDialog = null; }
 
   /** Delete it. If it was the active preset, the next one (else the previous one) is selected instead. */
+  /** Send a library IR to an empty IR slot (confirmed on a pedal over USB 2026-12-06; see docs/tone3000.md). Resolves to an error message, or null when it worked. */
+  async uploadIr(slot: number, name: string, id: string): Promise<string | null> {
+    if (!this.tree) return "Not connected.";
+    const block = hardwareBlock(this.source, "irUpload");
+    if (block) return block;
+    let err: string | null = null;
+    const ran = await this.#exclusive(async () => {
+      try {
+        this.#applyChanges(await api.uploadIr(slot, name, id));
+        this.notice = `Sent “${name}” to the pedal.`;
+      } catch (e) {
+        err = e instanceof Error ? e.message : String(e);
+      }
+    });
+    return ran ? err : "The pedal is busy; try again in a moment.";
+  }
+
   async confirmDelete(): Promise<boolean> {
     const d = this.deleteDialog;
     const tree = this.tree;
@@ -723,6 +789,22 @@ class AppStore {
     await this.#exclusive(async () => {
       try {
         this.#applyChanges(await api.assignKnob(ctl, target));
+        this.dirty = true;
+      } catch (e) {
+        this.writeError = e instanceof Error ? e.message : String(e);
+      }
+    });
+  }
+
+  /** Point a controller's link at a parameter so MIDI CC `link.cc` drives it ("" target clears the link). Simulator only: no write to the pedal's controllers has been tried. */
+  async assignController(ctl: string, link: api.ControllerLink) {
+    if (!this.requireEditing("assign controllers")) return;
+    const blocked = hardwareBlock(this.source, "controllerAssign", ctl);
+    if (blocked) { this.notice = blocked; return; }
+    if (!this.tree) return;
+    await this.#exclusive(async () => {
+      try {
+        this.#applyChanges(await api.assignController(ctl, link));
         this.dirty = true;
       } catch (e) {
         this.writeError = e instanceof Error ? e.message : String(e);

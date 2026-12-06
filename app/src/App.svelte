@@ -15,6 +15,7 @@
   import NameDialog from "./components/NameDialog.svelte";
   import DeleteDialog from "./components/DeleteDialog.svelte";
   import WriteError from "./components/WriteError.svelte";
+  import ModelManager from "./components/ModelManager.svelte";
 
   onMount(() => {
     // Desktop app: try the pedal straight away; the connect screen shows if it is not there.
@@ -76,6 +77,7 @@
 {:else}
   <ConnectScreen />
 {/if}
+<ModelManager />
 
 <style>
   .shell { display: flex; flex-direction: column; height: 100%; position: relative; }

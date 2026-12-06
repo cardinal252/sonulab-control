@@ -36,8 +36,19 @@ pub enum WriteKind {
     KnobAssign,
     /// Deleting a stored preset, leaving its slot empty (a blank-record `dwrite`; confirmed on the pedal over USB 2026-12-05).
     PresetDelete,
+    /// Pointing a MIDI CC at a parameter through one of the pedal's controllers (source, CC address, link target and range).
+    /// Confirmed over USB 2026-12-06: the address and a link target were written, read back, survived fresh reads and were
+    /// put back (`stompctl ctl-assign`). Only `Client::assign_controller` writes these; plain value writes stay refused.
+    ControllerAssign,
     /// Sending a MIDI test message (program or control change) to the pedal.
     MidiSend,
+    /// Putting a model or IR on the pedal (`dwrite` chunks into `root\\nam_amp`, `nam_drive` or `ir_list`). Captured from
+    /// VoidX against the fake pedal only; the real pedal's answers are unknown, so simulator only.
+    ModelUpload,
+    /// Putting an IR on the pedal (the same `dwrite` chunks into `root\\ir_list`). Confirmed over USB 2026-12-06: VoidX
+    /// uploaded an IR and a model through the recording proxy, and `stompctl send-ir` put a 48 kHz IR in an empty slot,
+    /// which the pedal then listed, with the neighbouring slots untouched. Models stay off (`ModelUpload`).
+    IrUpload,
     /// A Settings action (clear chain, load default, factory reset).
     Action,
 }
@@ -60,6 +71,25 @@ pub fn is_controller_link(path: &str) -> bool {
     let mut it = p.rsplit('\\');
     matches!((it.next(), it.next()), (Some(l), Some(c))
         if l.starts_with("lnk") && c.starts_with("ctl"))
+}
+
+/// Anything inside a controller (`...\\ctlN\\src`, `...\\address`, `...\\lnkM\\lnk`, its range): the source, CC address and
+/// link targets of the pedal's six controllers.
+pub fn is_controller_path(path: &str) -> bool {
+    let p = path.to_ascii_lowercase();
+    let segs: Vec<&str> = p.split('\\').collect();
+    segs.iter().rev().skip(1).any(|s| {
+        s.strip_prefix("ctl")
+            .is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
+    })
+}
+
+/// The target of a controller link: `...\\ctlN\\lnkM\\lnk` (holds a parameter path).
+pub fn is_controller_target(path: &str) -> bool {
+    let p = path.to_ascii_lowercase();
+    let mut it = p.rsplit('\\');
+    matches!((it.next(), it.next()), (Some("lnk"), Some(l)) if l.starts_with("lnk"))
+        && is_controller_path(path)
 }
 
 fn under(path: &str, base: &str) -> bool {
@@ -88,14 +118,17 @@ pub fn hardware_write_allowed(source: &str, kind: WriteKind, path: &str) -> Resu
         WriteKind::PresetStoreAt => Ok(()),
         WriteKind::PresetNew => Ok(()),
         WriteKind::KnobAssign => refuse("assigning knobs"),
+        WriteKind::ControllerAssign => Ok(()),
         WriteKind::MidiSend => refuse("sending MIDI"),
         WriteKind::PresetDelete => Ok(()),
+        WriteKind::IrUpload => Ok(()),
+        WriteKind::ModelUpload => refuse("uploading models"),
         WriteKind::Action => refuse("settings actions"),
         WriteKind::Value => {
             if path == TUNER_ON || path == TUNER_REF {
                 Ok(())
-            } else if is_controller_link(path) {
-                refuse("assigning knobs")
+            } else if is_controller_path(path) {
+                refuse("assigning controllers")
             } else if under(path, "root\\app\\router") || under(path, "root\\app\\preset") {
                 refuse("changing the chain or preset")
             } else if under(path, "root\\app")
@@ -129,8 +162,11 @@ mod tests {
             WriteKind::PresetStoreAt,
             WriteKind::PresetNew,
             WriteKind::KnobAssign,
+            WriteKind::ControllerAssign,
             WriteKind::MidiSend,
             WriteKind::PresetDelete,
+            WriteKind::ModelUpload,
+            WriteKind::IrUpload,
             WriteKind::Action,
         ] {
             assert!(hardware_write_allowed("sim", k, "").is_ok());
@@ -172,10 +208,13 @@ mod tests {
             assert!(hardware_write_allowed(src, WriteKind::PresetMove, "").is_ok());
             assert!(hardware_write_allowed(src, WriteKind::PresetStoreAt, "").is_ok());
             assert!(hardware_write_allowed(src, WriteKind::PresetNew, "").is_ok());
+            assert!(hardware_write_allowed(src, WriteKind::ControllerAssign, "").is_ok());
+            assert!(hardware_write_allowed(src, WriteKind::IrUpload, "").is_ok());
             for k in [
                 WriteKind::Model,
                 WriteKind::KnobAssign,
                 WriteKind::MidiSend,
+                WriteKind::ModelUpload,
                 WriteKind::Action,
             ] {
                 let e = hardware_write_allowed(src, k, "").unwrap_err();
@@ -192,6 +231,9 @@ mod tests {
                 "root\\settings\\misc\\anything",
                 "root\\settings\\tuner\\tuner\\lvl",
                 "root\\app\\output\\pst\\ctl1\\lnk1",
+                "root\\app\\output\\pst\\ctl1\\lnk1\\lnk",
+                "root\\app\\output\\pst\\ctl2\\opt1_address",
+                "root\\app\\output\\pst\\ctl3\\src",
                 "root\\presets",
                 "root\\usb\\mode",
             ] {

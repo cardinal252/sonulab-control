@@ -6,10 +6,12 @@
 
 #[cfg(feature = "ble")]
 pub mod ble;
+pub mod bridge;
 pub mod chain;
 pub mod client;
 pub mod error;
 pub mod frame;
+pub mod irfile;
 pub mod net;
 pub mod node;
 pub mod policy;
@@ -18,8 +20,9 @@ pub mod serial;
 pub mod sim;
 pub mod tuner;
 
+pub use bridge::{parse_cc, rule_value, validate_rule, BridgeRule};
 pub use chain::Chain;
-pub use client::{Client, DeviceInfo, MidiMessage, Transport};
+pub use client::{Client, ControllerLink, DeviceInfo, MidiMessage, Transport};
 pub use error::{Error, Result};
 pub use node::{is_protected_path, Kind, Node, Tree};
 pub use policy::{hardware_write_allowed, WriteKind};

@@ -16,6 +16,11 @@ tauri-build = { version = "2", features = [] }
 tauri = { version = "2", features = [] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+# TONE3000 sign-in and downloads (src/tone3000.rs).
+ureq = "3"
+sha2 = "0.10"
+base64 = "0.22"
+getrandom = "0.3"
 # Wi-Fi / Ethernet (TCP + mDNS discovery) works everywhere.
 stomp-core = { path = "../../crates/core", default-features = false, features = ["wifi"] }
 
@@ -26,3 +31,10 @@ stomp-core = { path = "../../crates/core", default-features = false, features = 
 # USB serial exists on desktop only.
 [target.'cfg(not(any(target_os = "ios", target_os = "android")))'.dependencies]
 stomp-core = { path = "../../crates/core", default-features = false, features = ["serial"] }
+# MIDI input for the bridge (any CC to any parameter): CoreMIDI, WinMM and ALSA exist on desktop only.
+midir = "0.11"
+# Opens the system browser for the TONE3000 sign-in.
+open = "5"
+
+[dev-dependencies]
+tempfile = "3"

@@ -1,0 +1,27 @@
+# Weekly dependency update pull requests. Minor and patch updates are grouped so a week makes one PR per
+# ecosystem; majors come on their own. CI (ci, quality, coverage-and-e2e) must be green before merging any of them.
+version: 2
+updates:
+  - package-ecosystem: cargo
+    directory: /
+    schedule: { interval: weekly, day: monday }
+    cooldown: { default-days: 7 } # let a new release settle (and be yanked, if it is bad) before proposing it
+    open-pull-requests-limit: 5
+    groups:
+      rust-minor-patch:
+        update-types: [minor, patch]
+  - package-ecosystem: npm # the UI uses pnpm; Dependabot reads app/pnpm-lock.yaml
+    directory: /app
+    schedule: { interval: weekly, day: monday }
+    cooldown: { default-days: 7 } # let a new release settle (and be yanked, if it is bad) before proposing it
+    open-pull-requests-limit: 5
+    groups:
+      ui-minor-patch:
+        update-types: [minor, patch]
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: weekly, day: monday }
+    cooldown: { default-days: 7 } # let a new release settle (and be yanked, if it is bad) before proposing it
+    groups:
+      actions:
+        patterns: ["*"]

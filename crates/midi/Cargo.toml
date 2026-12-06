@@ -1,0 +1,9 @@
+[package]
+name = "stompmidi"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Sends real MIDI (control change, program change, sweeps) to any MIDI output, to try what the StompStation does with it"
+
+[dependencies]
+midir = "0.11"

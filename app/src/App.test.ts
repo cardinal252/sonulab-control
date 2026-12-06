@@ -1472,7 +1472,10 @@ describe("settings view", () => {
     await open();
     expect(screen.getByTestId("settings-title").textContent).toBe("Input and output");
     const items = within(screen.getByRole("navigation", { name: "Settings sections" })).getAllByRole("button").map((b) => b.textContent);
-    expect(items).toEqual(["Input and output", "Controllers", "MIDI", "Tuner", "Chain", "Device", "Theme", "About"]);
+    expect(items).toEqual(["Input and output", "Controllers", "MIDI", "Tuner", "Chain", "Device", "Theme", "About", "Models and IRs…"]);
+    await fireEvent.click(screen.getByTestId("nav-models"));
+    expect(await screen.findByText("My library")).toBeTruthy();
+    await fireEvent.keyDown(window, { key: "Escape" });
     await fireEvent.click(screen.getByTestId("settings-done"));
     await screen.findByTestId("chain");
     expect(store.view).toBe("main");
@@ -1528,6 +1531,50 @@ describe("settings view", () => {
     expect(store.notice).toContain("simulator only");
     expect(store.midiLog).toHaveLength(0);
     store.source = "sim";
+  });
+  it("a controller can be pointed at reverb, delay or EQ parameters once editing is unlocked, also on a pedal, and the pedal then answers to its CC", async () => {
+    await open();
+    await nav("MIDI");
+    const sel = (id: string) => screen.getByTestId(id) as HTMLSelectElement;
+    store.setEditing(false);
+    await tick();
+    expect(sel("ctl-select").disabled).toBe(true);
+    expect(screen.getByTestId("ctl-note").textContent).toContain("Unlock editing");
+    store.setEditing(true);
+    await tick();
+    expect(sel("ctl-select").disabled).toBe(false);
+    // a controller the pedal never set up (leftover bytes for its source) cannot be assigned from here
+    await fireEvent.change(sel("ctl-select"), { target: { value: "root\\settings\\misc\\ctl4" } });
+    expect((screen.getByTestId("ctl-go") as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByTestId("ctl-note").textContent).toContain("has not been set up");
+    const fdbk = "root\\app\\delay\\fdbk";
+    const ctl = "root\\settings\\misc\\ctl3";
+    await fireEvent.change(sel("ctl-select"), { target: { value: ctl } });
+    await fireEvent.input(screen.getByTestId("ctl-cc"), { target: { value: "40" } });
+    await fireEvent.change(sel("ctl-target"), { target: { value: fdbk } });
+    await fireEvent.input(screen.getByTestId("ctl-max"), { target: { value: "60" } });
+    await fireEvent.click(screen.getByTestId("ctl-go"));
+    await waitFor(() => expect(store.tree!.get(`${ctl}\\lnk1\\lnk`)?.value).toBe(fdbk));
+    expect(store.tree!.get(`${ctl}\\opt1_address`)?.value).toBe(40);
+    expect(store.tree!.get(`${ctl}\\lnk1\\max`)?.value).toBe(60);
+    expect(store.dirty).toBe(true);
+    await waitFor(() => expect(screen.getAllByTestId("midi-controller").some((r) => r.textContent?.includes("Delay Feedback") && r.textContent.includes("CC 40"))).toBe(true));
+    const r = await api.sendMidi("cc", 1, 40, 127);
+    expect(r.changes).toEqual([{ path: fdbk, value: 60 }]);
+    // another CC while the controller's other link is in use is refused
+    await store.assignController(ctl, { slot: 2, cc: 41, target: "root\\app\\reverb\\mix", min: 0, max: 100 });
+    expect(store.writeError).toContain("already answers to another CC");
+    store.writeError = "";
+    // on a pedal connection it is allowed too (confirmed over USB 2026-12-06)
+    store.source = "usb";
+    await store.assignController(ctl, { slot: 3, cc: 40, target: "root\\app\\reverb\\mix", min: 0, max: 100 });
+    expect(store.notice).not.toContain("simulator only");
+    expect(store.tree!.get(`${ctl}\\lnk3\\lnk`)?.value).toBe("root\\app\\reverb\\mix");
+    store.source = "sim";
+    await expect(api.assignController(ctl, { slot: 3, cc: 31, target: fdbk, min: 0, max: 100 })).rejects.toThrow(/32 to 127/);
+    await expect(api.assignController(ctl, { slot: 3, cc: 40, target: "root\\sys\\key", min: 0, max: 100 })).rejects.toThrow(/not a parameter/);
+    await expect(api.assignController("root\\app\\gate", { slot: 1, cc: 40, target: fdbk, min: 0, max: 100 })).rejects.toThrow(/not a controller/);
+    store.setDevMode(false);
   });
   it("Live knobs (F1-F4) show their mapping and can be reassigned only with Development features on", async () => {
     await open();

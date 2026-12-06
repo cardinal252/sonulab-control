@@ -1,0 +1,584 @@
+//! The MIDI bridge: listens on an OS MIDI input port and turns control changes into ordinary checked parameter
+//! writes, so any CC can drive any parameter (the pedal's own controllers are limited to 6 CCs with 3 links each).
+//!
+//! Preset safety: a bridged change is a live change of the working preset, exactly like a slider. Nothing here saves,
+//! nothing is re-applied after a preset change (a value is written only when a CC arrives), and pending values are
+//! dropped when the app switches preset. Writes go through `write_in`, so the hardware write policy and the editing
+//! lock apply as for any other write.
+
+use crate::{write_in, AppState, ValueChange};
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use std::collections::HashMap;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+use stomp_core::{parse_cc, rule_value, validate_rule, BridgeRule};
+use tauri::{AppHandle, Emitter, Manager};
+
+/// How often pending values are written: a fast knob sweep sends many CCs, only the latest per parameter matters.
+const FLUSH_EVERY: Duration = Duration::from_millis(20);
+/// A problem (not connected, editing locked) is reported at most this often.
+const ERROR_EVERY: Duration = Duration::from_secs(1);
+
+#[derive(Deserialize, Debug, Clone)]
+pub struct RuleDto {
+    pub channel: Option<u8>,
+    pub cc: u8,
+    pub target: String,
+    pub min: f64,
+    pub max: f64,
+}
+
+impl From<RuleDto> for BridgeRule {
+    fn from(r: RuleDto) -> Self {
+        BridgeRule {
+            channel: r.channel,
+            cc: r.cc,
+            target: r.target,
+            min: r.min,
+            max: r.max,
+        }
+    }
+}
+
+#[derive(Serialize, Debug, Clone, PartialEq)]
+pub struct MidiSeen {
+    pub channel: u8,
+    pub cc: u8,
+    pub value: u8,
+}
+
+pub enum Out {
+    Changes(Vec<ValueChange>),
+    Seen(MidiSeen),
+    Error(String),
+}
+
+#[derive(Default)]
+pub struct Shared {
+    rules: Mutex<Vec<BridgeRule>>,
+    /// The latest value per target waiting to be written, with the rule that produced it.
+    pending: Mutex<HashMap<String, (BridgeRule, u8)>>,
+    /// The latest control change seen, for the screen's monitor and Learn.
+    seen: Mutex<Option<MidiSeen>>,
+}
+
+impl Shared {
+    pub fn set_rules(&self, rules: Vec<BridgeRule>) {
+        if let Ok(mut r) = self.rules.lock() {
+            *r = rules;
+        }
+        self.clear();
+    }
+
+    /// Called for every MIDI message from the port; cheap, takes no session lock.
+    pub fn on_message(&self, msg: &[u8]) {
+        let Some((channel, cc, value)) = parse_cc(msg) else {
+            return;
+        };
+        if let Ok(mut s) = self.seen.lock() {
+            *s = Some(MidiSeen { channel, cc, value });
+        }
+        let (Ok(rules), Ok(mut pending)) = (self.rules.lock(), self.pending.lock()) else {
+            return;
+        };
+        for r in rules.iter().filter(|r| r.matches(channel, cc)) {
+            pending.insert(r.target.clone(), (r.clone(), value));
+        }
+    }
+
+    /// Drop what has not been written yet (the app switched preset: those values belonged to the old sound).
+    pub fn clear(&self) {
+        if let Ok(mut p) = self.pending.lock() {
+            p.clear();
+        }
+    }
+
+    /// Write what is pending and report it. A rule is checked against the live tree again at write time.
+    pub fn flush(&self, state: &AppState, emit: &mut dyn FnMut(Out)) {
+        if let Some(s) = self.seen.lock().ok().and_then(|mut s| s.take()) {
+            emit(Out::Seen(s));
+        }
+        let pending: Vec<(String, (BridgeRule, u8))> = match self.pending.lock() {
+            Ok(mut p) if !p.is_empty() => p.drain().collect(),
+            _ => return,
+        };
+        let Ok(mut guard) = state.0.lock() else {
+            return;
+        };
+        let mut done = Vec::new();
+        let mut problem = None;
+        for (target, (rule, v)) in pending {
+            let value = match guard.as_ref() {
+                None => Err("not connected".to_string()),
+                Some(s) => rule_value(&s.tree, &rule, v).map_err(|e| e.to_string()),
+            };
+            match value.and_then(|value| write_in(guard.as_mut(), &target, &value)) {
+                Ok(c) => done.push(c),
+                Err(e) => problem = Some(e),
+            }
+        }
+        if !done.is_empty() {
+            emit(Out::Changes(done));
+        }
+        if let Some(e) = problem {
+            emit(Out::Error(e));
+        }
+    }
+}
+
+/// Check each rule against the connected pedal's tree (when there is one) so the screen can say what is wrong.
+pub fn check_rules(state: &AppState, rules: &[BridgeRule]) -> Result<(), String> {
+    let guard = state.0.lock().map_err(|e| e.to_string())?;
+    let Some(s) = guard.as_ref() else {
+        return Ok(());
+    };
+    rules
+        .iter()
+        .try_for_each(|r| validate_rule(&s.tree, r).map_err(|e| e.to_string()))
+}
+
+pub struct BridgeState {
+    shared: Arc<Shared>,
+    generation: Arc<AtomicU64>,
+    conn: Mutex<Option<Conn>>,
+}
+
+impl Default for BridgeState {
+    fn default() -> Self {
+        BridgeState {
+            shared: Arc::new(Shared::default()),
+            generation: Arc::new(AtomicU64::new(0)),
+            conn: Mutex::new(None),
+        }
+    }
+}
+
+impl BridgeState {
+    /// The app switched preset itself: forget values that were waiting for the old one.
+    pub fn clear_pending(&self) {
+        self.shared.clear();
+    }
+}
+
+#[cfg(not(any(target_os = "ios", target_os = "android")))]
+type Conn = midir::MidiInputConnection<()>;
+#[cfg(any(target_os = "ios", target_os = "android"))]
+type Conn = ();
+
+#[cfg(not(any(target_os = "ios", target_os = "android")))]
+fn input_names() -> Result<Vec<String>, String> {
+    let m = midir::MidiInput::new("stompstation-control").map_err(|e| e.to_string())?;
+    Ok(m.ports()
+        .iter()
+        .map(|p| m.port_name(p).unwrap_or_default())
+        .collect())
+}
+
+#[cfg(not(any(target_os = "ios", target_os = "android")))]
+fn connect(port: &str, shared: Arc<Shared>) -> Result<Conn, String> {
+    let mut m = midir::MidiInput::new("stompstation-control").map_err(|e| e.to_string())?;
+    m.ignore(midir::Ignore::All);
+    let p = m
+        .ports()
+        .into_iter()
+        .find(|p| m.port_name(p).is_ok_and(|n| n == port))
+        .ok_or_else(|| format!("MIDI input {port:?} not found"))?;
+    m.connect(&p, "bridge", move |_, msg, _| shared.on_message(msg), ())
+        .map_err(|e| e.to_string())
+}
+
+#[cfg(any(target_os = "ios", target_os = "android"))]
+fn input_names() -> Result<Vec<String>, String> {
+    Err("MIDI input is not available on this platform yet".into())
+}
+
+#[cfg(any(target_os = "ios", target_os = "android"))]
+fn connect(_port: &str, _shared: Arc<Shared>) -> Result<Conn, String> {
+    Err("MIDI input is not available on this platform yet".into())
+}
+
+/// Turn what a flush produced into events for the screen. Problems are throttled to one per `ERROR_EVERY`.
+fn forward(o: Out, last_error: &mut Option<Instant>, emit: &mut dyn FnMut(&'static str, Value)) {
+    match o {
+        Out::Changes(c) => emit(
+            "bridge-change",
+            serde_json::to_value(c).unwrap_or(Value::Null),
+        ),
+        Out::Seen(s) => emit(
+            "bridge-midi",
+            serde_json::to_value(s).unwrap_or(Value::Null),
+        ),
+        Out::Error(e) => {
+            if last_error.is_none_or(|t| t.elapsed() >= ERROR_EVERY) {
+                *last_error = Some(Instant::now());
+                emit("bridge-error", Value::String(e));
+            }
+        }
+    }
+}
+
+fn spawn_worker(app: AppHandle, shared: Arc<Shared>, generation: Arc<AtomicU64>, mine: u64) {
+    // coverage: the thread needs a live AppHandle; `Shared::flush` and `forward` are tested.
+    std::thread::spawn(move || {
+        let mut last_error: Option<Instant> = None;
+        while generation.load(Ordering::SeqCst) == mine {
+            std::thread::sleep(FLUSH_EVERY);
+            shared.flush(&app.state::<AppState>(), &mut |o| {
+                forward(o, &mut last_error, &mut |name, v| {
+                    let _ = app.emit(name, v);
+                })
+            });
+        }
+    });
+}
+
+/// Replace the running bridge: check the rules, stop the old connection, install the rules and connect.
+/// Returns the new generation for the worker.
+fn start_in(
+    state: &AppState,
+    b: &BridgeState,
+    port: &str,
+    rules: Vec<BridgeRule>,
+    connect: impl FnOnce(&str, Arc<Shared>) -> Result<Conn, String>,
+) -> Result<u64, String> {
+    check_rules(state, &rules)?;
+    b.generation.fetch_add(1, Ordering::SeqCst);
+    b.conn.lock().map_err(|e| e.to_string())?.take();
+    b.shared.set_rules(rules);
+    let conn = connect(port, b.shared.clone())?;
+    *b.conn.lock().map_err(|e| e.to_string())? = Some(conn);
+    Ok(b.generation.fetch_add(1, Ordering::SeqCst) + 1)
+}
+
+fn set_rules_in(state: &AppState, b: &BridgeState, rules: Vec<BridgeRule>) -> Result<(), String> {
+    check_rules(state, &rules)?;
+    b.shared.set_rules(rules);
+    Ok(())
+}
+
+fn stop_in(b: &BridgeState) -> Result<(), String> {
+    b.generation.fetch_add(1, Ordering::SeqCst);
+    b.conn.lock().map_err(|e| e.to_string())?.take();
+    b.shared.clear();
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn bridge_ports() -> Result<Vec<String>, String> {
+    // coverage: async command wrapper; `input_names` is called by a test.
+    tauri::async_runtime::spawn_blocking(input_names)
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+/// Start listening on `port` with these rules (replacing any running bridge).
+#[tauri::command]
+pub async fn bridge_start(port: String, rules: Vec<RuleDto>, app: AppHandle) -> Result<(), String> {
+    // coverage: needs an AppHandle and a real MIDI port; `start_in` is tested.
+    tauri::async_runtime::spawn_blocking(move || {
+        let rules: Vec<BridgeRule> = rules.into_iter().map(Into::into).collect();
+        let b = app.state::<BridgeState>();
+        let mine = start_in(&app.state::<AppState>(), &b, &port, rules, connect)?;
+        spawn_worker(app.clone(), b.shared.clone(), b.generation.clone(), mine);
+        Ok(())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// Replace the rules of a running (or stopped) bridge.
+#[tauri::command]
+pub async fn bridge_set_rules(rules: Vec<RuleDto>, app: AppHandle) -> Result<(), String> {
+    // coverage: needs an AppHandle; `set_rules_in` is tested.
+    tauri::async_runtime::spawn_blocking(move || {
+        let rules: Vec<BridgeRule> = rules.into_iter().map(Into::into).collect();
+        set_rules_in(&app.state::<AppState>(), &app.state::<BridgeState>(), rules)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub async fn bridge_stop(app: AppHandle) -> Result<(), String> {
+    // coverage: needs an AppHandle; `stop_in` is tested.
+    tauri::async_runtime::spawn_blocking(move || stop_in(&app.state::<BridgeState>()))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::Session;
+    use serde_json::{json, Value};
+    use stomp_core::{Client, SimDevice};
+
+    fn state(editing: bool) -> AppState {
+        let mut client: Client<crate::Boxed> = Client::new(Box::new(
+            SimDevice::from_browse(include_str!("../../../tests/fixtures/pro_tree.txt")).unwrap(),
+        ));
+        let tree = client.browse("root").unwrap();
+        AppState(Mutex::new(Some(Session {
+            client,
+            tree,
+            source: "sim".into(),
+            editing,
+            broken: false,
+        })))
+    }
+
+    fn rule(cc: u8, target: &str, min: f64, max: f64) -> BridgeRule {
+        BridgeRule {
+            channel: Some(1),
+            cc,
+            target: target.into(),
+            min,
+            max,
+        }
+    }
+
+    fn run(shared: &Shared, st: &AppState) -> Vec<Out> {
+        let mut out = Vec::new();
+        shared.flush(st, &mut |o| out.push(o));
+        out
+    }
+
+    fn value(st: &AppState, path: &str) -> Value {
+        st.0.lock()
+            .unwrap()
+            .as_ref()
+            .unwrap()
+            .tree
+            .get(path)
+            .unwrap()
+            .value
+            .clone()
+    }
+
+    #[test]
+    fn a_cc_writes_its_parameter_and_only_the_latest_value_per_parameter_is_sent() {
+        let (shared, st) = (Shared::default(), state(true));
+        shared.set_rules(vec![
+            rule(40, "root\\app\\delay\\fdbk", 0.0, 100.0),
+            rule(41, "root\\app\\gate\\on_off", 0.0, 100.0),
+        ]);
+        for v in [10u8, 50, 127] {
+            shared.on_message(&[0xB0, 40, v]); // a fast sweep
+        }
+        shared.on_message(&[0xB0, 41, 127]);
+        shared.on_message(&[0xB1, 40, 0]); // another channel: not ours
+        shared.on_message(&[0xC0, 3]); // not a control change
+        let out = run(&shared, &st);
+        let seen: Vec<_> = out
+            .iter()
+            .filter_map(|o| {
+                if let Out::Seen(s) = o {
+                    Some(s.clone())
+                } else {
+                    None
+                }
+            })
+            .collect();
+        assert_eq!(
+            seen,
+            vec![MidiSeen {
+                channel: 2,
+                cc: 40,
+                value: 0
+            }]
+        ); // the latest message, for the monitor
+        let Some(Out::Changes(c)) = out.iter().find(|o| matches!(o, Out::Changes(_))) else {
+            panic!("no changes")
+        };
+        assert_eq!(c.len(), 2);
+        assert_eq!(value(&st, "root\\app\\delay\\fdbk").as_f64(), Some(100.0));
+        assert_eq!(value(&st, "root\\app\\gate\\on_off"), json!("ON"));
+        assert!(
+            run(&shared, &st).is_empty(),
+            "nothing is written again until another CC arrives"
+        );
+    }
+
+    #[test]
+    fn nothing_is_written_while_editing_is_locked_and_the_reason_is_reported() {
+        let (shared, st) = (Shared::default(), state(false));
+        shared.set_rules(vec![rule(40, "root\\app\\delay\\fdbk", 0.0, 100.0)]);
+        let before = value(&st, "root\\app\\delay\\fdbk");
+        shared.on_message(&[0xB0, 40, 127]);
+        let out = run(&shared, &st);
+        assert!(out
+            .iter()
+            .any(|o| matches!(o, Out::Error(e) if e.contains("editing"))));
+        assert_eq!(value(&st, "root\\app\\delay\\fdbk"), before);
+    }
+
+    #[test]
+    fn switching_preset_drops_waiting_values_and_changed_rules_start_clean() {
+        let (shared, st) = (Shared::default(), state(true));
+        shared.set_rules(vec![rule(40, "root\\app\\delay\\fdbk", 0.0, 100.0)]);
+        let before = value(&st, "root\\app\\delay\\fdbk");
+        shared.on_message(&[0xB0, 40, 127]);
+        shared.clear(); // what the app does when it switches preset itself
+        assert!(!run(&shared, &st)
+            .iter()
+            .any(|o| matches!(o, Out::Changes(_))));
+        assert_eq!(value(&st, "root\\app\\delay\\fdbk"), before);
+        shared.on_message(&[0xB0, 40, 127]);
+        shared.set_rules(vec![]); // replacing the rules also drops what was waiting
+        assert!(!run(&shared, &st)
+            .iter()
+            .any(|o| matches!(o, Out::Changes(_))));
+    }
+
+    #[test]
+    fn rules_are_checked_against_the_pedal_and_a_bad_one_never_writes() {
+        let st = state(true);
+        assert!(check_rules(&st, &[rule(40, "root\\app\\reverb\\mix", 0.0, 100.0)]).is_ok());
+        for bad in [
+            rule(40, "root\\sys\\key", 0.0, 100.0),
+            rule(40, "root\\app\\router", 0.0, 100.0),
+            rule(40, "root\\app\\output\\pst\\ctl1\\src", 0.0, 100.0),
+        ] {
+            assert!(
+                check_rules(&st, std::slice::from_ref(&bad)).is_err(),
+                "{}",
+                bad.target
+            );
+        }
+        // a rule that became invalid after it was set is refused at write time
+        let shared = Shared::default();
+        shared.set_rules(vec![rule(40, "root\\sys\\key", 0.0, 100.0)]);
+        shared.on_message(&[0xB0, 40, 127]);
+        assert!(run(&shared, &st).iter().any(|o| matches!(o, Out::Error(_))));
+        assert!(AppState(Mutex::new(None)).0.lock().unwrap().is_none());
+    }
+
+    // ---- the pure parts of the commands, and the rest of the flush paths ----
+
+    #[test]
+    fn rules_from_the_screen_keep_every_field() {
+        let r: BridgeRule = RuleDto {
+            channel: Some(3),
+            cc: 7,
+            target: "root\\x".into(),
+            min: 1.0,
+            max: 9.0,
+        }
+        .into();
+        assert_eq!(
+            (r.channel, r.cc, r.target.as_str()),
+            (Some(3), 7, "root\\x")
+        );
+        assert_eq!((r.min, r.max), (1.0, 9.0));
+        let dto: RuleDto = serde_json::from_value(
+            json!({"channel": null, "cc": 1, "target": "t", "min": 0, "max": 1}),
+        )
+        .unwrap();
+        assert!(dto.channel.is_none());
+    }
+
+    #[test]
+    fn without_a_pedal_rules_pass_and_a_waiting_cc_reports_not_connected() {
+        let none = AppState(Mutex::new(None));
+        assert!(check_rules(&none, &[rule(1, "root\\anything", 0.0, 1.0)]).is_ok());
+        let shared = Shared::default();
+        shared.set_rules(vec![rule(40, "root\\app\\delay\\fdbk", 0.0, 100.0)]);
+        shared.on_message(&[0xB0, 40, 1]);
+        let out = run(&shared, &none);
+        assert!(out
+            .iter()
+            .any(|o| matches!(o, Out::Error(e) if e == "not connected")));
+    }
+
+    #[test]
+    fn events_for_the_screen_are_named_and_errors_are_throttled() {
+        let mut got: Vec<(&'static str, Value)> = Vec::new();
+        let mut last = None;
+        let mut emit = |n: &'static str, v: Value| got.push((n, v));
+        forward(
+            Out::Seen(MidiSeen {
+                channel: 1,
+                cc: 2,
+                value: 3,
+            }),
+            &mut last,
+            &mut emit,
+        );
+        forward(Out::Changes(vec![]), &mut last, &mut emit);
+        forward(Out::Error("first".into()), &mut last, &mut emit);
+        forward(Out::Error("second".into()), &mut last, &mut emit); // within a second: dropped
+        last = Some(Instant::now() - ERROR_EVERY - Duration::from_millis(1));
+        forward(Out::Error("third".into()), &mut last, &mut emit);
+        let names: Vec<_> = got.iter().map(|g| g.0).collect();
+        assert_eq!(
+            names,
+            [
+                "bridge-midi",
+                "bridge-change",
+                "bridge-error",
+                "bridge-error"
+            ]
+        );
+        assert_eq!(got[0].1, json!({"channel": 1, "cc": 2, "value": 3}));
+        assert_eq!(
+            (got[2].1.as_str(), got[3].1.as_str()),
+            (Some("first"), Some("third"))
+        );
+    }
+
+    #[test]
+    fn start_installs_the_rules_and_a_failed_connection_leaves_nothing_running() {
+        let st = state(true);
+        let b = BridgeState::default();
+        let good = || vec![rule(40, "root\\app\\delay\\fdbk", 0.0, 100.0)];
+        // a bad rule is refused before anything changes
+        let bad = vec![rule(40, "root\\sys\\key", 0.0, 100.0)];
+        let g0 = b.generation.load(Ordering::SeqCst);
+        assert!(start_in(&st, &b, "p", bad, |_, _| Err("unused".into())).is_err());
+        assert_eq!(b.generation.load(Ordering::SeqCst), g0);
+        // a port that cannot be opened: the old connection is gone and the error is passed on
+        let e = start_in(&st, &b, "nope", good(), |p, _| {
+            Err(format!("{p} not found"))
+        })
+        .unwrap_err();
+        assert_eq!(e, "nope not found");
+        assert_eq!(b.generation.load(Ordering::SeqCst), g0 + 1);
+        // the rules were installed, so a CC that arrives is queued
+        b.shared.on_message(&[0xB0, 40, 127]);
+        assert!(run(&b.shared, &st)
+            .iter()
+            .any(|o| matches!(o, Out::Changes(_))));
+        // changing rules while running
+        set_rules_in(&st, &b, good()).unwrap();
+        assert!(set_rules_in(&st, &b, vec![rule(1, "root\\sys\\key", 0.0, 1.0)]).is_err());
+        // stopping drops what waits and invalidates the worker
+        b.shared.on_message(&[0xB0, 40, 1]);
+        stop_in(&b).unwrap();
+        assert!(run(&b.shared, &st)
+            .iter()
+            .all(|o| !matches!(o, Out::Changes(_))));
+        assert_eq!(b.generation.load(Ordering::SeqCst), g0 + 2);
+        b.clear_pending();
+    }
+
+    /// Listing inputs needs a MIDI service, which a headless machine may not have: either answer is fine, and a
+    /// port that does not exist is never connected.
+    #[cfg(not(any(target_os = "ios", target_os = "android")))]
+    #[test]
+    fn listing_ports_works_and_an_unknown_port_is_not_connected() {
+        let _ = input_names();
+        let r = connect("no such port (test)", Arc::new(Shared::default()));
+        assert!(r.is_err());
+    }
+
+    #[cfg(any(target_os = "ios", target_os = "android"))]
+    #[test]
+    fn mobile_has_no_midi_input_yet() {
+        assert!(input_names().is_err());
+        assert!(connect("x", Arc::new(Shared::default())).is_err());
+    }
+
+    include!("bridge_hw_tests.rs");
+}

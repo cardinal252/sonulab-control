@@ -2,6 +2,7 @@
   import { onMount } from "svelte";
   import { store } from "../lib/store.svelte";
   import { modelOptions, type Node } from "../lib/model";
+  import { models } from "../lib/models.svelte";
   let { node }: { node: Node } = $props();
   const current = $derived.by(() => { void store.rev; return node.value == null || node.value === "" ? "–" : String(node.value); });
   const options = $derived.by(() => { void store.rev; return store.tree ? modelOptions(store.tree, node) : []; });
@@ -39,6 +40,7 @@
         <p class="none">No matching models</p>
       {/each}
     </div>
+    <button type="button" class="more" data-testid="model-browse" onclick={() => { close(); void models.show("tone3000"); }}>Browse TONE3000…</button>
   </div>
 {/if}
 
@@ -56,4 +58,5 @@
   .list button.sel { background: var(--color-accent); color: var(--color-white); }
   .t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .none { color: var(--muted); margin: 8px; }
+  .more { width: 100%; min-height: var(--size-touch); margin-top: 8px; border-radius: 8px; background: var(--fill); font-weight: 600; }
 </style>

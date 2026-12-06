@@ -31,6 +31,16 @@ fn check_path(path: &str) -> Result<()> {
     Ok(())
 }
 
+/// One link of a controller: which of its three links, the CC it answers to, the parameter and its range in percent.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ControllerLink {
+    pub slot: u8,
+    pub cc: u8,
+    pub target: String,
+    pub min: f64,
+    pub max: f64,
+}
+
 pub const WIFI_SSID: &str = "root\\sys\\wifi\\ssid";
 pub const WIFI_PASSWORD: &str = "root\\sys\\wifi\\password";
 pub const WIFI_STATE: &str = "root\\sys\\wifi\\state";
@@ -508,6 +518,84 @@ impl<T: Transport> Client<T> {
         }
     }
 
+    /// Put an IR in the empty IR slot `slot` under `name`: the `dwrite` chunks VoidX sent (a name header, then the
+    /// first 2048 samples at unit energy; see `irfile`), each of which must be acknowledged, then the list is read
+    /// back until the name shows in that slot. Everything is checked before the first chunk goes out, so a refused
+    /// file or slot changes nothing. `WriteKind::IrUpload`: confirmed over USB 2026-12-06 (the real pedal
+    /// acknowledges each chunk with the next number).
+    pub fn upload_ir(
+        &mut self,
+        tree: &mut Tree,
+        slot: usize,
+        name: &str,
+        wav: &[u8],
+    ) -> Result<Vec<(String, Value)>> {
+        let list: Vec<String> = tree
+            .get(crate::irfile::IR_LIST)
+            .and_then(|n| n.value.as_array())
+            .map(|a| {
+                a.iter()
+                    .map(|v| v.as_str().unwrap_or("").to_string())
+                    .collect()
+            })
+            .ok_or_else(|| Error::Rejected("this pedal has no IR list".into()))?;
+        match list.get(slot) {
+            None => return Err(Error::Rejected(format!("there is no IR slot {slot}"))),
+            Some(n) if !n.is_empty() => {
+                return Err(Error::Rejected(format!(
+                    "IR slot {slot} already holds “{n}”; pick an empty slot"
+                )))
+            }
+            Some(_) => {}
+        }
+        crate::irfile::check_name(name)?;
+        if list.iter().any(|n| n.eq_ignore_ascii_case(name)) {
+            return Err(Error::Rejected(format!(
+                "there is already an IR called “{name}”"
+            )));
+        }
+        let lines = crate::irfile::ir_lines(slot, name, wav)?;
+        for (c, line) in lines.iter().enumerate() {
+            let reply = self.transport.request(std::slice::from_ref(line))?;
+            // The real pedal answers with the NEXT chunk number (-1 after the last); the fake echoes this one.
+            let next = if c + 1 == lines.len() {
+                -1
+            } else {
+                c as i64 + 1
+            };
+            let acked = |n: i64| {
+                reply.contains(&format!("\"chunk\":{n},"))
+                    || reply.contains(&format!("\"chunk\":{n}}}"))
+            };
+            if !acked(c as i64) && !acked(next) {
+                return Err(Error::Rejected(format!(
+                    "the pedal did not acknowledge chunk {c} of {}: check the IR list before trying again",
+                    lines.len() - 1
+                )));
+            }
+        }
+        let mut changes = Vec::new();
+        for tries in 1..=STORE_POLLS {
+            changes.extend(self.refresh_changes(tree, crate::irfile::IR_LIST)?);
+            let shown = tree
+                .get(crate::irfile::IR_LIST)
+                .and_then(|n| n.value.as_array())
+                .and_then(|a| a.get(slot))
+                .and_then(Value::as_str)
+                .is_some_and(|n| n == name);
+            if shown {
+                return Ok(changes);
+            }
+            if tries < STORE_POLLS {
+                std::thread::sleep(STORE_POLL_EVERY);
+            }
+        }
+        Err(Error::Rejected(
+            "the IR was sent but the pedal does not list it: check the pedal before trying again"
+                .into(),
+        ))
+    }
+
     /// Send a MIDI message to the pedal's input and read back what it did. UNCONFIRMED GUESS: the real
     /// pedal takes MIDI on its own input (USB/BLE MIDI, DIN), not through the node protocol; here the
     /// simulator answers `midi root:{"status":s,"data1":a,"data2":b}` with a one-line result. Callers
@@ -576,6 +664,114 @@ impl<T: Transport> Client<T> {
             }
             let held = self.write(&path, &Value::from(v))?;
             if held.as_str() != Some(v) {
+                return Err(Error::Rejected(format!("the pedal did not keep {path}")));
+            }
+            if tree.get(&path).map(|n| &n.value) != Some(&held) {
+                tree.set_value(&path, held.clone());
+                out.push((path, held));
+            }
+        }
+        Ok(out)
+    }
+
+    /// Point a MIDI CC at a parameter through one of the pedal's controllers: its source becomes MIDI CC, its
+    /// address `link.cc` (32-127) and link `link.slot` (1-3) gets `link.target` and the range `min..max` percent.
+    /// A `target` of "" only clears that link. A controller has ONE address, so a different CC is refused while its
+    /// other links are in use. UNCONFIRMED: the tree shows these nodes (`src`, `opt1_address`, `lnkN\\lnk`, `min`,
+    /// `max`) but no write to them was tried on the pedal. Simulator only; callers must refuse it for real hardware.
+    pub fn assign_controller(
+        &mut self,
+        tree: &mut Tree,
+        ctl: &str,
+        link: &ControllerLink,
+    ) -> Result<Vec<(String, Value)>> {
+        use crate::node::Kind;
+        let bad = |why: String| Err(Error::Rejected(why));
+        let is_ctl = ctl.rsplit('\\').next().is_some_and(|l| {
+            l.strip_prefix("ctl")
+                .is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
+        }) && tree.get(&format!("{ctl}\\src")).is_some()
+            && tree.get(&format!("{ctl}\\opt1_address")).is_some();
+        if !is_ctl {
+            return bad(format!("{ctl}: not a controller"));
+        }
+        // A controller whose source is not one of its two options was never set up (it reports leftover memory): set
+        // it up in VoidX first rather than write over unknown state.
+        let src_ok = tree.get(&format!("{ctl}\\src")).is_some_and(|n| {
+            matches!(&n.kind, Kind::Enum { options, .. }
+                if n.value.as_str().is_some_and(|v| options.iter().any(|o| o == v)))
+        });
+        if !src_ok {
+            return bad(format!(
+                "{ctl} has not been set up (its source is not valid): set it up in VoidX first"
+            ));
+        }
+        let ControllerLink {
+            slot,
+            cc,
+            target,
+            min,
+            max,
+        } = link;
+        let lnk = format!("{ctl}\\lnk{slot}\\lnk");
+        if !(1..=3).contains(slot) || tree.get(&lnk).is_none() {
+            return bad(format!("{ctl}: no link {slot}"));
+        }
+        if !target.is_empty() {
+            if !(32..=127).contains(cc) {
+                return bad("a controller listens to CC 32 to 127".into());
+            }
+            if ![min, max]
+                .iter()
+                .all(|x| x.is_finite() && (0.0..=100.0).contains(*x))
+            {
+                return bad("a link's range goes from 0 to 100 percent".into());
+            }
+            let ok = tree.get(target).is_some_and(|n| {
+                // a float, or an ON/OFF switch (the pedal itself links a gate's on_off)
+                (matches!(n.kind, Kind::Float { .. })
+                    || matches!(&n.kind, Kind::Enum { options, .. }
+                        if options.iter().any(|o| o == "ON") && options.iter().any(|o| o == "OFF")))
+                    && !n.is_read_only()
+                    && !crate::node::is_protected_path(target)
+                    && !crate::policy::is_controller_path(target)
+                    && target.starts_with("root\\app\\")
+            });
+            if !ok {
+                return bad(format!("{target}: not a parameter that can be assigned"));
+            }
+            let listens = tree
+                .get(&format!("{ctl}\\opt1_address"))
+                .and_then(|n| n.value.as_f64())
+                .map(f64::round);
+            let busy = (1..=3u8).filter(|k| k != slot).any(|k| {
+                tree.get(&format!("{ctl}\\lnk{k}\\lnk"))
+                    .is_some_and(|n| n.value.as_str().is_some_and(|v| tree.get(v).is_some()))
+            });
+            if busy && listens != Some(f64::from(*cc)) {
+                return bad(format!(
+                    "{ctl} already answers to another CC for its other links; clear them first"
+                ));
+            }
+        }
+        let mut writes: Vec<(String, Value)> = Vec::new();
+        if !target.is_empty() {
+            writes.push((format!("{ctl}\\src"), Value::from("MIDI CC")));
+            writes.push((format!("{ctl}\\opt1_address"), Value::from(*cc)));
+        }
+        writes.push((lnk, Value::from(target.as_str())));
+        if !target.is_empty() {
+            writes.push((format!("{ctl}\\lnk{slot}\\min"), Value::from(*min)));
+            writes.push((format!("{ctl}\\lnk{slot}\\max"), Value::from(*max)));
+        }
+        let mut out = Vec::new();
+        for (path, want) in writes {
+            let held = self.write(&path, &want)?;
+            let same = match (held.as_f64(), want.as_f64()) {
+                (Some(a), Some(b)) => (a - b).abs() < 1e-6,
+                _ => held == want,
+            };
+            if !same {
                 return Err(Error::Rejected(format!("the pedal did not keep {path}")));
             }
             if tree.get(&path).map(|n| &n.value) != Some(&held) {
@@ -966,6 +1162,103 @@ mod tests {
             (ctl, "root\\nope"),
         ] {
             assert!(c.assign_knob(&mut t, k, v).is_err(), "{k} {v}");
+        }
+        assert_eq!(c.transport.frames_handled, before);
+    }
+
+    #[test]
+    fn a_controller_makes_a_cc_drive_a_parameter_and_checks_before_sending() {
+        let (mut c, mut t) = sim_client();
+        let ctl = "root\\app\\output\\pst\\ctl1";
+        let mix = "root\\app\\reverb\\mix"; // 0..1
+        let l = |slot, cc, target: &str, min, max| ControllerLink {
+            slot,
+            cc,
+            target: target.into(),
+            min,
+            max,
+        };
+        c.assign_controller(&mut t, ctl, &l(1, 40, mix, 0.0, 100.0))
+            .unwrap();
+        assert_eq!(
+            t.get(&format!("{ctl}\\opt1_address"))
+                .unwrap()
+                .value
+                .as_f64(),
+            Some(40.0)
+        );
+        assert_eq!(t.get(&format!("{ctl}\\lnk1\\lnk")).unwrap().value, mix);
+        let send = |c: &mut Client<SimDevice>, t: &mut Tree, cc, v| {
+            c.send_midi(
+                t,
+                MidiMessage::ControlChange {
+                    channel: 1,
+                    controller: cc,
+                    value: v,
+                },
+            )
+            .unwrap()
+            .0
+        };
+        assert!(send(&mut c, &mut t, 40, 127).contains(mix));
+        assert_eq!(t.get(mix).unwrap().value.as_f64(), Some(1.0));
+        // a second link on the same controller, limited to 20-60 percent of the delay feedback range
+        c.assign_controller(&mut t, ctl, &l(2, 40, "root\\app\\delay\\fdbk", 20.0, 60.0))
+            .unwrap();
+        send(&mut c, &mut t, 40, 127);
+        assert_eq!(
+            t.get("root\\app\\delay\\fdbk").unwrap().value.as_f64(),
+            Some(60.0)
+        );
+        send(&mut c, &mut t, 40, 0);
+        assert_eq!(
+            t.get("root\\app\\delay\\fdbk").unwrap().value.as_f64(),
+            Some(20.0)
+        );
+        assert_eq!(t.get(mix).unwrap().value.as_f64(), Some(0.0));
+        // a link to an ON/OFF switch turns it on above halfway
+        c.assign_controller(
+            &mut t,
+            ctl,
+            &l(3, 40, "root\\app\\gate\\on_off", 0.0, 100.0),
+        )
+        .unwrap();
+        send(&mut c, &mut t, 40, 127);
+        assert_eq!(t.get("root\\app\\gate\\on_off").unwrap().value, "ON");
+        send(&mut c, &mut t, 40, 0);
+        assert_eq!(t.get("root\\app\\gate\\on_off").unwrap().value, "OFF");
+        c.assign_controller(&mut t, ctl, &l(3, 40, "", 0.0, 100.0))
+            .unwrap();
+        // another number while the other link is in use is refused; a CC no controller hears is ignored
+        assert!(c
+            .assign_controller(&mut t, ctl, &l(2, 41, mix, 0.0, 100.0))
+            .is_err());
+        assert!(send(&mut c, &mut t, 99, 127).starts_with("ignored"));
+        // a stored 39.6 is CC 40: it answers to 40 and does not count as another number
+        t.set_value(
+            &format!("{ctl}\\opt1_address"),
+            serde_json::json!(39.600002),
+        );
+        assert!(send(&mut c, &mut t, 40, 127).contains(mix));
+        // clearing leaves the controller's address and the other link alone
+        c.assign_controller(&mut t, ctl, &l(2, 40, "", 0.0, 100.0))
+            .unwrap();
+        assert_eq!(t.get(&format!("{ctl}\\lnk2\\lnk")).unwrap().value, "");
+        assert_eq!(t.get(&format!("{ctl}\\lnk1\\lnk")).unwrap().value, mix);
+        let before = c.transport.frames_handled;
+        for (k, x) in [
+            ("root\\app\\reverb", l(1, 40, mix, 0.0, 100.0)),
+            (ctl, l(0, 40, mix, 0.0, 100.0)),
+            (ctl, l(4, 40, mix, 0.0, 100.0)),
+            (ctl, l(1, 31, mix, 0.0, 100.0)),
+            (ctl, l(1, 40, mix, 0.0, 101.0)),
+            (ctl, l(1, 40, mix, f64::NAN, 100.0)),
+            (ctl, l(1, 40, "root\\sys\\key", 0.0, 100.0)),
+            (ctl, l(1, 40, "root\\app\\reverb\\mode", 0.0, 100.0)), // an enum that is not ON/OFF
+            (ctl, l(1, 40, &format!("{ctl}\\lnk1\\min"), 0.0, 100.0)),
+            ("root\\settings\\misc\\ctl4", l(1, 40, mix, 0.0, 100.0)),
+        ] {
+            assert!(c.assign_controller(&mut t, k, &x).is_err(), "{k} {x:?}");
         }
         assert_eq!(c.transport.frames_handled, before);
     }

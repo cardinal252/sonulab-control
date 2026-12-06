@@ -1,6 +1,6 @@
 // Small per-viewer preferences kept in localStorage. Every access is guarded: storage can
 // be missing or blocked, and the UI must work without it.
-export type ControlStyle = "sliders" | "dials";
+export type ControlStyle = "sliders" | "dials" | "faceplates";
 
 function get(key: string): string | null {
   try { return localStorage.getItem(key); } catch { return null; }
@@ -9,7 +9,7 @@ function set(key: string, value: string) {
   try { localStorage.setItem(key, value); } catch { /* ignore */ }
 }
 
-export const loadControlStyle = (): ControlStyle => (get("stomp.controlStyle") === "sliders" ? "sliders" : "dials");
+export const loadControlStyle = (): ControlStyle => { const v = get("stomp.controlStyle"); return v === "sliders" || v === "faceplates" ? v : "dials"; };
 export const saveControlStyle = (v: ControlStyle) => set("stomp.controlStyle", v);
 
 /** Sidebar visibility is remembered per device (by its name). Defaults to shown. */
@@ -75,3 +75,15 @@ export function applyAppearance(theme: Theme, accent: string) {
 /** Development features: unconfirmed or unfinished things stay hidden unless this is on. */
 export const loadDevMode = (): boolean => get("stomp.dev") === "on";
 export const saveDevMode = (v: boolean) => set("stomp.dev", v ? "on" : "off");
+
+/** MIDI bridge: the rules, port and channel are remembered on this computer (never sent to the pedal). */
+export interface BridgeRule { channel: number | null; cc: number; target: string; min: number; max: number }
+export interface BridgePrefs { port: string; rules: BridgeRule[] }
+export const loadBridge = (): BridgePrefs => {
+  try {
+    const v = JSON.parse(get("stomp.bridge") ?? "null");
+    const rules = Array.isArray(v?.rules) ? v.rules.filter((r: BridgeRule) => Number.isInteger(r?.cc) && typeof r?.target === "string" && Number.isFinite(r?.min) && Number.isFinite(r?.max)) : [];
+    return { port: typeof v?.port === "string" ? v.port : "", rules };
+  } catch { return { port: "", rules: [] }; }
+};
+export const saveBridge = (v: BridgePrefs) => set("stomp.bridge", JSON.stringify(v));

@@ -5,6 +5,8 @@ Back to the [README](../README.md). Roadmap: [PLAN.md](../PLAN.md). Wire protoco
 ## Layout
 - `crates/core` — protocol framing, node tree, client, USB serial transport, and a
   built-in simulated unit used by all automated tests (no hardware needed).
+- The MIDI bridge has ignored tests: `real_pedal` writes reverb mix on a USB pedal (nothing else connected; it restores the value) and the `loopback` ones use the simulator; all need the IAC Driver. The loopback test: enable the macOS IAC Driver, then `cargo test -p stompstation-control -- --ignored loopback` (in `app/src-tauri`).
+- `crates/midi` — `stompmidi` (`ports`, `cc`, `pc`, `sweep`, `listen`): sends real MIDI to any OS MIDI port (USB-MIDI interface, DIN through one, paired Bluetooth MIDI, the IAC loopback) to try what the pedal does with a control change; the pedal's USB serial link is not a MIDI port. Loopback check: `stompmidi listen --port iac 5 &` then `stompmidi cc --port iac 1 40 127`.
 - `crates/cli` — `stompctl` (`--ble` for Bluetooth), read-only by default; writes need `--allow-write`, pass the same validation as the app, and are limited to the writes the app allows on hardware (no chain, `root\sys` or `root\settings` writes).
 - `app/` — Tauri 2 + Svelte 5 UI (editing starts unlocked; the padlock in the header locks it): preset list, signal chain, parameter panels,
   live value polling. Runs against the pedal over USB or a built-in demo.

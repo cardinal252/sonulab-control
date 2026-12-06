@@ -46,6 +46,30 @@
   --font-windows: 'Segoe UI Variable Text', 'Segoe UI', sans-serif;
   --font-linux: Cantarell, 'Adwaita Sans', Inter, sans-serif;
   --font-android: Roboto, 'Google Sans', sans-serif;
+  --amp-tolex: #121214;
+  --amp-tolexHi: #232327;
+  --amp-tolexLo: #08080A;
+  --amp-gold: #D2AE55;
+  --amp-goldHi: #F0D78F;
+  --amp-goldLo: #9C7A2C;
+  --amp-silver: #C9CDD2;
+  --amp-silverHi: #EEF0F2;
+  --amp-silverLo: #8E949B;
+  --amp-chrome: #B7BCC3;
+  --amp-chromeHi: #F4F6F8;
+  --amp-chromeLo: #5E646C;
+  --amp-ink: #17140E;
+  --amp-cream: #F4F1E6;
+  --amp-jewel: #E5281E;
+  --amp-jewelHi: #FF8A7A;
+  --amp-grille: #1A1A1C;
+  --amp-sparkle: #B8BCC4;
+  --amp-sparkleLo: #868B94;
+  --amp-strap: #5A3B22;
+  --amp-strapHi: #7A5232;
+  --amp-strapLo: #3A2514;
+  --amp-plate: #0E0E10;
+  --amp-plateHi: #2A2A2E;
   --hairline: var(--color-black);
 }
 :root[data-theme="light"], [data-preview="light"] {

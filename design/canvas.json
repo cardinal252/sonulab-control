@@ -72,6 +72,20 @@
       "w": 1360,
       "h": 880,
       "title": "Chain view: routing, split and join"
+    },
+    "AmpFace.dc.html": {
+      "x": 0,
+      "y": 3000,
+      "w": 1360,
+      "h": 880,
+      "title": "Amp editor: faceplate (British head, face prop switches Cali / American)"
+    },
+    "AmpFaces.dc.html": {
+      "x": 1440,
+      "y": 3000,
+      "w": 1700,
+      "h": 640,
+      "title": "Amp faceplates: American combo, British head, Cali head"
     }
   },
   "order": [
@@ -83,7 +97,9 @@
     "Dials.dc.html",
     "Live.dc.html",
     "Expression.dc.html",
-    "Chain.dc.html"
+    "Chain.dc.html",
+    "AmpFace.dc.html",
+    "AmpFaces.dc.html"
   ],
   "notes": {
     "title": {
@@ -113,6 +129,13 @@
       "w": 360,
       "fill": "purple",
       "text": "Three width breakpoints, set per board: wide (two columns plus presets sidebar), medium (single column, narrow sidebar) and narrow (presets behind a menu, label above slider, footer stacked). The platform property switches chrome."
+    },
+    "n4": {
+      "x": 3200,
+      "y": 3000,
+      "w": 380,
+      "fill": "orange",
+      "text": "Amp faceplates: the amp model picks a look (British = gold plate, Cali = silver plate, American = black-panel combo). Fake brands, no vendor marks. Same five parameters, same drag/arrow-key control as the dials; the legend is printed in the amp's style but the accessible name stays the parameter name. Models with no matching family keep the plain dials panel."
     }
   },
   "designSystems": []

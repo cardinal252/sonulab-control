@@ -4,7 +4,7 @@ import { readFileSync, readdirSync } from "node:fs";
 const dir = new URL("./", import.meta.url);
 const t = JSON.parse(readFileSync(new URL("tokens.json", dir), "utf8"));
 const norm = (h) => h.toUpperCase();
-const known = new Set([...Object.values(t.color), ...Object.values(t.colorLight || {}), ...Object.values(t.category || {}), ...t.exceptions].map(norm));
+const known = new Set([...Object.values(t.color), ...Object.values(t.colorLight || {}), ...Object.values(t.category || {}), ...Object.values(t.amp || {}), ...t.exceptions].map(norm));
 const bad = [];
 for (const f of readdirSync(dir).filter((n) => n.endsWith(".dc.html"))) {
   const src = readFileSync(new URL(f, dir), "utf8");

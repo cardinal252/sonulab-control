@@ -403,3 +403,86 @@ fn tuner_power_and_reference_are_plain_echoed_writes() {
     // the poll the tuner view uses is a plain read of the tuner folder
     assert!(c.refresh_changes(&mut t, "root\\settings\\tuner").is_ok());
 }
+
+/// A 48 kHz mono float WAV of a decaying click, `n` samples long.
+fn ir_wav(rate: u32, channels: u16, n: usize) -> Vec<u8> {
+    let data: Vec<u8> = (0..n)
+        .flat_map(|i| (0.5 * (-(i as f32) / 300.0).exp()).to_le_bytes())
+        .collect();
+    let mut b = b"RIFF".to_vec();
+    b.extend((36 + data.len() as u32).to_le_bytes());
+    b.extend(b"WAVEfmt ");
+    b.extend(16u32.to_le_bytes());
+    b.extend(3u16.to_le_bytes());
+    b.extend(channels.to_le_bytes());
+    b.extend(rate.to_le_bytes());
+    b.extend((rate * u32::from(channels) * 4).to_le_bytes());
+    b.extend((channels * 4).to_le_bytes());
+    b.extend(32u16.to_le_bytes());
+    b.extend(b"data");
+    b.extend((data.len() as u32).to_le_bytes());
+    b.extend(data);
+    b
+}
+
+fn ir_names(t: &Tree) -> Vec<String> {
+    t.get("root\\ir_list")
+        .unwrap()
+        .value
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|v| v.as_str().unwrap_or("").to_string())
+        .collect()
+}
+
+#[test]
+fn an_ir_is_uploaded_into_an_empty_slot_and_listed() {
+    let mut c = client();
+    let mut t = c.browse("root").unwrap();
+    let names = ir_names(&t);
+    let slot = names
+        .iter()
+        .position(String::is_empty)
+        .expect("an empty IR slot");
+    let before = names.iter().filter(|n| !n.is_empty()).count();
+    let ch = c
+        .upload_ir(&mut t, slot, "My Test IR", &ir_wav(48_000, 1, 3000))
+        .unwrap();
+    assert!(ch.iter().any(|(p, _)| p == "root\\ir_list"));
+    let after = ir_names(&t);
+    assert_eq!(after[slot], "My Test IR");
+    assert_eq!(after.iter().filter(|n| !n.is_empty()).count(), before + 1);
+}
+
+#[test]
+fn an_ir_upload_that_is_refused_changes_nothing() {
+    let mut c = client();
+    let mut t = c.browse("root").unwrap();
+    let names = ir_names(&t);
+    let empty = names.iter().position(String::is_empty).unwrap();
+    let taken = names.iter().position(|n| !n.is_empty()).unwrap();
+    let good = ir_wav(48_000, 1, 3000);
+    let upper = names[taken].to_uppercase();
+    let cases: Vec<(usize, &str, Vec<u8>, &str)> = vec![
+        (taken, "Fresh", good.clone(), "already holds"),
+        (500, "Fresh", good.clone(), "no IR slot"),
+        (empty, "", good.clone(), "plain characters"),
+        (empty, &names[taken], good.clone(), "already an IR called"),
+        (empty, &upper, good.clone(), "already an IR called"),
+        (empty, "Fresh", ir_wav(44_100, 1, 3000), "48 kHz"),
+        (empty, "Fresh", ir_wav(48_000, 2, 3000), "2 channels"),
+        (empty, "Fresh", ir_wav(48_000, 1, 100), "100 samples"),
+        (empty, "Fresh", b"not a wav".to_vec(), "not a WAV"),
+    ];
+    for (slot, name, wav, want) in cases {
+        let e = c
+            .upload_ir(&mut t, slot, name, &wav)
+            .unwrap_err()
+            .to_string();
+        assert!(e.contains(want), "{name}: {e}");
+    }
+    assert_eq!(ir_names(&t), names);
+    // the pedal's own list is untouched too, not just the local copy
+    assert_eq!(ir_names(&c.browse("root").unwrap()), names);
+}

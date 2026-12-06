@@ -1,6 +1,7 @@
 // Backend access. In the desktop app this calls Rust (Tauri commands); in a plain
 // browser it serves the bundled fixture, which is what the UI tests and previews use.
 import { Tree, isEditable, validateModel, validateWrite, type RawNode, type ValueChange } from "./model";
+import { controllers as controllersOf, isLinkable } from "./midimap";
 import { ROUTER, chainToValue, parseChain, moved, validateRouter } from "./chain";
 
 export type Source = "usb" | "ble" | "wifi" | "sim";
@@ -181,6 +182,21 @@ function blankChanges(t: Tree): ValueChange[] {
   return out;
 }
 
+/** Put a library IR (`irs/<file>.wav`) in the empty IR slot `slot` under `name`. SIMULATOR ONLY: the chunked upload was
+ * captured from VoidX against the fake pedal, never against a real one. The browser demo only renames the slot. */
+export async function uploadIr(slot: number, name: string, id: string): Promise<ValueChange[]> {
+  if (inTauri()) return invoke<ValueChange[]>("upload_ir", { slot, name, id });
+  const t = need();
+  const list = [...(t.get("root\\ir_list")?.value as string[])];
+  if (slot < 0 || slot >= list.length) throw new Error(`there is no IR slot ${slot}`);
+  if (list[slot]) throw new Error(`IR slot ${slot} already holds “${list[slot]}”; pick an empty slot`);
+  if (!name || name.length > 32) throw new Error("a model name must be 1 to 32 plain characters (letters, digits, punctuation)");
+  if (list.some((n) => n.toLowerCase() === name.toLowerCase())) throw new Error(`there is already an IR called “${name}”`);
+  list[slot] = name;
+  t.apply([{ path: "root\\ir_list", value: list }]);
+  return [{ path: "root\\ir_list", value: list }];
+}
+
 /** Delete the preset in `slot`, leaving it empty. On the pedal it is a blank-record write, confirmed 2026-12-05. */
 export async function deletePreset(slot: number): Promise<ValueChange[]> {
   if (inTauri()) return invoke<ValueChange[]>("delete_preset", { slot });
@@ -201,6 +217,39 @@ export async function assignKnob(ctl: string, target: string): Promise<ValueChan
   if (!t.get(`${ctl}\\lnk1`)) throw new Error(`${ctl}: not a controller`);
   if (target && !(n && n.type === "float" && target.startsWith("root\\app\\") && isEditable(n))) throw new Error(`${target}: not a parameter that can be assigned`);
   const out = ["lnk1", "lnk2", "lnk3"].map((k, i) => ({ path: `${ctl}\\${k}`, value: i === 0 ? target : "" })).filter((c) => t.get(c.path));
+  t.apply(out);
+  return out;
+}
+
+export interface ControllerLink { slot: number; cc: number; target: string; min: number; max: number }
+
+/**
+ * Point a MIDI CC at a parameter through one of the pedal's controllers: its source becomes MIDI CC, its address `cc`
+ * (32-127) and link `slot` (1-3) gets `target` and the range `min`..`max` percent; a target of "" only clears that link.
+ * A controller has one address, so another CC is refused while its other links are in use. Simulator only: the tree shows
+ * these nodes but no write to them was tried on the pedal.
+ */
+export async function assignController(ctl: string, link: ControllerLink): Promise<ValueChange[]> {
+  if (inTauri()) return invoke<ValueChange[]>("assign_controller", { ctl, ...link });
+  const t = need();
+  const { slot, cc, target, min, max } = link;
+  if (!/\\ctl\d+$/.test(ctl) || !t.get(`${ctl}\\src`) || !t.get(`${ctl}\\opt1_address`)) throw new Error(`${ctl}: not a controller`);
+  const srcNode = t.get(`${ctl}\\src`)!;
+  if (!Array.isArray(srcNode.meta.options) || !srcNode.meta.options.includes(srcNode.value)) throw new Error(`${ctl} has not been set up (its source is not valid): set it up in VoidX first`);
+  const lnk = `${ctl}\\lnk${slot}\\lnk`;
+  if (!Number.isInteger(slot) || slot < 1 || slot > 3 || !t.get(lnk)) throw new Error(`${ctl}: no link ${slot}`);
+  const out: ValueChange[] = [];
+  if (target) {
+    if (!Number.isInteger(cc) || cc < 32 || cc > 127) throw new Error("a controller listens to CC 32 to 127");
+    if (![min, max].every((x) => Number.isFinite(x) && x >= 0 && x <= 100)) throw new Error("a link's range goes from 0 to 100 percent");
+    const n = t.get(target);
+    if (!(n && isLinkable(n) && target.startsWith("root\\app\\") && !/\\ctl\d+\\/.test(target) && isEditable(n))) throw new Error(`${target}: not a parameter that can be assigned`);
+    const busy = [1, 2, 3].some((k) => k !== slot && typeof t.get(`${ctl}\\lnk${k}\\lnk`)?.value === "string" && t.get(String(t.get(`${ctl}\\lnk${k}\\lnk`)?.value)));
+    if (busy && Math.round(Number(t.get(`${ctl}\\opt1_address`)?.value)) !== cc) throw new Error(`${ctl} already answers to another CC for its other links; clear them first`);
+    out.push({ path: `${ctl}\\src`, value: "MIDI CC" }, { path: `${ctl}\\opt1_address`, value: cc });
+  }
+  out.push({ path: lnk, value: target });
+  if (target) out.push({ path: `${ctl}\\lnk${slot}\\min`, value: min }, { path: `${ctl}\\lnk${slot}\\max`, value: max });
   t.apply(out);
   return out;
 }
@@ -227,7 +276,21 @@ export async function sendMidi(kind: "pc" | "cc", channel: number, number: numbe
     return list[slot] ? switched(list[slot]) : { note: `ignored: no preset answers to PC ${number}`, changes: [] };
   }
   const target = ctrls.find((n) => n.meta.src === "midicc" && Number(n.value) === number)?.meta.ref as string | undefined;
-  if (!target) return { note: `ignored: no control is mapped to CC ${number}`, changes: [] };
+  if (!target) {
+    const changes: ValueChange[] = [];
+    for (const c of controllersOf(t)) {
+      if (c.source !== "MIDI CC" || c.cc !== number) continue; // `cc` is already rounded
+      for (const l of c.links) {
+        const p = t.get(l.path);
+        const frac = (l.min + (l.max - l.min) * (value / 127)) / 100;
+        if (p?.type === "float") { const { min = 0, max = 1 } = p.meta; changes.push({ path: l.path, value: min + (max - min) * frac }); }
+        else if (p && isLinkable(p)) changes.push({ path: l.path, value: frac >= 0.5 ? "ON" : "OFF" });
+      }
+    }
+    if (!changes.length) return { note: `ignored: no control is mapped to CC ${number}`, changes: [] };
+    t.apply(changes);
+    return { note: changes.map((c) => `set ${c.path} ${typeof c.value === "number" ? `to ${c.value.toFixed(2)}` : c.value}`).join("; "), changes };
+  }
   if (target === "root\\pst_up" || target === "root\\pst_down") {
     const names = list.filter(Boolean);
     const i = names.indexOf(String(t.get(PRESET)?.value));
@@ -279,3 +342,34 @@ export async function disconnect(): Promise<void> {
 export async function bluetoothDefault(): Promise<boolean> {
   return inTauri() ? invoke<boolean>("bluetooth_default").catch(() => false) : false;
 }
+
+export interface MidiSeen { channel: number; cc: number; value: number }
+export interface BridgeRuleDto { channel: number | null; cc: number; target: string; min: number; max: number }
+
+/** MIDI input ports of this computer (desktop app only). */
+export async function bridgePorts(): Promise<string[]> {
+  return inTauri() ? invoke<string[]>("bridge_ports") : [];
+}
+
+/**
+ * Listen on a MIDI input port and write each CC that matches a rule straight to its parameter. Live only: nothing is
+ * stored on the pedal. Returns a function that stops listening for the events (the bridge itself is stopped with `bridgeStop`).
+ */
+export async function bridgeStart(port: string, rules: BridgeRuleDto[], on: { change: (c: ValueChange[]) => void; seen: (s: MidiSeen) => void; error: (m: string) => void }): Promise<() => void> {
+  if (!inTauri()) throw new Error("The MIDI bridge needs the desktop app");
+  const { listen } = await import("@tauri-apps/api/event");
+  const offs = [
+    await listen<ValueChange[]>("bridge-change", (e) => on.change(e.payload)),
+    await listen<MidiSeen>("bridge-midi", (e) => on.seen(e.payload)),
+    await listen<string>("bridge-error", (e) => on.error(String(e.payload))),
+  ];
+  try {
+    await invoke("bridge_start", { port, rules });
+  } catch (e) {
+    offs.forEach((f) => f());
+    throw e;
+  }
+  return () => offs.forEach((f) => f());
+}
+export const bridgeSetRules = (rules: BridgeRuleDto[]) => (inTauri() ? invoke<void>("bridge_set_rules", { rules }) : Promise.resolve());
+export const bridgeStop = () => (inTauri() ? invoke<void>("bridge_stop") : Promise.resolve());

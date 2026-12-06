@@ -892,3 +892,58 @@ describe("defensive paths", () => {
     expect(store.writeError).toBe("odd value");
   });
 });
+
+describe("MIDI bridge", () => {
+  type On = Parameters<typeof api.bridgeStart>[2];
+  const start = async () => {
+    let on!: On;
+    const off = vi.fn();
+    const spy = vi.spyOn(api, "bridgeStart").mockImplementation(async (_p, _r, h) => { on = h; return off; });
+    vi.spyOn(api, "bridgeStop").mockResolvedValue();
+    vi.spyOn(api, "bridgeSetRules").mockResolvedValue();
+    await store.setBridgeRules([{ channel: null, cc: 40, target: GATE, min: 0, max: 100 }, { channel: null, cc: 41, target: "", min: 0, max: 100 }]);
+    store.setBridgePort("IAC");
+    await store.startBridge();
+    return { on: () => on, off, spy };
+  };
+
+  it("applies live changes without marking the preset as edited", async () => {
+    const { on } = await start();
+    expect(store.bridgeOn).toBe(true);
+    store.dirty = false;
+    const before = store.rev;
+    on().change([{ path: GATE, value: -33 }]);
+    expect(val(GATE)).toBe(-33);
+    expect(store.rev).toBeGreaterThan(before);
+    expect(store.dirty).toBe(false);
+  });
+
+  it("sends only rules that have a parameter, and learn fills in the next CC seen", async () => {
+    const { on, spy } = await start();
+    expect(spy.mock.calls[0][1]).toHaveLength(1);
+    store.bridgeLearn = 0;
+    on().seen({ channel: 3, cc: 77, value: 10 });
+    expect(store.bridgeRules[0]).toMatchObject({ channel: 3, cc: 77 });
+    expect(store.bridgeLearn).toBeNull();
+    expect(store.bridgeSeen?.cc).toBe(77);
+  });
+
+  it("reports a failed start and keeps the rules; disconnect stops the bridge", async () => {
+    vi.spyOn(api, "bridgeStart").mockRejectedValue(new Error("no such port"));
+    store.setBridgePort("nope");
+    await store.startBridge();
+    expect(store.bridgeOn).toBe(false);
+    expect(store.bridgeError).toBe("no such port");
+    const { off } = await start();
+    const stop = vi.spyOn(api, "bridgeStop").mockResolvedValue();
+    await store.disconnect();
+    expect(store.bridgeOn).toBe(false);
+    expect(off).toHaveBeenCalled();
+    expect(stop).toHaveBeenCalled();
+  });
+
+  it("remembers port and rules on this computer", async () => {
+    await start();
+    expect(JSON.parse(localStorage.getItem("stomp.bridge")!)).toMatchObject({ port: "IAC", rules: [{ cc: 40 }, { cc: 41 }] });
+  });
+});

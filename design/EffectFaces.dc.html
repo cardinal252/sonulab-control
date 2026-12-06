@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Effect faceplates</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+.kn{cursor:ns-resize}.kn:focus-visible{outline:3px solid {{accent}}66;outline-offset:2px}
+</style>
+</helmet>
+<div style="width:1400px;height:1010px;box-sizing:border-box;padding:56px 48px;background:radial-gradient(120% 90% at 50% 15%,#3A3A3C,#2C2C2E 45%,#1C1C1E);color:#F5F5F7;font-family:-apple-system,BlinkMacSystemFont,'SF Pro Text','Helvetica Neue',sans-serif;font-size:13px;display:flex;flex-wrap:wrap;gap:44px 36px;align-content:flex-start;overflow:hidden">
+<sc-for list="{{rigs}}" as="g" hint-placeholder-count="10">
+  <div style="width:232px;display:flex;flex-direction:column;gap:14px">
+      <div style="{{g.wrap}}">
+        <div style="{{g.nubL}}"></div><div style="{{g.nubR}}"></div>
+        <div style="{{g.box}}">
+          <sc-for list="{{g.screws}}" as="s" hint-placeholder-count="4"><i style="{{s.style}}"></i></sc-for>
+          <div style="{{g.head}}"><span style="{{g.led}}"></span><span style="{{g.tagSt}}">{{g.tag}}</span></div>
+          <sc-if value="{{g.hasKnobs}}" hint-placeholder-val="{{ true }}"><div style="{{g.grid}}"><sc-for list="{{g.knobs}}" as="k" hint-placeholder-count="3">
+            <div style="{{k.col}}"><span style="{{k.legend}}">{{k.label}}</span>
+              <div class="kn" role="slider" tabindex="0" aria-label="{{k.label}}" aria-valuemin="0" aria-valuemax="1" aria-valuenow="{{k.now}}" aria-valuetext="{{k.val}}" style="{{k.wrap}}">
+                <sc-for list="{{k.marks}}" as="m" hint-placeholder-count="11"><i style="{{m.style}}"></i></sc-for>
+                <sc-for list="{{k.nums}}" as="n" hint-placeholder-count="0"><span style="{{n.style}}">{{n.t}}</span></sc-for>
+                <div style="{{k.body}}"><div style="{{k.cap}}"></div><i style="{{k.ptr}}"></i></div>
+              </div>
+              <span style="{{k.valStyle}}">{{k.val}}</span></div>
+          </sc-for></div></sc-if>
+          <sc-if value="{{g.isWah}}" hint-placeholder-val="{{ false }}"><div class="kn" role="slider" tabindex="0" aria-label="Position" aria-valuemin="0" aria-valuemax="1" aria-valuenow="0.5" aria-valuetext="50 %" style="{{g.treadle}}"><span style="{{g.posSt}}">POSITION {{g.posText}}</span></div></sc-if>
+          <sc-if value="{{g.isEq}}" hint-placeholder-val="{{ false }}"><div style="{{g.eqBox}}"><sc-for list="{{g.bands}}" as="b" hint-placeholder-count="7">
+            <div style="{{b.col}}"><span style="{{b.valSt}}">{{b.val}}</span><div class="kn" role="slider" tabindex="0" aria-label="{{b.hz}} Hz" aria-valuemin="0" aria-valuemax="1" aria-valuenow="{{b.now}}" aria-valuetext="{{b.val}} dB" style="{{b.track}}"><i style="{{b.cap}}"></i></div><span style="{{b.hzSt}}">{{b.hz}}</span></div>
+          </sc-for></div></sc-if>
+          <sc-if value="{{g.hasSwitch}}" hint-placeholder-val="{{ true }}"><div style="{{g.sw}}"><button type="button" aria-label="Bypass" style="{{g.swRing}};border:0;padding:0"><span style="{{g.swDome}}"></span></button></div></sc-if>
+          <div style="{{g.plate}}">{{g.title}}</div>
+        </div>
+      </div>
+      <div style="font-size:12px;color:#98989D;line-height:1.35">{{g.caption}}</div>
+  </div>
+</sc-for>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"accent":{"editor":"color","default":"#0A84FF","options":["#0A84FF"]},"$preview":{"width":1400,"height":1010}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const accent = this.props.accent ?? '#0A84FF';
+    // ---- shared pedal builder ----
+    const K = { gate: '#A2845E', pitch: '#FF6482', expr: '#A8E05F', comp: '#FFD60A', mod: '#64D2FF', drive: '#FF7A1A', eq: '#FFC857', delay: '#30D158', reverb: '#D86CFF' };
+    const P = { tolex: '#121214', tolexHi: '#232327', tolexLo: '#08080A', chrome: '#B7BCC3', chromeHi: '#F4F6F8', chromeLo: '#5E646C', ink: '#17140E', cream: '#F4F1E6', jewel: '#E5281E', jewelHi: '#FF8A7A', plateHi: '#2A2A2E' };
+    const SANS = "'Helvetica Neue',Helvetica,Arial,sans-serif";
+    const FX = {
+      gate: { name: 'Noise Gate', tag: 'GATE', col: K.gate, chain: 'Noise Gate', knobs: [['THRESHOLD', .4, '-52 dB'], ['DECAY', .3, '120 ms']] },
+      comp: { name: 'Compressor', tag: 'COMP', col: K.comp, chain: 'Compressor', knobs: [['THRESHOLD', .55, '-18 dB'], ['RATIO', .4, '4:1'], ['LEVEL', .5, '0.0 dB']] },
+      drive: { name: 'Overdrive', tag: 'DRIVE', col: K.drive, chain: 'Overdrive', knobs: [['DRIVE', .62, '62 %'], ['TONE', .5, '50 %'], ['LEVEL', .55, '55 %']] },
+      wah: { name: 'Wah', tag: 'WAH', col: K.expr, chain: 'Wah', kind: 'wah', knobs: [['EMPHASIS', .5, '50 %'], ['LO', .42, '450 Hz'], ['HI', .4, '2200 Hz']], pos: .5 },
+      chorus: { name: 'Chorus', tag: 'CHORUS', col: K.mod, chain: 'Chorus', knobs: [['RATE', .12, '0.27 Hz'], ['DEPTH', .5, '50 %'], ['DRY-WET', .18, '18 %'], ['LEVEL', 1, '100 %']] },
+      trem: { name: 'Tremolo', tag: 'TREM', col: K.mod, chain: 'Chorus', knobs: [['RATE', .4, '4.00 Hz'], ['DEPTH', .25, '25 %'], ['WAVEFORM', 0, '0 %'], ['STEREO', 0, '0 deg']] },
+      delay: { name: 'Delay', tag: 'DELAY', col: K.delay, chain: 'Delay', knobs: [['TIME', .35, '350 ms'], ['FEEDBACK', .4, '40 %'], ['MIX', .3, '30 %']] },
+      reverb: { name: 'Reverb', tag: 'REVERB', col: K.reverb, chain: 'Reverb', knobs: [['DECAY', .5, '2.1 s'], ['TONE', .6, '60 %'], ['MIX', .25, '25 %']] },
+      eq: { name: 'Graphic EQ', tag: 'EQ', col: K.eq, chain: 'EQ', kind: 'eq', bands: [['100', .5], ['200', .62], ['400', .5], ['800', .38], ['1.6k', .55], ['3.2k', .7], ['6.4k', .45]] },
+      capo: { name: 'Virtual Capo', tag: 'CAPO', col: K.pitch, chain: 'Virtual Capo', knobs: [['SEMITONES', 2 / 12, '+2 st']], big: true }
+    };
+    const pedal = (key, zoom, caption, on) => {
+      const f = FX[key], ink = P.ink, wah = f.kind === 'wah', eq = f.kind === 'eq';
+      const chromeG = 'radial-gradient(circle at 38% 32%,' + P.chromeHi + ',' + P.chrome + ' 52%,' + P.chromeLo + ')';
+      const knobs = (f.knobs || []).map(([label, p, val], i, arr) => {
+        const big = !!f.big, W = big ? 170 : wah ? 66 : 84, S = big ? 86 : wah ? 38 : 50, R = S / 2 + 7, a = -135 + 270 * p, c = W / 2;
+        const marks = Array.from({ length: 11 }, (_, j) => ({ style: 'position:absolute;left:50%;top:50%;width:2px;height:' + (j % 5 === 0 ? 6 : 3.5) + 'px;margin:-' + R + 'px 0 0 -1px;transform-origin:1px ' + R + 'px;transform:rotate(' + (-135 + 27 * j) + 'deg);background:' + ink + ';border-radius:1px' }));
+        const nums = big ? Array.from({ length: 13 }, (_, j) => { const ang = -135 + 270 * j / 12; return { t: String(j), style: 'position:absolute;left:50%;top:50%;width:16px;height:12px;margin:-6px 0 0 -8px;display:grid;place-items:center;font:700 9px/1 ' + SANS + ';color:' + ink + ';transform:rotate(' + ang + 'deg) translateY(-' + (R + 14) + 'px) rotate(' + (-ang) + 'deg)' }; }) : [];
+        const lone = arr.length % 2 === 1 && i === arr.length - 1 && arr.length > 1 && !wah;
+        return { marks, nums, label, val, now: p.toFixed(2),
+          col: 'display:flex;flex-direction:column;align-items:center;gap:1px;' + (lone ? 'grid-column:1/-1' : ''),
+          legend: 'font:800 ' + (wah ? 8.5 : 10) + 'px/1 ' + SANS + ';letter-spacing:.12em;color:' + ink,
+          wrap: 'position:relative;width:' + W + 'px;height:' + (big ? 170 : W) + 'px;border-radius:50%;touch-action:none',
+          body: 'position:absolute;left:' + (c - S / 2) + 'px;top:' + ((big ? 85 : c) - S / 2) + 'px;width:' + S + 'px;height:' + S + 'px;border-radius:50%;background:repeating-conic-gradient(rgba(255,255,255,.07) 0 3deg,transparent 3deg 6deg),radial-gradient(circle at 36% 28%,' + P.plateHi + ',' + P.tolex + ' 58%,' + P.tolexLo + ');box-shadow:0 5px 8px rgba(0,0,0,.5),inset 0 1px 0 rgba(255,255,255,.2),0 0 0 1.5px ' + P.tolexLo + ';transform:rotate(' + a.toFixed(0) + 'deg)',
+          cap: 'position:absolute;inset:' + Math.round(S * .3) + 'px;border-radius:50%;background:' + chromeG + ';box-shadow:0 1px 2px rgba(0,0,0,.6)',
+          ptr: 'position:absolute;left:50%;top:4px;width:3px;height:' + Math.round(S * .3) + 'px;margin-left:-1.5px;border-radius:2px;background:' + P.cream + ';box-shadow:0 0 0 .5px rgba(0,0,0,.5)',
+          valStyle: 'padding:2px 7px;border-radius:8px;background:rgba(0,0,0,.78);color:' + P.cream + ';font:600 10px/1 ui-monospace,Menlo,monospace;font-variant-numeric:tabular-nums' };
+      });
+      const ribs = 'repeating-linear-gradient(180deg,' + P.plateHi + ' 0 7px,' + P.tolexLo + ' 7px 11px)';
+      const bands = (f.bands || []).map(([hz, p]) => ({ hz, val: ((p - .5) * 24).toFixed(1), now: p.toFixed(2),
+        col: 'display:flex;flex-direction:column;align-items:center;gap:4px;width:26px', hzSt: 'font:800 8.5px/1 ' + SANS + ';color:' + ink,
+        track: 'position:relative;width:6px;height:190px;border-radius:3px;background:' + P.tolexLo + ';box-shadow:inset 0 1px 3px #000,0 1px 0 rgba(255,255,255,.3)',
+        cap: 'position:absolute;left:-10px;top:' + ((1 - p) * 176).toFixed(0) + 'px;width:26px;height:14px;border-radius:3px;background:linear-gradient(180deg,' + P.chromeHi + ',' + P.chrome + ' 50%,' + P.chromeLo + ');box-shadow:0 3px 5px rgba(0,0,0,.55)',
+        mark: 'position:absolute;left:12px;top:6px;width:2px;height:2px;border-radius:50%;background:' + P.tolexLo,
+        valSt: 'font:600 9px/1 ui-monospace,Menlo,monospace;color:' + ink }));
+      const nub = (side) => 'position:absolute;top:70px;' + side + ':-7px;width:9px;height:34px;border-radius:2px;background:' + chromeG + ';box-shadow:0 2px 3px rgba(0,0,0,.5)';
+      const screw = (x, y) => ({ style: 'position:absolute;' + x + ';' + y + ';width:8px;height:8px;border-radius:50%;background:' + chromeG + ';box-shadow:0 1px 1px rgba(0,0,0,.5)' });
+      const gridCols = f.big ? '1fr' : wah ? 'repeat(3,1fr)' : 'repeat(2,1fr)';
+      return { zoom, caption, showCaption: !!caption, knobs, bands, hasKnobs: !eq, isWah: wah, isEq: eq, hasSwitch: !wah, title: f.name.toUpperCase(), tag: f.tag, posText: '50 %',
+        wrap: 'width:232px;flex:none;zoom:' + zoom + ';position:relative',
+        nubL: nub('left'), nubR: nub('right'),
+        box: 'position:relative;box-sizing:border-box;width:232px;height:410px;padding:16px;border-radius:10px;display:flex;flex-direction:column;gap:6px;background:radial-gradient(rgba(0,0,0,.07) 1px,transparent 1.4px) 0 0/5px 5px,linear-gradient(180deg,rgba(255,255,255,.3),rgba(255,255,255,0) 28%,rgba(0,0,0,.2)),' + f.col + ';box-shadow:0 16px 28px rgba(0,0,0,.55),inset 0 0 0 2px rgba(0,0,0,.28),inset 0 2px 0 rgba(255,255,255,.4)',
+        screws: [screw('left:7px', 'top:7px'), screw('right:7px', 'top:7px'), screw('left:7px', 'bottom:7px'), screw('right:7px', 'bottom:7px')],
+        head: 'display:flex;justify-content:space-between;align-items:center;padding:0 4px;height:20px',
+        led: 'width:12px;height:12px;border-radius:50%;background:radial-gradient(circle at 38% 30%,' + (on ? P.jewelHi : P.jewel) + ',' + P.jewel + ' 55%,' + P.tolexLo + ');box-shadow:' + (on ? '0 0 12px 3px rgba(229,40,30,.55),' : '') + 'inset 0 -1px 2px rgba(0,0,0,.45)',
+        tagSt: 'font:800 10px/1 ' + SANS + ';letter-spacing:.2em;color:' + ink,
+        grid: 'flex:1;display:grid;grid-template-columns:' + gridCols + ';align-content:center;justify-items:center;gap:6px 0;' + (wah ? 'flex:none;align-content:start' : ''),
+        treadle: 'flex:1;margin-top:4px;border-radius:8px;border:6px solid ' + P.chrome + ';background:' + ribs + ';box-shadow:inset 0 0 12px #000,0 2px 4px rgba(0,0,0,.5);display:flex;align-items:flex-end;justify-content:center;padding-bottom:10px',
+        posSt: 'padding:3px 9px;border-radius:8px;background:rgba(0,0,0,.8);color:' + P.cream + ';font:600 10px/1 ui-monospace,Menlo,monospace',
+        eqBox: 'flex:1;display:flex;justify-content:space-between;align-items:flex-start;padding:6px 2px 0',
+        sw: 'display:flex;flex-direction:column;align-items:center;margin-top:auto',
+        swRing: 'width:66px;height:66px;border-radius:50%;background:' + chromeG + ';display:grid;place-items:center;box-shadow:0 5px 8px rgba(0,0,0,.5)',
+        swDome: 'width:44px;height:44px;border-radius:50%;background:radial-gradient(circle at 38% 30%,' + P.chromeHi + ',' + P.chrome + ' 60%,' + P.chromeLo + ');box-shadow:inset 0 -3px 5px rgba(0,0,0,.35),0 1px 2px rgba(0,0,0,.5)',
+        plate: 'text-align:center;font:800 15px/1 ' + SANS + ';letter-spacing:.16em;color:' + ink + ';padding-top:8px' };
+    };
+    // ---- end pedal builder ----
+    
+    const caps = {"gate":"Noise Gate: threshold, decay","comp":"Compressor: threshold, ratio, level","drive":"Overdrive: drive, tone, level","wah":"Wah: treadle is Position; emphasis and sweep knobs above","chorus":"Chorus: rate, depth, dry-wet, level","trem":"Tremolo: rate, depth, waveform, stereo phase","delay":"Delay: time, feedback, mix","reverb":"Reverb: decay, tone, mix","eq":"Graphic EQ: seven faders, 100 Hz to 6.4 kHz","capo":"Virtual Capo: one big semitone knob"};
+    return { accent, rigs: ["gate","comp","drive","wah","chorus","trem","delay","reverb","eq","capo"].map((k) => pedal(k, 1, caps[k], true)) };
+  }
+}
+</script>
+</body>
+</html>

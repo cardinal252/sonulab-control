@@ -15,11 +15,13 @@ fn usage() -> ! {
          read PATH                 read one node's value\n  \
          browse PATH               raw browse output\n  \
          write PATH JSON           write a verified value (needs --allow-write; no chain, sys or settings)\n  \
+         latency PATH [N]          time N checked writes of one parameter (default 20), then restore it (needs --allow-write)\n  \
          select NAME               make NAME the active preset (needs --allow-write)\n  \
          move-preset FROM TO       EXPERIMENTAL: take the preset in FROM and put it in TO (from 0; needs --allow-write --experimental)\n  \
          delete-preset SLOT        EXPERIMENTAL: erase the preset in SLOT (from 0; needs --allow-write --experimental)\n  \
          new-preset NAME [SLOT]    EXPERIMENTAL: a BLANK preset (chain cleared, defaults) stored as NAME (needs --allow-write --experimental)\n  \
-         save                      overwrite the active stored preset with its current state (needs --allow-write)\n         save-as NAME [SLOT]       EXPERIMENTAL: store the current preset under NAME in the first empty slot (or the empty SLOT, from 0)\n                            (needs --allow-write and --experimental; the app refuses this on a pedal until it is confirmed)\n\n\
+         ctl-assign CTL SLOT CC TARGET [MIN MAX]\n                            EXPERIMENTAL: make controller CTL (e.g. root\\settings\\misc\\ctl3) answer to MIDI CC 32-127 and link SLOT (1-3) to the\n                            parameter TARGET (an empty one clears the link), range MIN..MAX percent (default 0 100); prints what the pedal reports\n                            back (needs --allow-write --experimental; the app refuses this on a pedal until it is confirmed)\n  \
+         save                      overwrite the active stored preset with its current state (needs --allow-write)\n         send-ir FILE NAME SLOT    EXPERIMENTAL: put a 48 kHz mono .wav in the EMPTY IR slot SLOT (from 0) under NAME\n                            (needs --allow-write and --experimental; the app refuses this on a pedal until it is confirmed)\n         save-as NAME [SLOT]       EXPERIMENTAL: store the current preset under NAME in the first empty slot (or the empty SLOT, from 0)\n                            (needs --allow-write and --experimental; the app refuses this on a pedal until it is confirmed)\n\n\
          --ble connects over Bluetooth LE instead of USB (the terminal needs Bluetooth permission).\n\
          --wifi connects over the network: give HOST:PORT, or omit it to use the first pedal `scan` finds."
     );
@@ -101,6 +103,9 @@ fn run() -> stomp_core::Result<()> {
         ("tree", rest) => {
             let root = rest.first().map(String::as_str).unwrap_or("root\\app");
             let t = c.browse(root)?;
+            for p in t.skipped() {
+                eprintln!("note: left out {p}: the pedal sent it as invalid JSON (leftover bytes in an unused node)");
+            }
             for n in t.iter() {
                 let depth = n
                     .path
@@ -151,6 +156,53 @@ fn run() -> stomp_core::Result<()> {
             let mut t = c.browse(p)?;
             println!("{}", c.write_checked(&mut t, p, &v)?);
         }
+        ("latency", [p, rest @ ..]) => {
+            // Times N checked writes of one parameter (alternating its value and 0.01 away), then restores it.
+            if !allow_write {
+                eprintln!("refusing to write: pass --allow-write to change the device");
+                std::process::exit(3);
+            }
+            let src = if wifi.is_some() {
+                "wifi"
+            } else if ble {
+                "ble"
+            } else {
+                "usb"
+            };
+            if let Err(why) =
+                stomp_core::hardware_write_allowed(src, stomp_core::WriteKind::Value, p)
+            {
+                eprintln!("refusing to write {p}: {why}");
+                std::process::exit(3);
+            }
+            let n: usize = rest
+                .first()
+                .map_or(Ok(20), |s| s.parse())
+                .map_err(|_| stomp_core::Error::Protocol("N must be a number".into()))?;
+            let mut t = c.browse(p)?;
+            let orig = c.read_value(p)?;
+            let Some(o) = orig.as_f64() else {
+                return Err(stomp_core::Error::Protocol(format!("{p} is not a number")));
+            };
+            let other = if o > 0.5 { o - 0.01 } else { o + 0.01 };
+            let mut ms = Vec::new();
+            for i in 0..n {
+                let v = serde_json::json!(if i % 2 == 0 { other } else { o });
+                let t0 = std::time::Instant::now();
+                let r = c.write_checked(&mut t, p, &v);
+                ms.push(t0.elapsed().as_secs_f64() * 1000.0);
+                if let Err(e) = r {
+                    let _ = c.write_checked(&mut t, p, &orig);
+                    return Err(e);
+                }
+            }
+            c.write_checked(&mut t, p, &orig)?;
+            ms.sort_by(|a, b| a.partial_cmp(b).unwrap());
+            println!(
+                "{n} writes of {p}: min {:.0} ms, median {:.0} ms, max {:.0} ms; restored to {orig}; now reads {}",
+                ms[0], ms[ms.len() / 2], ms[ms.len() - 1], c.read_value(p)?
+            );
+        }
         ("select", [name]) => {
             if !allow_write {
                 eprintln!("refusing: select changes the pedal's active preset; pass --allow-write");
@@ -191,6 +243,57 @@ fn run() -> stomp_core::Result<()> {
                 }
             }
             println!("moved slot {from} to slot {to}");
+        }
+        ("ctl-assign", [ctl, slot, cc, target, rest @ ..])
+            if rest.is_empty() || rest.len() == 2 =>
+        {
+            if !(allow_write && experimental) {
+                eprintln!("refusing: ctl-assign writes a controller's source, address and link and is not yet enabled on the pedal; pass --allow-write --experimental");
+                std::process::exit(3);
+            }
+            let bad = |what: &str| stomp_core::Error::Rejected(format!("{what} must be a number"));
+            let link = stomp_core::ControllerLink {
+                slot: slot.parse().map_err(|_| bad("SLOT"))?,
+                cc: cc.parse().map_err(|_| bad("CC"))?,
+                target: target.clone(),
+                min: rest
+                    .first()
+                    .map_or(Ok(0.0), |v| v.parse())
+                    .map_err(|_| bad("MIN"))?,
+                max: rest
+                    .get(1)
+                    .map_or(Ok(100.0), |v| v.parse())
+                    .map_err(|_| bad("MAX"))?,
+            };
+            // The pedal sometimes answers a browse with a cut-off reply, so a node the checks need can be missing: read again
+            // (nothing has been sent at that point) before believing the controller or target is wrong.
+            let mut attempt = 1;
+            let changed = loop {
+                let mut t = c.browse("root")?;
+                match c.assign_controller(&mut t, ctl, &link) {
+                    Err(stomp_core::Error::Rejected(m))
+                        if attempt < 6
+                            && (m.contains("not a controller")
+                                || m.contains("no link")
+                                || m.contains("not a parameter")) =>
+                    {
+                        attempt += 1;
+                    }
+                    other => break other?,
+                }
+            };
+            println!("{} node(s) changed", changed.len());
+            // The echo of a write is not proof (the firmware can revert what it dislikes): read each node back.
+            for leaf in [
+                "src",
+                "opt1_address",
+                &format!("lnk{}\\lnk", link.slot),
+                &format!("lnk{}\\min", link.slot),
+                &format!("lnk{}\\max", link.slot),
+            ] {
+                let path = format!("{ctl}\\{leaf}");
+                println!("  {path} = {}", c.read_value(&path)?);
+            }
         }
         ("save", []) => {
             if !allow_write {
@@ -285,6 +388,29 @@ fn run() -> stomp_core::Result<()> {
                 }
             }
             println!("active preset now: {}", c.read_value("root\\app\\preset")?);
+        }
+        ("send-ir", [file, name, slot]) => {
+            if !(allow_write && experimental) {
+                eprintln!("refusing: send-ir writes an IR slot and is unconfirmed on the pedal; pass --allow-write --experimental");
+                std::process::exit(3);
+            }
+            let slot: usize = slot.parse().map_err(|_| {
+                stomp_core::Error::Rejected("SLOT must be a number (from 0)".into())
+            })?;
+            let wav = std::fs::read(file)
+                .map_err(|e| stomp_core::Error::Rejected(format!("cannot read {file}: {e}")))?;
+            let mut t = c.browse("root")?;
+            let changes = c.upload_ir(&mut t, slot, name, &wav)?;
+            // Read the list back fresh from the pedal rather than trusting what was just recorded.
+            let back = c.browse(stomp_core::irfile::IR_LIST)?;
+            let held = back
+                .get(stomp_core::irfile::IR_LIST)
+                .and_then(|n| n.value.as_array().and_then(|a| a.get(slot)).cloned());
+            println!(
+                "uploaded {name:?} to IR slot {slot}; {} change(s) seen",
+                changes.len()
+            );
+            println!("the pedal now lists slot {slot} as {held:?}");
         }
         _ => usage(),
     }
