@@ -44,7 +44,7 @@ Building from source, running the tests and the command-line tool are covered in
 
 ## Screenshots
 
-Captured from the built-in demo (`pnpm dev`), which runs against the simulated unit.
+Captured from the built-in demo (`pnpm dev`), which runs against the simulated unit. Most use the default blue accent; some use orange, one of the six accent colours (or any custom colour) you can pick in Settings > Theme.
 
 ### Editor
 
@@ -78,6 +78,7 @@ Right-click a preset in the list (or long-press it on a touch screen) for its me
 - **Save as…** stores a copy of the sound, including any unsaved edits, under a new name in the first empty slot, and switches to it.
 - **Delete…** empties the slot after a confirmation. Later presets do not shift, and the last remaining preset cannot be deleted.
 - **Create a preset here…** (on an empty slot, or just click it) asks for a name first and starts a blank preset there, not a copy of the current sound.
+- **Export…** (right-click or long-press a preset) asks where to save its sound as a `.stomppreset.json` file; a preset that is not the active one is loaded first. **Import…** (above the list) reads such a file into the first empty slot as a new preset, applies it and saves. A backup file, or several files, go to the Library instead. Import is refused on a real pedal until it has been tried there (see [docs/write-policy.md](docs/write-policy.md)); export works everywhere.
 - **Reorder** by dragging a preset: drop it on the middle of another to swap them, or on the top or bottom edge to move it between two.
 - **Save** in the toolbar stores your edits to the current preset on the pedal. An orange dot in the list and "Edited" under the preset name show that there is something unsaved.
 
@@ -87,7 +88,7 @@ Right-click a preset in the list (or long-press it on a touch screen) for its me
 | **Delete** | **Unsaved changes** |
 | ![Delete confirmation](docs/screenshots/preset-delete.png) | ![Save, discard or cancel when switching presets](docs/screenshots/preset-unsaved.png) |
 
-Save as, new, reorder and delete have only been tried on a real pedal over USB; the plain Save of the current preset has not yet been tried on one. See [docs/write-policy.md](docs/write-policy.md).
+Save as, new, reorder and delete have only been tried on a real pedal over USB; the plain Save of the current preset was tried on one over USB (`stompctl save`, 2026-12-05) and the user reported on 2026-12-06 that Save works. See [docs/write-policy.md](docs/write-policy.md).
 
 ### Parallel routing
 
@@ -122,6 +123,25 @@ The gear in the toolbar opens the pedal's global settings, grouped by page: Inpu
 ![A TONE3000 tone with its creator, licence and downloads](docs/screenshots/models-detail.png)
 
 Models and IRs belong to their creators, so check each licence before using one. These shots are from the demo, which uses a stand-in for tone3000.com. A real TONE3000 sign-in and downloads, and sending an IR to the pedal from this screen (only tried over USB, and refused on a real pedal for now), have not been tried end to end. Sending NAM models is not built yet. See [docs/tone3000.md](docs/tone3000.md).
+
+### Undo, A/B and the library
+
+The toolbar's undo and redo arrows and **A/B** button sit at the top left, and the books icon opens the Library.
+
+![Toolbar: undo, redo and A/B](docs/screenshots/undo-ab.png)
+
+- **Undo / redo** (Cmd/Ctrl+Z, Shift+Cmd/Ctrl+Z) step back through your edits to the current preset, including chain changes. **A/B** flips the pedal between the preset as saved and your edits without storing anything. Cmd/Ctrl+S saves.
+- **Snapshots** are the sound of a preset (every parameter, the chain and the models), kept on this computer. Keep the current sound, add a note, compare a snapshot with the preset on screen, apply it to the current preset, create a new preset from it, or export it to a `.stomppreset.json` file and import it again. **Settings > Device > Back up whole pedal** saves every preset to one file, which the Library can import.
+- **Changes** lists what differs from the saved preset.
+- **Setlists** put presets in song order, each with an optional song name and a note (capo, tuning, cues). Tick *Use in Live* and Live mode steps through the list with the arrows or Page Up/Down, showing the next song and its note.
+
+![Library: snapshots, with a comparison against the current sound](docs/screenshots/library-snapshots.png)
+
+| Changes | Setlists |
+|---|---|
+| ![Library: changes since the saved preset](docs/screenshots/library-changes.png) | ![Library: a setlist with song names and notes](docs/screenshots/library-setlists.png) |
+
+Applying a snapshot or creating a preset from one works in the demo and simulator; it is refused on a real pedal until it has been tried on one (see [docs/write-policy.md](docs/write-policy.md)). Exporting asks where to save the file (the desktop app shows the system Save dialog; cancelling saves nothing). Not yet tried on a real pedal: undo and A/B, and the whole-pedal backup.
 
 ### Live mode
 
