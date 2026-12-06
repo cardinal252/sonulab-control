@@ -380,7 +380,7 @@
   <div class="scrollx">
     {#if chain}
       <div class="grid" role="group" aria-label="Signal flow, left to right" data-lines={lines.length}
-        style="--tile: {T}px; padding-bottom: {slotRoom}px; grid-template-columns: 44px repeat({perLine}, minmax(0, 1fr)) 44px; grid-template-rows: {rowPlan.rows.map((h) => h + 'px').join(' ')}; min-width: {perLine * 120 + 88}px; --cy: {cy}px; --pad: {pad}px; --row: {rowH}px; --mid: {MID}px; --gr: {GR}px">
+        style="--tile: {T}px; padding-bottom: {slotRoom}px; grid-template-columns: 44px repeat({perLine}, minmax(0, 1fr)) 44px; grid-template-rows: {rowPlan.rows.map((h) => h + 'px').join(' ')}; min-width: {perLine * (viewport.phone ? 80 : 120) + 88}px; --cy: {cy}px; --pad: {pad}px; --row: {rowH}px; --mid: {MID}px; --gr: {GR}px">
         <!-- the wire loops round between lines -->
         {#each lines as _, k (k)}
           <div class="w s" style="grid-column: {k === 0 ? 1 : 2} / {k === lines.length - 1 ? outCol : RC}; grid-row: {rowPlan.start[k]}"></div>

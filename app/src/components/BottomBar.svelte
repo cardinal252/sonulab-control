@@ -65,4 +65,12 @@
     .lock { align-self: flex-end; }
     .tempo { min-height: 36px; }
   }
+  /* iPhone portrait: sliders keep a row each; tempo, connection icon and Tuner / lock share the last row */
+  @media (max-width: 599px) {
+    footer { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 0 12px; padding: 4px 16px; padding-bottom: max(4px, env(safe-area-inset-bottom)); }
+    .lvl { flex: 1 0 100%; gap: 8px; }
+    .lvl .lbl { width: 92px; }
+    .val { width: 64px; }
+    .tempo { gap: 8px; min-height: 44px; }
+  }
 </style>

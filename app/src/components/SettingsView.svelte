@@ -303,4 +303,13 @@
   .upbt:disabled { opacity: 0.45; }
   .bt.red { color: var(--color-danger); } .bt:disabled { opacity: 0.45; }
   @media (max-width: 899px) { nav { width: 150px; } .side { width: 80px; } main { padding: 20px 16px; } }
+  /* iPhone portrait: the section list becomes a scrolling strip above the content so the controls get the full width */
+  @media (max-width: 599px) {
+    .body { flex-direction: column; }
+    nav { width: auto; flex: none; display: flex; gap: 4px; padding: 6px 8px; border-right: 0; border-bottom: 1px solid var(--hairline); overflow-x: auto; overflow-y: hidden; }
+    nav button { width: auto; flex: none; white-space: nowrap; }
+    main { padding: 16px 12px; }
+    .side { width: auto; }
+    .seg { max-width: 70%; }
+  }
 </style>

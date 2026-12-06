@@ -207,4 +207,21 @@
   .pill.off { color: var(--color-text-tertiary); }
   .pill.off i { background: var(--color-text-tertiary); }
   .step:focus-visible, .fs:focus-visible { outline: 3px solid color-mix(in srgb, var(--color-accent) 50%, transparent); outline-offset: 2px; }
+  /* iPhone portrait: the A / B / C footswitches stay in one row (all three on screen at once), names under them wrap to two lines */
+  @media (max-width: 599px) {
+    header { padding: 0 12px; }
+    main { padding: 16px 12px 12px; gap: 18px; }
+    .row { gap: 10px; }
+    .step { width: 52px; height: 52px; }
+    h1 { font-size: 30px; }
+    .switches { flex-wrap: nowrap; align-items: flex-start; gap: 6px; }
+    .fs { flex: 1 1 0; width: auto; min-width: 0; padding: 4px; gap: 8px; }
+    .cap { width: min(92px, 100%); height: auto; aspect-ratio: 1; }
+    .letter { font-size: 34px; }
+    .name { font-size: 13px; line-height: 1.2; display: -webkit-box; -webkit-line-clamp: 3; line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+    .tempo { font-size: 22px; margin-top: -6px; }
+    .sltitle { font-size: 20px; }
+    .slnote { font-size: 18px; }
+    .slbtn { padding: 0 12px; }
+  }
 </style>
