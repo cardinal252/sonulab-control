@@ -458,6 +458,8 @@
 				PRODUCT_NAME = "StompStation Control";
 				SDKROOT = iphoneos;
 				TARGETED_DEVICE_FAMILY = "1,2";
+				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
+				SUPPORTS_MACCATALYST = NO;
 				VALID_ARCHS = arm64;
 			};
 			name = debug;
@@ -489,6 +491,8 @@
 				PRODUCT_NAME = "StompStation Control";
 				SDKROOT = iphoneos;
 				TARGETED_DEVICE_FAMILY = "1,2";
+				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
+				SUPPORTS_MACCATALYST = NO;
 				VALID_ARCHS = arm64;
 			};
 			name = release;
