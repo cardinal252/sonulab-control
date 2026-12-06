@@ -218,7 +218,7 @@
     .fs { flex: 1 1 0; width: auto; min-width: 0; padding: 4px; gap: 8px; }
     .cap { width: min(92px, 100%); height: auto; aspect-ratio: 1; }
     .letter { font-size: 34px; }
-    .name { font-size: 13px; line-height: 1.2; display: -webkit-box; -webkit-line-clamp: 3; line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+    .name { font-size: 13px; line-height: 1.2; min-height: 2.4em; display: -webkit-box; -webkit-line-clamp: 3; line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
     .tempo { font-size: 22px; margin-top: -6px; }
     .sltitle { font-size: 20px; }
     .slnote { font-size: 18px; }
