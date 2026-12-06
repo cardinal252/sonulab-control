@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.7.0 - 2026-12-06
+## 0.7.1 - 2026-12-06
 
 ### Changed
 - Live with a setlist: the big arrows now step songs like the Song buttons and the arrow keys (they stepped presets, which looked broken), and from a preset outside the setlist, back goes to the last song. The next-song line no longer shows its note.
