@@ -36,7 +36,8 @@ impl FrameReader {
         let mut frames = Vec::new();
         for &b in data {
             if b == 0 {
-                frames.push(String::from_utf8_lossy(&std::mem::take(&mut self.buf)).into_owned());
+                let text = String::from_utf8_lossy(&std::mem::take(&mut self.buf)).into_owned();
+                frames.push(strip_token_line(text));
             } else {
                 if self.buf.len() >= MAX_FRAME {
                     self.buf = Vec::new();
@@ -53,6 +54,28 @@ impl FrameReader {
     /// Bytes received for a frame that has not been terminated yet.
     pub fn pending(&self) -> usize {
         self.buf.len()
+    }
+}
+
+/// Some pedals (seen on firmware 2.5.3 over USB and Bluetooth) begin every reply with a line
+/// `token <16 hex digits> n` (or `y`) and put the answer on the lines after it. The line is the
+/// device's session token, not data, and it breaks parsing, so it is dropped. A reply that is
+/// only a token line (the answer to a `token` request) is kept as it is.
+pub fn strip_token_line(frame: String) -> String {
+    let Some((first, rest)) = frame.split_once(LINE_SEP) else {
+        return frame;
+    };
+    let mut parts = first.split(' ');
+    let is_token = parts.next() == Some("token")
+        && parts
+            .next()
+            .is_some_and(|t| t.len() == 16 && t.bytes().all(|b| b.is_ascii_hexdigit()))
+        && matches!(parts.next(), Some("n" | "y"))
+        && parts.next().is_none();
+    if is_token {
+        rest.to_string()
+    } else {
+        frame
     }
 }
 
@@ -171,5 +194,16 @@ mod tests {
             ("root\\sys\\_logo", Some("{\"value\":\"https://x\"}"))
         );
         assert_eq!(split_path_json("root\\app"), ("root\\app", None));
+    }
+
+    #[test]
+    fn a_leading_token_line_is_dropped_but_a_token_reply_is_kept() {
+        let mut r = FrameReader::new();
+        let f = r
+            .push(b"token A07FB66D9757744E n\r\nroot\\sys\\_name:{\"value\":\"x\"}\0token abc y\0token A07FB66D9757744E n\0")
+            .unwrap();
+        assert_eq!(f[0], "root\\sys\\_name:{\"value\":\"x\"}");
+        assert_eq!(f[1], "token abc y");
+        assert_eq!(f[2], "token A07FB66D9757744E n");
     }
 }

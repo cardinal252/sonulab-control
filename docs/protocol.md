@@ -157,6 +157,9 @@ Only `write <path>:{"value":X}` is used, and only for float, enum and simple ite
 - Still untested on hardware: Windows/Linux/iPad BLE, and Wi-Fi. The app's Wi-Fi transport (`stomp_core::net`: TCP with the same frames, mDNS `_http._tcp` discovery filtered on instance `voidx…`/TXT `id=voidx`, port from the announcement) is covered by loopback tests against the simulator only.
 
 
+## Token line on replies (firmware 2.5.3, from a user diagnostics log 2026-12-06)
+- On macOS a pedal on firmware 2.5.3 began every reply (USB and Bluetooth) with a line `token <16 hex digits> n`, the same value for a whole connection, then the usual lines: `read root\sys\_name` came back as `token A07F… n\r\nroot\sys\_name:{"value":"StompStation PRO"}`. Reads and `browse` carry the data after it; the line broke `Tree::from_browse`. `FrameReader` drops a leading token line when data follows (`frame::strip_token_line`); a reply that is only a token line is kept. **Unverified:** why the pedal sends it (the `n` suggests a token check that failed), and whether writes are accepted while it says `n`; only reads were seen.
+
 ## Tuner (verified on the pedal)
 - `root\settings\tuner\on_off` (`ON`/`OFF`) switches the tuner; `…\tuner\ref` is the reference pitch (an enum of strings such as `"440"`).
 - One batched `read root\settings\tuner` returns `…\tuner\_freq` (Hz), `…\tuner\lvl` (input level, dB, read-only) and the two values above; the app polls this about 30 times a second. `_freq` and `lvl` are never written.

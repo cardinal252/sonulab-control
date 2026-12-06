@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.7.4 - 2026-12-06
+
+### Fixed
+- Pedals on firmware 2.5.3 (seen over USB and Bluetooth) begin every reply with a `token <hex> n` line; it is now dropped before parsing, so those replies read correctly. A reply that is only a token line is kept. Not yet tried on a 2.5.3 pedal.
+
+### Changed
+- iOS: the app opts out of running on a Mac as an iPad app, so TestFlight on a Mac no longer offers it.
+
 ## 0.7.3 - 2026-12-06
 
 ### Added
