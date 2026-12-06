@@ -123,4 +123,14 @@ describe("Chain Faces view", () => {
     expect((document.querySelector(".stack.parallel") as HTMLElement).style.getPropertyValue("--mid")).not.toBe("");
     vi.unstubAllGlobals();
   });
+  it("a Dual Amp has its switch under the amp and, while on, the second plate stacked below the first", async () => {
+    store.setChainView("faces");
+    await connect();
+    const dual = await screen.findByTestId("face-dual");
+    expect(screen.queryByTestId("faceplate-2")).toBeNull();
+    await fireEvent.click(dual.querySelector("button")!);
+    const second = await screen.findByTestId("faceplate-2");
+    const first = document.querySelector("[data-plate] .rig.amp:not([data-testid=faceplate-2])")!;
+    expect(first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
 });

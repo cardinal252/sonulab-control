@@ -9,6 +9,7 @@
   import { blockCategory, blockName, effectiveBlock } from "../lib/blocks";
   import { faceFor } from "../lib/faceplates";
   import Faceplate from "./Faceplate.svelte";
+  import PowerSwitch from "./PowerSwitch.svelte";
 
   interface Plate { slot: number; path: string; shown: string; name: string; on: boolean | null; cat: string; n: number }
   /** One column per chain item: a single block, or a parallel group stacked top to bottom. */
@@ -37,23 +38,32 @@
 
   /**
    * Connection point of a stack: the middle of the line from its first to its last plate's centre (a lone plate's
-   * own centre). Padding is added on the short side so that point sits at the column's vertical centre, where the
-   * wires between columns run; a parallel stack's bus lines are sized to the plate centres the same way.
+   * own centre). Every stack is padded at the top so its connection point sits at the same height, the lowest of
+   * them all (`--cy` on the strip, where the wires between columns run). Only what is above the connection point
+   * counts, so something added below a plate (the Dual Amp's second plate) never moves it. The bus lines of a
+   * parallel stack are sized to its plate centres the same way.
    */
   function link(node: HTMLElement, _key: unknown) {
-    let top = 0, bottom = 0;
-    const set = (k: string, v: number) => { const t = `${Math.round(v * 10) / 10}px`; if (node.style.getPropertyValue(k) !== t) node.style.setProperty(k, t); };
-    const measure = () => {
-      const rows = node.querySelectorAll<HTMLElement>(".row");
+    const tops = new WeakMap<HTMLElement, number>();
+    const set = (el: HTMLElement, k: string, v: number) => { const t = `${Math.round(v * 10) / 10}px`; if (el.style.getPropertyValue(k) !== t) el.style.setProperty(k, t); };
+    const ro = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(() => measure());
+    function measure() {
+      const stacks = [...node.querySelectorAll<HTMLElement>(".stack")];
       const centre = (r: HTMLElement) => r.offsetTop + r.offsetHeight / 2;
-      const y1 = centre(rows[0]) - top, y2 = centre(rows[rows.length - 1]) - top;
-      const mid = (y1 + y2) / 2, h = node.offsetHeight - top - bottom;
-      top = Math.max(0, h - mid - mid);
-      bottom = Math.max(0, mid - (h - mid));
-      set("--ct", top); set("--cb", bottom);
-      set("--y1", y1 + top); set("--y2", y2 + top); set("--mid", mid + top);
-    };
-    const ro = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(measure);
+      const found = stacks.map((st) => {
+        ro?.observe(st);
+        const rows = st.querySelectorAll<HTMLElement>(".row"), ct = tops.get(st) ?? 0;
+        const y1 = centre(rows[0]) - ct, y2 = centre(rows[rows.length - 1]) - ct;
+        return { st, y1, y2, mid: (y1 + y2) / 2 };
+      });
+      const cy = Math.max(0, ...found.map((f) => f.mid));
+      set(node, "--cy", cy);
+      for (const f of found) {
+        const ct = cy - f.mid;
+        tops.set(f.st, ct);
+        set(f.st, "--ct", ct); set(f.st, "--y1", f.y1 + ct); set(f.st, "--y2", f.y2 + ct); set(f.st, "--mid", cy);
+      }
+    }
     ro?.observe(node);
     measure();
     return { update: measure, destroy: () => ro?.disconnect() };
@@ -66,6 +76,9 @@
   const zoom = (d: number) => { zi = Math.max(0, Math.min(STEPS.length - 1, zi + d)); };
   function onwheel(e: WheelEvent) { if (e.ctrlKey || e.metaKey) { e.preventDefault(); zoom(e.deltaY < 0 ? 1 : -1); } }
   const face = (p: Plate) => { void store.rev; return store.tree ? faceFor(store.tree, p.shown, p.name) : null; };
+
+  /** An amp with a Dual Amp: its switch, and (while on) the second plate, stacked under the first like the editor. */
+  const dual = (p: Plate) => { void store.rev; const f = face(p); return f?.dual && store.tree ? { power: f.dual.power, on: isBlockOn(store.tree, f.dual.power) === true, second: f.second ?? null } : null; };
 
   let strip: HTMLDivElement | undefined = $state();
   let cur = $state(0);
@@ -115,14 +128,15 @@
   <div class="wrap">
     <button type="button" class="nav l" aria-label="Previous block" disabled={cur <= 0} onclick={() => go(cur - 1)}>‹</button>
     <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
-    <div class="strip" bind:this={strip} {onscroll} {onwheel} onkeydown={onkey} tabindex="0" role="group" aria-label="Faceplates, scroll sideways; parallel blocks stack, scroll down" data-testid="face-strip">
+    <div class="strip" use:link={[scale, columns.map((c) => c.map((p) => p.path).join()).join("|")]} bind:this={strip} {onscroll} {onwheel} onkeydown={onkey} tabindex="0" role="group" aria-label="Faceplates, scroll sideways; parallel blocks stack, scroll down" data-testid="face-strip">
       {#each columns as c, i (c[0].path)}
         <div class="slot" class:cur={i === cur} data-column={i}>
           {#if i > 0}<span class="wire" style="width: {40 - (columns[i - 1].length > 1 ? 20 : 0) - (c.length > 1 ? 20 : 0)}px" aria-hidden="true"></span>{/if}
-          <div class="stack" class:parallel={c.length > 1} use:link={[scale, c.map((p) => p.path).join()]} role={c.length > 1 ? "group" : undefined} aria-label={c.length > 1 ? `Parallel: ${c.map((p) => p.name).join(", ")}` : undefined}>
+          <div class="stack" class:parallel={c.length > 1} role={c.length > 1 ? "group" : undefined} aria-label={c.length > 1 ? `Parallel: ${c.map((p) => p.name).join(", ")}` : undefined}>
             {#if c.length > 1}<i class="bus in" aria-hidden="true"></i><i class="bus out" aria-hidden="true"></i><i class="bus l" aria-hidden="true"></i><i class="bus r" aria-hidden="true"></i>{/if}
             {#each c as p (p.path)}
               {@const f = face(p)}
+              {@const d = dual(p)}
               <div class="col" data-plate={p.path}>
                 <div class="row">
                 {#if c.length > 1}<i class="stub" aria-hidden="true"></i>{/if}
@@ -142,6 +156,12 @@
                   <span>{p.on === null ? "" : p.on ? "On" : "Bypassed"}</span>
                   <button type="button" class="open" onclick={() => store.select(p.path)} data-testid="face-open">Open panel</button>
                 </div>
+                {#if d}
+                  <div class="dual" data-testid="face-dual">
+                    <div class="dualhead"><PowerSwitch path={d.power} on={d.on} name="Dual Amp" /><b>Dual Amp</b>{#if !d.on}<span>Off</span>{/if}</div>
+                    {#if d.on && d.second}<div class="art" style="zoom: var(--z)"><Faceplate face={d.second} power={d.power} on={true} testid="faceplate-2" /></div>{/if}
+                  </div>
+                {/if}
               </div>
             {/each}
           </div>
@@ -167,15 +187,15 @@
   .chip.off span { color: var(--color-text-tertiary); }
   .chip[aria-current="true"] { border-color: var(--color-accent); }
   .wrap { position: relative; flex: 1; min-height: 0; display: flex; }
-  .strip { flex: 1; display: flex; align-items: flex-start; overflow-x: auto; overflow-y: auto; scroll-snap-type: x mandatory; scrollbar-width: none; padding: 8px 0; }
+  .strip { flex: 1; display: flex; align-items: flex-start; overflow-x: auto; overflow-y: auto; scroll-snap-type: x mandatory; scrollbar-width: none; padding: 24px 0 16px; }
   .strip::-webkit-scrollbar { display: none; }
   .strip:focus-visible { outline: 2px solid var(--color-accent); outline-offset: -2px; }
-  .slot { flex: none; display: flex; align-items: center; margin-block: auto; scroll-snap-align: center; }
+  .slot { flex: none; display: flex; align-items: flex-start; scroll-snap-align: center; }
   .slot:first-child { margin-left: max(16px, calc(50% - 160px)); }
   .slot:last-child { margin-right: max(16px, calc(50% - 160px)); }
-  .wire { width: 40px; height: 3px; background: var(--color-track); }
-  .stack { position: relative; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; gap: 20px; padding-block: var(--ct, 0px) var(--cb, 0px); }
-  .stack.parallel { padding-inline: 20px; padding-block: calc(12px + var(--ct, 0px)) calc(12px + var(--cb, 0px)); border-radius: 14px; border: 1px dashed var(--color-separator); }
+  .wire { width: 40px; height: 3px; flex: none; margin-top: calc(var(--cy, 0px) - 1.5px); background: var(--color-track); }
+  .stack { position: relative; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; gap: 20px; padding-top: var(--ct, 0px); }
+  .stack.parallel { padding-inline: 20px; padding-block: calc(12px + var(--ct, 0px)) 12px; border-radius: 14px; border: 1px dashed var(--color-separator); }
   .row { display: flex; align-items: center; }
   .parallel .row { align-self: stretch; }
   /* each stub runs from the bus to its plate, however narrow the plate is */
@@ -192,6 +212,9 @@
   .slot.cur .col { opacity: 1; }
   .cap { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 10px; align-items: center; font-size: 12px; color: var(--color-text-secondary); max-width: 300px; }
   .cap b { color: var(--color-text); font-weight: 600; }
+  .dual { display: flex; flex-direction: column; align-items: center; gap: 12px; }
+  .dualhead { display: flex; align-items: center; gap: 10px; font-size: 12px; color: var(--color-text-secondary); }
+  .dualhead b { color: var(--color-text); font-weight: 600; }
   .open { min-height: 32px; padding: 0 10px; border-radius: 8px; color: var(--color-accent); }
   /* the power lamp, a quarter bigger than in the editor */
   .faces :global(.rig .head .gem) { width: 15px; height: 15px; }
