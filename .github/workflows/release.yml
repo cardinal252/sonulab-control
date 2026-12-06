@@ -31,8 +31,6 @@ concurrency:
 
 env:
   NODE_VERSION: 24
-  # TONE3000's publishable key (client id), baked into the build so sign-in works. Not the secret key.
-  TONE3000_CLIENT_ID: ${{ secrets.TONE3000_CLIENT_ID }}
 
 jobs:
   prepare:
@@ -123,6 +121,8 @@ jobs:
         uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # TONE3000's publishable key (client id), baked into the desktop build so sign-in works. Not the secret key.
+          TONE3000_CLIENT_ID: ${{ secrets.TONE3000_CLIENT_ID }}
           # macOS signing + notarisation. Skipped (unsigned build) while these secrets are unset.
           APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
           APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
