@@ -2,6 +2,9 @@
   // Shows a stored PDF as stacked canvases (pdf.js, so it works in every webview: desktop, iPad, Android).
   // The library is loaded only when a PDF is actually shown.
   import { getPdf } from "../lib/pdfstore";
+  // A PDF is untrusted data (it can arrive inside a setlist file), so there are bounds on how many
+  // pages are drawn and how big a canvas may get, so a hostile file cannot exhaust memory.
+  const MAX_PAGES = 60, MAX_CANVAS_PIXELS = 16_000_000;
   let { id, name }: { id: string; name: string } = $props();
   let host: HTMLElement | undefined = $state();
   let status = $state<"loading" | "ready" | "missing" | "error">("loading");
@@ -21,10 +24,12 @@
       const doc = await pdfjs.getDocument({ data: new Uint8Array(await blob.arrayBuffer()) }).promise;
       const width = Math.max(320, el.clientWidth || 800);
       const dpr = Math.min(2, window.devicePixelRatio || 1);
-      for (let n = 1; n <= doc.numPages && !cancelled; n++) {
+      for (let n = 1; n <= Math.min(doc.numPages, MAX_PAGES) && !cancelled; n++) {
         const page = await doc.getPage(n);
         const base = page.getViewport({ scale: 1 });
-        const vp = page.getViewport({ scale: (width / base.width) * dpr });
+        let scale = (width / base.width) * dpr;
+        if (base.width * base.height * scale * scale > MAX_CANVAS_PIXELS) scale = Math.sqrt(MAX_CANVAS_PIXELS / (base.width * base.height));
+        const vp = page.getViewport({ scale });
         const canvas = document.createElement("canvas");
         canvas.width = Math.floor(vp.width); canvas.height = Math.floor(vp.height);
         canvas.style.width = "100%";

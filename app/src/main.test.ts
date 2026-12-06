@@ -1,26 +1,32 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const mount = vi.fn(() => ({ mounted: true }));
-vi.mock("svelte", () => ({ mount: (...a: unknown[]) => (mount as any)(...a) }));
-vi.mock("./App.svelte", () => ({ default: { app: true } }));
+const mount = vi.fn(() => ({}));
+vi.mock("svelte", async (orig) => ({ ...(await orig<typeof import("svelte")>()), mount: (...a: unknown[]) => (mount as any)(...a) }));
+vi.mock("./App.svelte", () => ({ default: {} }));
+const setDiagnostics = vi.fn(async () => {});
+vi.mock("./lib/api", () => ({ setDiagnostics: (...a: unknown[]) => (setDiagnostics as any)(...a) }));
 
-afterEach(() => {
-  document.body.innerHTML = "";
-  document.documentElement.removeAttribute("data-theme");
-  localStorage.clear();
-  mount.mockClear();
+beforeEach(() => {
   vi.resetModules();
+  mount.mockClear(); setDiagnostics.mockReset().mockResolvedValue(undefined);
+  localStorage.clear();
+  document.body.innerHTML = '<div id="app"></div><div id="boot"></div>';
+  vi.stubGlobal("requestAnimationFrame", (f: () => void) => { f(); return 1; });
 });
+afterEach(() => vi.unstubAllGlobals());
 
 describe("main", () => {
-  it("applies the saved appearance, then mounts the app into #app", async () => {
-    localStorage.setItem("stomp.theme", "light");
-    localStorage.setItem("stomp.accent", "#30D158");
-    document.body.innerHTML = '<div id="app"></div>';
-    const m = await import("./main");
-    expect(document.documentElement.dataset.theme).toBe("light");
-    expect(document.documentElement.style.getPropertyValue("--color-accent")).toBe("#30D158");
-    expect(mount).toHaveBeenCalledWith({ app: true }, { target: document.getElementById("app") });
-    expect(m.default).toEqual({ mounted: true });
+  it("mounts the app and removes the boot screen", async () => {
+    await import("./main");
+    expect(mount).toHaveBeenCalledOnce();
+    expect(document.getElementById("boot")).toBeNull();
+    expect(setDiagnostics).not.toHaveBeenCalled();
+  });
+  it("switches diagnostics on at start when it was left on, even if that fails", async () => {
+    localStorage.setItem("stomp.diagnostics", "on");
+    setDiagnostics.mockRejectedValue(new Error("no"));
+    await import("./main");
+    expect(setDiagnostics).toHaveBeenCalledWith(true);
+    expect(mount).toHaveBeenCalledOnce();
   });
 });
