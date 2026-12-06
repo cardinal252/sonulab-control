@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.7.7 - 2026-12-06
+
+### Added
+- **PDFs on setlist songs:** attach a PDF chart or lyrics to a song in Library > Setlists; Live shows it in the notes view. The file is kept on this device only, and travels inside a setlist export (as far as the file size limit allows).
+- **Export and import** of MIDI bridge rules (without the MIDI port) and of setlists, as JSON files, to move a setup between a desktop, an iPad and an iPhone.
+- **Phone layout:** a two-row header, compact footer, a chain grid that fits, a Settings strip and one-row Live footswitches with two-line names.
+
+### Fixed
+- A PDF is drawn with limits (60 pages, 16 megapixels a page), since setlist files can carry PDFs from anyone.
+- Imported setlists never overwrite existing ones, and a PDF in a file is checked by content before it is kept.
+
 ## 0.7.6 - 2026-12-06
 
 ### Added
