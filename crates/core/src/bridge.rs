@@ -6,7 +6,7 @@
 
 use crate::error::{Error, Result};
 use crate::node::{is_protected_path, Kind, Tree};
-use crate::policy::is_controller_path;
+use crate::policy::{is_controller_path, TUNER_ON};
 use serde_json::{json, Value};
 
 /// One mapping: control change `cc` (on `channel` 1-16, or any channel) drives `target` over `min..max` percent of
@@ -35,8 +35,8 @@ impl BridgeRule {
     }
 }
 
-/// Whether a rule may be used with this tree: a known, writable float or enum under `root\app`, never a
-/// controller, the router or the preset node; a real CC; a 0-100 percent range.
+/// Whether a rule may be used with this tree: a known, writable float or enum under `root\app` (or the global
+/// tuner on/off switch), never a controller, the router or the preset node; a real CC; a 0-100 percent range.
 pub fn validate_rule(tree: &Tree, r: &BridgeRule) -> Result<()> {
     let bad = |why: &str| Err(Error::Rejected(format!("{}: {why}", r.target)));
     if r.cc > 127 || r.channel.is_some_and(|c| !(1..=16).contains(&c)) {
@@ -53,12 +53,10 @@ pub fn validate_rule(tree: &Tree, r: &BridgeRule) -> Result<()> {
         ));
     }
     let t = r.target.as_str();
-    if !t.starts_with("root\\app\\")
-        || t.starts_with("root\\app\\router")
-        || t.starts_with("root\\app\\preset")
-        || is_controller_path(t)
-        || is_protected_path(t)
-    {
+    let app_param = t.starts_with("root\\app\\")
+        && !t.starts_with("root\\app\\router")
+        && !t.starts_with("root\\app\\preset");
+    if !(app_param || t == TUNER_ON) || is_controller_path(t) || is_protected_path(t) {
         return bad("not a parameter the bridge may change");
     }
     match tree.get(t) {
@@ -172,6 +170,17 @@ mod tests {
     }
 
     #[test]
+    fn the_tuner_switch_is_a_global_target_on_at_127_off_at_0() {
+        let t = tree();
+        let r = rule(TUNER_ON, 0.0, 100.0);
+        assert!(validate_rule(&t, &r).is_ok());
+        assert_eq!(rule_value(&t, &r, 127).unwrap(), json!("ON"));
+        assert_eq!(rule_value(&t, &r, 0).unwrap(), json!("OFF"));
+        // a tree without the node (older firmware) refuses it instead of sending something else
+        assert!(validate_rule(&Tree::default(), &r).is_err());
+    }
+
+    #[test]
     fn rules_that_could_do_harm_or_make_no_sense_are_refused() {
         let t = tree();
         for (r, why) in [
@@ -183,8 +192,12 @@ mod tests {
                 "controller",
             ),
             (
-                rule("root\\settings\\tuner\\on_off", 0.0, 100.0),
+                rule("root\\settings\\tuner\\tuner\\ref", 0.0, 100.0),
                 "outside the app tree",
+            ),
+            (
+                rule("root\\settings\\tuner\\tuner\\lvl", 0.0, 100.0),
+                "read-only tuner level",
             ),
             (rule("root\\app\\nope\\x", 0.0, 100.0), "unknown"),
             (rule("root\\app\\reverb", 0.0, 100.0), "a folder"),

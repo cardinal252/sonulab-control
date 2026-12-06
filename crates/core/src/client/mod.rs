@@ -92,6 +92,29 @@ impl<T: Transport> Client<T> {
         Tree::from_browse(&self.transport.request(&[format!("browse {path}")])?)
     }
 
+    /// Send one request line and return the raw reply. Only for read-only diagnostics such as
+    /// `stompctl timing`; it does not check the verb, so callers must pass `read` or `browse`.
+    pub fn request_raw(&mut self, line: &str) -> Result<String> {
+        if !(line.starts_with("read ") || line.starts_with("browse ")) {
+            return Err(Error::Rejected(
+                "only read and browse may be sent raw".into(),
+            ));
+        }
+        check_path(line)?;
+        self.transport.request(&[line.to_string()])
+    }
+
+    /// Send the read-only `list` verb (what VoidX's strings suggest is "changes since the last
+    /// poll"), optionally with a numeric argument, and return the raw reply. For probing the
+    /// pedal only: the reply format is unknown, so nothing in the app depends on it.
+    pub fn list_raw(&mut self, arg: Option<u64>) -> Result<String> {
+        let line = match arg {
+            Some(n) => format!("list {n}"),
+            None => "list".to_string(),
+        };
+        self.transport.request(&[line])
+    }
+
     /// Refresh values of `path` and below in an existing tree; returns number of changes.
     pub fn refresh(&mut self, tree: &mut Tree, path: &str) -> Result<usize> {
         Ok(self.refresh_changes(tree, path)?.len())

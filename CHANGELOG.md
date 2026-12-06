@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.7.6 - 2026-12-06
+
+### Added
+- **MIDI bridge: tuner on/off.** A bridge rule can now target the pedal's global tuner switch (CC 127 turns it on, 0 turns it off), offered only when the pedal has that node. The tuner's reference pitch and level stay out of reach. Not yet tried through the bridge on a pedal.
+- `stompctl timing`, `read-sizes` and `probe-list`: read-only tools that print sizes, timings and paths (never values) for working out faster connects. Findings are in docs/protocol.md: a full `browse` takes about 4.7 s over Bluetooth against 113 ms over USB, and a `read` of a container behaves as a change feed (confirmed on USB).
+
+### Fixed
+- The iPad and Android builds failed in 0.7.5 (the updater permission was granted on every platform, but the updater is desktop only). It is now a desktop-only capability. The iOS target compiles; the Android build was not run locally.
+
 ## 0.7.5 - 2026-12-06
 
 ### Added

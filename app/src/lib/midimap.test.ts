@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import fx from "../../public/tree.json";
 import { Tree } from "./model";
-import { controllerForCc, controllers, linkTargets, midiMap, midiTargetName, presetSlotName } from "./midimap";
+import { bridgeTargets, controllerForCc, controllers, linkTargets, midiMap, midiTargetName, presetSlotName } from "./midimap";
 
 const tree = () => new Tree(fx.nodes as any);
 
@@ -89,6 +89,11 @@ describe("controllers", () => {
     expect(labels).toContain("Delay 2 Feedback");
     expect(linkTargets(tree()).every((x) => !x.path.includes("\\_") && !/\\ctl\d/.test(x.path) && true)).toBe(true);
     expect(linkTargets(tree()).map((x) => x.label)).toContain("Noise Gate on/off");
+  });
+  it("offers the global tuner switch to the live bridge only, and only when the pedal has it", () => {
+    expect(bridgeTargets(tree())[0]).toEqual({ path: "root\\settings\\tuner\\on_off", label: "Tuner on/off (global)" });
+    expect(linkTargets(tree()).some((x) => x.path.includes("tuner"))).toBe(false);
+    expect(bridgeTargets(tree()).length).toBe(linkTargets(tree()).length + 1);
   });
   it("reads the address as the whole CC number the pedal shows, even when it is stored as 39.600002", () => {
     const t = tree();

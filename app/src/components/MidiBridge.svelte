@@ -2,11 +2,11 @@
   import { onMount } from "svelte";
   import { store } from "../lib/store.svelte";
   import { bridgePorts, inTauri } from "../lib/api";
-  import { linkTargets } from "../lib/midimap";
+  import { bridgeTargets } from "../lib/midimap";
   const desktop = inTauri();
   let ports = $state<string[]>([]);
   let portError = $state("");
-  const targets = $derived.by(() => { void store.rev; return store.tree ? linkTargets(store.tree) : []; });
+  const targets = $derived.by(() => { void store.rev; return store.tree ? bridgeTargets(store.tree) : []; });
   const label = (p: string) => targets.find((t) => t.path === p)?.label ?? p;
   async function refreshPorts() {
     try { ports = await bridgePorts(); portError = ""; } catch (e) { portError = e instanceof Error ? e.message : String(e); }

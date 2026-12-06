@@ -106,6 +106,16 @@ export function linkTargets(t: Tree): ParamTarget[] {
   return out.sort((a, b) => a.label.localeCompare(b.label));
 }
 
+const TUNER_ON = "root\\settings\\tuner\\on_off";
+
+/** What the live MIDI bridge can drive: everything `linkTargets` offers plus the global tuner switch (only when this pedal has it). */
+export function bridgeTargets(t: Tree): ParamTarget[] {
+  const out = linkTargets(t);
+  const tuner = t.get(TUNER_ON);
+  if (tuner && isLinkable(tuner)) out.unshift({ path: TUNER_ON, label: "Tuner on/off (global)" });
+  return out;
+}
+
 /** The controller, if any, already answering to this CC (source MIDI CC). */
 export function controllerForCc(t: Tree, cc: number): Controller | undefined {
   return controllers(t).find((c) => c.source === "MIDI CC" && c.cc === cc && c.links.length);

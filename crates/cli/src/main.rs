@@ -14,6 +14,10 @@ fn usage() -> ! {
          tree [PATH]               print the node tree (default root\\app)\n  \
          read PATH                 read one node's value\n  \
          browse PATH               raw browse output\n  \
+         timing                    read-only: time a full `browse root` against `read root`, and check the read covers every node\n                            the browse returned (what the app's saved-tree connect relies on); prints sizes, times and any missing paths\n  \
+         read-sizes PATH...        read-only: `read` each PATH twice and print bytes, line count and the first few paths (never values)\n  \
+         watch PATH [SECONDS]      read-only: `read` PATH once a second (default 30 s) and print only polls that return something: paths, never values.\n                            Turn knobs on the pedal meanwhile to see whether container reads report changes\n  \
+         probe-list [ARG] [N]      read-only: send the undocumented `list` verb N times (default 1, 2 s apart), optionally with a number ARG;\n                            prints reply sizes and which paths came back, never values. Change a knob on the pedal between polls\n  \
          write PATH JSON           write a verified value (needs --allow-write; no chain, sys or settings)\n  \
          latency PATH [N]          time N checked writes of one parameter (default 20), then restore it (needs --allow-write)\n  \
          select NAME               make NAME the active preset (needs --allow-write)\n  \
@@ -125,6 +129,159 @@ fn run() -> stomp_core::Result<()> {
                 );
             }
         }
+        ("read-sizes", paths) if !paths.is_empty() => {
+            for p in paths {
+                for attempt in 1..=2 {
+                    let r = c.request_raw(&format!("read {p}"))?;
+                    let lines = stomp_core::frame::split_lines(&r);
+                    let names: Vec<&str> = lines
+                        .iter()
+                        .map(|l| stomp_core::frame::split_path_json(l).0)
+                        .take(4)
+                        .collect();
+                    println!(
+                        "{p} #{attempt}: {} bytes, {} lines {names:?}",
+                        r.len(),
+                        lines.len()
+                    );
+                }
+            }
+        }
+        ("watch", [p, rest @ ..]) => {
+            let secs = rest
+                .first()
+                .and_then(|n| n.parse::<u64>().ok())
+                .unwrap_or(30);
+            let start = std::time::Instant::now();
+            let mut quiet = 0u64;
+            while start.elapsed().as_secs() < secs {
+                let r = c.request_raw(&format!("read {p}"))?;
+                let paths: Vec<&str> = stomp_core::frame::split_lines(&r)
+                    .into_iter()
+                    .map(|l| stomp_core::frame::split_path_json(l).0)
+                    .filter(|l| !l.is_empty())
+                    .collect();
+                if paths.is_empty() {
+                    quiet += 1;
+                } else {
+                    println!("{:>5.1}s: {} bytes", start.elapsed().as_secs_f32(), r.len());
+                    for l in paths.iter().take(10) {
+                        println!("    {l}");
+                    }
+                }
+                std::thread::sleep(std::time::Duration::from_secs(1));
+            }
+            println!("done: {quiet} blank polls");
+        }
+        ("timing", _) => {
+            let t0 = std::time::Instant::now();
+            let browse = c.request_raw("browse root")?;
+            let browse_ms = t0.elapsed().as_millis();
+            let t1 = std::time::Instant::now();
+            let read = c.request_raw("read root")?;
+            let read_ms = t1.elapsed().as_millis();
+            println!("browse root: {} bytes in {browse_ms} ms", browse.len());
+            println!("read root:   {} bytes in {read_ms} ms", read.len());
+            let tree = stomp_core::Tree::from_browse(&browse)?;
+            let seen: std::collections::HashSet<&str> = stomp_core::frame::split_lines(&read)
+                .into_iter()
+                .map(|l| stomp_core::frame::split_path_json(l).0)
+                .collect();
+            let missing: Vec<&str> = tree
+                .iter()
+                .map(|n| n.path.as_str())
+                .filter(|p| !seen.contains(p))
+                .collect();
+            println!(
+                "{} nodes browsed, {} missing from the read{}",
+                tree.len(),
+                missing.len(),
+                if missing.is_empty() {
+                    ": the saved-tree connect would work"
+                } else {
+                    ": the app would fall back to a full browse"
+                }
+            );
+            for p in missing.iter().take(20) {
+                println!("  missing {p}");
+            }
+            // What lazy loading would cost: one `browse` per effect block under root\app.
+            let t3 = std::time::Instant::now();
+            let mut total = 0;
+            let blocks = tree.children("root\\app");
+            for b in &blocks {
+                let t = std::time::Instant::now();
+                let r = c.request_raw(&format!("browse {}", b.path))?;
+                total += r.len();
+                println!(
+                    "  browse {}: {} bytes in {} ms",
+                    b.path,
+                    r.len(),
+                    t.elapsed().as_millis()
+                );
+            }
+            println!(
+                "per-block browses of root\\app: {} blocks, {total} bytes in {} ms",
+                blocks.len(),
+                t3.elapsed().as_millis()
+            );
+            // The same coverage when each top-level branch is read on its own.
+            let mut seen: std::collections::HashSet<String> = std::collections::HashSet::new();
+            let mut bytes = 0;
+            let t2 = std::time::Instant::now();
+            for top in tree.children("root") {
+                let r = c.request_raw(&format!("read {}", top.path))?;
+                bytes += r.len();
+                let got = stomp_core::frame::split_lines(&r)
+                    .into_iter()
+                    .map(|l| stomp_core::frame::split_path_json(l).0.to_string())
+                    .collect::<Vec<_>>();
+                println!(
+                    "  read {}: {} bytes, {} lines",
+                    top.path,
+                    r.len(),
+                    got.len()
+                );
+                seen.extend(got);
+            }
+            let still: Vec<&str> = tree
+                .iter()
+                .map(|n| n.path.as_str())
+                .filter(|p| *p != "root" && !seen.contains(*p))
+                .collect();
+            println!(
+                "per-branch reads: {bytes} bytes in {} ms, {} nodes still missing",
+                t2.elapsed().as_millis(),
+                still.len()
+            );
+            for p in still.iter().take(20) {
+                println!("  missing {p}");
+            }
+        }
+        ("probe-list", rest) => {
+            let arg = rest.first().and_then(|a| a.parse::<u64>().ok());
+            let times = rest.get(1).and_then(|n| n.parse::<u32>().ok()).unwrap_or(1);
+            for i in 0..times {
+                if i > 0 {
+                    std::thread::sleep(std::time::Duration::from_secs(2));
+                }
+                let started = std::time::Instant::now();
+                let reply = c.list_raw(arg)?;
+                println!(
+                    "poll {}: {} bytes in {} ms",
+                    i + 1,
+                    reply.len(),
+                    started.elapsed().as_millis()
+                );
+                for line in stomp_core::frame::split_lines(&reply).into_iter().take(40) {
+                    // Paths only: values can hold the licence key, password or Wi-Fi details.
+                    match line.split_once(':') {
+                        Some((path, _)) if path.starts_with("root") => println!("  {path}"),
+                        _ => println!("  (line) {}", trunc(line, 40)),
+                    }
+                }
+            }
+        }
         ("read", [p]) => println!("{}", c.read_value(p)?),
         ("browse", [p]) => {
             for n in c.browse(p)?.iter() {
@@ -209,8 +366,24 @@ fn run() -> stomp_core::Result<()> {
                 std::process::exit(3);
             }
             let mut t = c.browse("root")?;
-            c.select_preset(&mut t, name)?;
+            let changed = c.select_preset(&mut t, name)?;
             println!("active preset now: {}", c.read_value("root\\app\\preset")?);
+            // Check what the refresh (`read root\app`) missed: browse again and compare.
+            let fresh = c.browse("root")?;
+            let stale: Vec<&str> = fresh
+                .iter()
+                .filter(|n| n.path.starts_with("root\\app") && !n.name().starts_with('_'))
+                .filter(|n| t.get(&n.path).map(|o| &o.value) != Some(&n.value))
+                .map(|n| n.path.as_str())
+                .collect();
+            println!(
+                "the refresh picked up {} changed values; a full browse says {} values under root\\app still differ",
+                changed.len(),
+                stale.len()
+            );
+            for p in stale.iter().take(10) {
+                println!("  stale {p}");
+            }
         }
         ("move-preset", [from, to]) => {
             if !(allow_write && experimental) {
