@@ -3,6 +3,7 @@
   import { store } from "../lib/store.svelte";
   import { bridgePorts, inTauri } from "../lib/api";
   import { bridgeTargets } from "../lib/midimap";
+  import { TRANSFER_MAX_BYTES } from "../lib/transfer";
   const desktop = inTauri();
   let ports = $state<string[]>([]);
   let portError = $state("");
@@ -15,6 +16,22 @@
   onMount(() => { if (desktop) void refreshPorts(); });
   const set = (i: number, patch: Partial<(typeof store.bridgeRules)[number]>) => store.setBridgeRules(store.bridgeRules.map((r, k) => (k === i ? { ...r, ...patch } : r)));
   const add = () => store.setBridgeRules([...store.bridgeRules, { channel: null, cc: 1, target: "", min: 0, max: 100 }]);
+  let fileInput = $state<HTMLInputElement>();
+  let fileError = $state("");
+  async function readRules(e: Event & { currentTarget: HTMLInputElement }) {
+    const f = e.currentTarget.files?.[0];
+    e.currentTarget.value = "";
+    fileError = "";
+    if (!f) return;
+    try {
+      if (f.size > TRANSFER_MAX_BYTES) throw new Error("That file is too large.");
+      await store.importBridgeRules(await f.text());
+    } catch (err) { fileError = err instanceof Error ? err.message : String(err); }
+  }
+  async function exportRules() {
+    fileError = "";
+    try { await store.exportBridgeRules(); } catch (err) { fileError = err instanceof Error ? err.message : String(err); }
+  }
   const remove = (i: number) => store.setBridgeRules(store.bridgeRules.filter((_, k) => k !== i));
 </script>
 
@@ -51,11 +68,13 @@
           <button type="button" aria-label="Remove rule" onclick={() => remove(i)}>✕</button>
         </div>
       {/each}
-      <div class="row"><button type="button" data-testid="bridge-add" onclick={add}>Add a rule</button><span class="grow"></span>
+      <div class="row"><button type="button" data-testid="bridge-add" onclick={add}>Add a rule</button><button type="button" data-testid="bridge-export" disabled={!store.bridgeRules.length} onclick={exportRules}>Export rules…</button>
+        <button type="button" data-testid="bridge-import" onclick={() => fileInput?.click()}>Import rules…</button>
+        <input bind:this={fileInput} type="file" accept=".json,application/json" hidden data-testid="bridge-file" onchange={readRules} /><span class="grow"></span>
         {#if store.bridgeSeen}<span class="num" data-testid="bridge-seen">Last: ch {store.bridgeSeen.channel} CC {store.bridgeSeen.cc} = {store.bridgeSeen.value}</span>{/if}</div>
     </div>
-    {#if store.bridgeError || portError}<p class="note err" data-testid="bridge-error">{store.bridgeError || portError}</p>{/if}
-    <p class="note" data-testid="bridge-note">While this runs, a CC on the chosen port moves its parameter in real time, with no limit of three. Nothing is saved to the pedal and the preset is not marked as changed: choose the preset again (or another) and what is stored comes back. It only works while this app is open and connected. Mapping a CC to a block's on/off turns it on at half or more.</p>
+    {#if store.bridgeError || portError || fileError}<p class="note err" data-testid="bridge-error">{fileError || store.bridgeError || portError}</p>{/if}
+    <p class="note" data-testid="bridge-note">While this runs, a CC on the chosen port moves its parameter in real time, with no limit of three. Nothing is saved to the pedal and the preset is not marked as changed: choose the preset again (or another) and what is stored comes back. It only works while this app is open and connected. Mapping a CC to a block's on/off turns it on at half or more. Export saves the rules (not the port) as a file; import on another device adds them after the ones there.</p>
   {/if}
 </div>
 

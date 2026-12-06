@@ -1,6 +1,8 @@
 // Setlists (ordered presets with song names and notes, remembered per pedal), split out of the main store.
 import { currentPreset, presetList as presetListOf } from "./model";
 import type { Tree } from "./model";
+import * as api from "./api";
+import { parseSetlists, serializeSetlists, setlistsFileName } from "./transfer";
 import { SONG_NOTE_MAX, newSetlist, saveSetlists, setlistStep, type Setlist, type SetlistState } from "./library";
 
 /** What setlists need from the store. */
@@ -58,6 +60,25 @@ export class Setlists {
   }
   setNote(id: string, index: number, note: string) {
     this.#editItems(id, (it) => it.map((x, i) => (i === index ? { ...x, note: note.slice(0, SONG_NOTE_MAX) } : x)));
+  }
+  /** Write the setlists (`ids`, or all) to a file the user chooses; resolves to where it went, or null if they cancelled. */
+  async exportFile(ids?: string[]): Promise<string | null> {
+    const lists = this.state.lists.filter((l) => !ids || ids.includes(l.id));
+    if (!lists.length) { this.#host.setNotice("There are no setlists to export."); return null; }
+    const where = await api.saveTextFile(setlistsFileName(lists.map((l) => l.name)), serializeSetlists(lists));
+    if (where) this.#host.setNotice(`Saved ${lists.length} setlist${lists.length === 1 ? "" : "s"}: ${where}`);
+    return where;
+  }
+  /** Add the setlists in a file as new ones (existing setlists are never replaced). Resolves to the ids added; throws a readable error for a bad file. */
+  importText(text: string): string[] {
+    const lists = parseSetlists(text);
+    if (!lists.length) throw new Error("That file has no setlists.");
+    this.#edit((s) => ({ lists: [...s.lists, ...lists].slice(0, 50), active: s.active }));
+    const tree = this.#host.tree();
+    const names = tree ? new Set(presetListOf(tree).map((p) => p.name)) : null;
+    const missing = names ? new Set(lists.flatMap((l) => l.items.map((i) => i.preset)).filter((n) => !names.has(n))).size : 0;
+    this.#host.setNotice(`Added ${lists.length} setlist${lists.length === 1 ? "" : "s"}.` + (missing ? ` ${missing} preset name${missing === 1 ? " is" : "s are"} not on this pedal; Live skips them.` : ""));
+    return lists.map((l) => l.id);
   }
   /** Go to the next/previous song of the active setlist (skipping presets the pedal no longer has). */
   async step(dir: -1 | 1) {

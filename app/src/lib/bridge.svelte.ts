@@ -2,6 +2,7 @@
 // live. Changes are applied to the tree but never mark the preset as edited and are never saved: choosing a preset
 // brings back what is stored.
 import * as api from "./api";
+import { bridgeRulesFileName, mergeBridgeRules, parseBridgeRules, serializeBridgeRules } from "./transfer";
 import { loadBridge, saveBridge, type BridgeRule } from "./prefs";
 
 /** What the bridge needs from the store. */
@@ -9,6 +10,7 @@ export interface BridgeHost {
   connected(): boolean;
   /** Apply device-reported changes to the tree (not `dirty`: a live change is not an edit of the preset). */
   applyChanges(changes: { path: string; value: unknown }[]): void;
+  setNotice(text: string): void;
 }
 
 export class MidiBridge {
@@ -30,6 +32,20 @@ export class MidiBridge {
     this.#save();
     if (!this.on) return;
     try { await api.bridgeSetRules(this.#dto()); this.error = ""; } catch (e) { this.error = e instanceof Error ? e.message : String(e); }
+  }
+  /** Write the rules (not the port, which is specific to this device) to a file the user chooses. */
+  async exportRules(): Promise<string | null> {
+    if (!this.rules.length) { this.#host.setNotice("There are no rules to export."); return null; }
+    const where = await api.saveTextFile(bridgeRulesFileName(), serializeBridgeRules(this.rules));
+    if (where) this.#host.setNotice(`Saved ${this.rules.length} rule${this.rules.length === 1 ? "" : "s"}: ${where}`);
+    return where;
+  }
+  /** Add the rules in a file after the current ones (identical rules are skipped). Throws a readable error for a bad file. */
+  async importRules(text: string): Promise<number> {
+    const { rules, added } = mergeBridgeRules(this.rules, parseBridgeRules(text));
+    await this.setRules(rules);
+    this.#host.setNotice(added ? `Added ${added} rule${added === 1 ? "" : "s"}. Check each parameter: a rule for a block this pedal lacks does nothing.` : "Those rules are already here.");
+    return added;
   }
   setPort(port: string) { this.port = port; this.#save(); }
   async start() {

@@ -14,7 +14,7 @@ describe("MidiBridge", () => {
   afterEach(() => { vi.restoreAllMocks(); localStorage.clear(); });
   const make = (connected = true) => {
     const applied: unknown[] = [];
-    const b = new MidiBridge({ connected: () => connected, applyChanges: (c) => applied.push(c) });
+    const b = new MidiBridge({ connected: () => connected, applyChanges: (c) => applied.push(c), setNotice: () => {} });
     return { b, applied };
   };
   it("does not start without a connection or twice, and reports a failed start", async () => {

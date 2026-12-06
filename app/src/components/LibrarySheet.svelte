@@ -3,6 +3,7 @@
   import { librarySheet as sheet, type LibraryTab } from "../lib/librarysheet.svelte";
   import { hardwareBlock } from "../lib/policy";
   import { SONG_NOTE_MAX, parseImport, songName } from "../lib/library";
+  import { TRANSFER_MAX_BYTES } from "../lib/transfer";
   import { missingModels, type DiffRow, type SnapshotDiff } from "../lib/snapshot";
   import TemplatesPane from "./TemplatesPane.svelte";
   import { currentPreset, presetLabel, presetList } from "../lib/model";
@@ -45,6 +46,23 @@
     }
     if (added) store.notice = `Added ${added} snapshot${added === 1 ? "" : "s"} to the library.`;
     if (store.libraryError) sheet.error = store.libraryError;
+  }
+  let slFile = $state<HTMLInputElement>();
+  async function readSetlists(e: Event & { currentTarget: HTMLInputElement }) {
+    const files = [...(e.currentTarget.files ?? [])];
+    e.currentTarget.value = "";
+    sheet.error = "";
+    for (const f of files) {
+      try {
+        if (f.size > TRANSFER_MAX_BYTES) throw new Error(`${f.name} is too large.`);
+        const ids = store.importSetlists(await f.text());
+        listId = ids[0] ?? listId;
+      } catch (err) { fail(err); }
+    }
+  }
+  async function exportSetlists(ids?: string[]) {
+    sheet.error = "";
+    try { await store.exportSetlists(ids); } catch (err) { fail(err); }
   }
   function keep() {
     sheet.error = "";
@@ -155,6 +173,10 @@
           <form class="bar" onsubmit={(e) => { e.preventDefault(); createList(); }}>
             <input placeholder="New setlist name" aria-label="New setlist name" maxlength="60" bind:value={newName} data-testid="sl-new-name" />
             <button type="submit" class="pill-btn primary" data-testid="sl-create">Create</button>
+            <button type="button" class="pill-btn" data-testid="sl-import" onclick={() => slFile?.click()}>Import…</button>
+            <input bind:this={slFile} type="file" accept=".json,application/json" multiple hidden data-testid="sl-file" onchange={readSetlists} />
+            {#if list}<button type="button" class="pill-btn" data-testid="sl-export" onclick={() => exportSetlists([list.id])}>Export this</button>{/if}
+            {#if lists.length > 1}<button type="button" class="pill-btn" data-testid="sl-export-all" onclick={() => exportSetlists()}>Export all</button>{/if}
           </form>
           {#if list}
             <ol class="songs" data-testid="sl-items">

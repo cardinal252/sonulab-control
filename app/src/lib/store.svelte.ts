@@ -86,7 +86,7 @@ class AppStore {
   get facesView(): boolean { return this.chainView === "faces"; }
 
   /** MIDI bridge (desktop app); see bridge.svelte.ts. The members below forward to it. */
-  readonly #bridge = new MidiBridge({ connected: () => !!this.tree, applyChanges: (c) => this.#applyChanges(c) });
+  readonly #bridge = new MidiBridge({ connected: () => !!this.tree, applyChanges: (c) => this.#applyChanges(c), setNotice: (t) => { this.notice = t; } });
   get bridgePort() { return this.#bridge.port; }
   set bridgePort(v) { this.#bridge.port = v; }
   get bridgeRules() { return this.#bridge.rules; }
@@ -102,6 +102,8 @@ class AppStore {
   set bridgeLearn(v) { this.#bridge.learn = v; }
   setBridgeRules(rules: BridgeRule[]) { return this.#bridge.setRules(rules); }
   setBridgePort(port: string) { this.#bridge.setPort(port); }
+  exportBridgeRules() { return this.#bridge.exportRules(); }
+  importBridgeRules(text: string) { return this.#bridge.importRules(text); }
   startBridge() { return this.#bridge.start(); }
   stopBridge() { return this.#bridge.stop(); }
   /**
@@ -979,6 +981,8 @@ class AppStore {
   moveInSetlist(id: string, from: number, to: number) { this.#setlists.move(id, from, to); }
   setSetlistNote(id: string, index: number, note: string) { this.#setlists.setNote(id, index, note); }
   stepSetlist(dir: -1 | 1) { return this.#setlists.step(dir); }
+  exportSetlists(ids?: string[]) { return this.#setlists.exportFile(ids); }
+  importSetlists(text: string) { return this.#setlists.importText(text); }
 
   dismissWriteError() {
     this.writeError = "";
