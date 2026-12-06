@@ -3,7 +3,8 @@ import { TunerSmoother, type TunerSample } from "./tuner";
 import { GLOBAL_EQ } from "./globalEq";
 import { Tree, chainSlots, footswitchCount, currentPreset, presetList as presetListOf, presetSlots, isBlockOn, isEditable, validateWrite } from "./model";
 import { LOCKED_NOTICE, chainFromValue, inParallel, leftParallel, parallelLane, ROUTER, chainToValue, inserted, insertedAt, moved, parseChain, removed, seriesGroup, swapped, withLink } from "./chain";
-import { availability, effectiveBlock, freeInstance, type PickerEntry } from "./blocks";
+import { PICKER, availability, blockName, effectiveBlock, freeInstance, type PickerEntry } from "./blocks";
+import { addTemplate, blockKind, captureTemplate, loadTemplates, planRecall, saveTemplates, serializeTemplate, templateFileName, uniqueTemplateName, MAX_TEMPLATES, type BlockTemplate, type TemplateEntry } from "./blockTemplate";
 import { applyAppearance, checkedAccent, loadAccent, loadControlStyle, loadBridge, saveBridge, loadDevMode, saveDevMode, loadChainView, saveChainView, type ChainView, type BridgeRule, loadSidebar, loadTheme, loadTunerStyle, saveAccent, saveControlStyle, saveSidebar, saveTheme, saveTunerStyle, type ControlStyle, type Theme, type TunerStyle } from "./prefs";
 import { hardwareBlock } from "./policy";
 import { EditHistory } from "./history";
@@ -1167,6 +1168,116 @@ class AppStore {
     if (ok) await this.savePreset();
     this.notice = ok ? `Created “${name}” from the snapshot${this.dirty ? "; it is not saved yet." : "."}` : this.notice;
     return ok;
+  }
+
+  // ---- Effect templates: one block's settings, recalled onto the same kind of block or placed as a new one ----
+  templates = $state<TemplateEntry[]>(loadTemplates());
+  templateError = $state("");
+  readonly templateLimit = MAX_TEMPLATES;
+
+  #persistTemplates(): boolean {
+    const ok = saveTemplates(this.templates);
+    this.templateError = ok ? "" : "The browser could not store the templates (storage is full). Export some to files and delete them here.";
+    return ok;
+  }
+  /** Keep the settings of the block at `path` (power switch left out unless `includePower`). Resolves to the entry, or null with `templateError` set. */
+  saveTemplate(path: string, name: string, includePower = false): TemplateEntry | null {
+    const tree = this.tree;
+    this.templateError = "";
+    if (!tree) return null;
+    try {
+      const kind = blockKind(tree, path);
+      if (!kind) throw new Error("That is not an effect block.");
+      const t = captureTemplate(tree, path, { name: uniqueTemplateName(this.templates, kind, name || blockName(tree, path)), includePower, firmware: this.version });
+      const r = addTemplate(this.templates, t);
+      const prev = this.templates;
+      this.templates = r.items;
+      if (!this.#persistTemplates()) { this.templates = prev; return null; }
+      this.notice = `Saved effect template “${t.name}”.`;
+      return r.entry;
+    } catch (e) {
+      this.templateError = e instanceof Error ? e.message : String(e);
+      return null;
+    }
+  }
+  /** Add templates read from files; returns how many were added (a full store stops with `templateError`). */
+  addTemplates(items: BlockTemplate[]): number {
+    this.templateError = "";
+    let list = this.templates, n = 0;
+    try {
+      for (const t of items) { list = addTemplate(list, { ...t, name: uniqueTemplateName(list, t.kind, t.name) }).items; n++; }
+    } catch (e) { this.templateError = e instanceof Error ? e.message : String(e); }
+    const err = this.templateError;
+    if (n) {
+      const prev = this.templates;
+      this.templates = list;
+      if (!this.#persistTemplates()) { this.templates = prev; return 0; }
+    }
+    this.templateError = err;
+    return n;
+  }
+  deleteTemplate(id: string) {
+    this.templates = this.templates.filter((e) => e.id !== id);
+    this.#persistTemplates();
+  }
+  renameTemplate(id: string, name: string) {
+    const n = name.trim().slice(0, 32);
+    if (!n) return;
+    this.templates = this.templates.map((e) => (e.id === id ? { ...e, template: { ...e.template, name: n } } : e));
+    this.#persistTemplates();
+  }
+  async exportTemplate(t: BlockTemplate): Promise<string | null> {
+    const where = await api.saveTextFile(templateFileName(t.name), serializeTemplate(t));
+    if (where) this.notice = `Saved ${where}`;
+    return where;
+  }
+  /** Why a template cannot be recalled right now (hardware rules, editing lock), or null. */
+  templateBlocked(): string | null {
+    return hardwareBlock(this.source, "blockTemplate") ?? (this.editing ? null : "Turn editing on (unlock) first.");
+  }
+
+  /**
+   * Make the block at `target` sound like the template (only what differs). One undo step; leaves the preset edited.
+   * Models are only chosen in the simulator (they are listed as skipped on a pedal). Simulator only until tried on a pedal.
+   */
+  async recallTemplate(entry: TemplateEntry, target: string): Promise<boolean> {
+    const tree = this.tree;
+    if (!tree || !this.requireEditing("recall effect templates")) return false;
+    const blocked = hardwareBlock(this.source, "blockTemplate");
+    if (blocked) { this.notice = blocked; return false; }
+    if (this.busy) return false;
+    let plan: ApplyPlan;
+    try { plan = this.#allowedPlan(planRecall(tree, entry.template, target)); } catch (e) { this.notice = e instanceof Error ? e.message : String(e); return false; }
+    const changes = this.#planChanges(plan);
+    const before = changes.map((c) => ({ path: c.path, before: structuredClone(tree.get(c.path)?.value) }));
+    const ok = await this.#replay(changes);
+    const after = before.map((b) => ({ ...b, after: structuredClone(tree.get(b.path)?.value) }));
+    if (after.length) { this.history.recordMany(after, `Recall “${entry.template.name}”`); this.dirty = true; this.#recorded(); }
+    const n = plan.writes.length + plan.models.length;
+    const skipped = plan.skipped.length ? `, ${plan.skipped.length} skipped` : "";
+    this.notice = ok
+      ? (n ? `Recalled “${entry.template.name}”: ${n} value${n === 1 ? "" : "s"}${skipped}. Save to keep it.` : `“${entry.template.name}” already matches${skipped}.`)
+      : `Recalling “${entry.template.name}” stopped early; undo puts back what was changed.`;
+    return ok;
+  }
+
+  /**
+   * Place a new block of the template's kind in the chain (an empty `slot`, or on `wire` with later blocks shifting) and
+   * recall the template onto it. Two undo steps: the chain edit, then the settings.
+   */
+  async placeTemplate(entry: TemplateEntry, slot: number, wire?: number): Promise<boolean> {
+    const tree = this.tree;
+    if (!tree || !this.requireEditing("add effects")) return false;
+    const blocked = hardwareBlock(this.source, "blockTemplate");
+    if (blocked) { this.notice = blocked; return false; }
+    const pe = PICKER.find((p) => p.desc === entry.template.kind);
+    if (!pe) { this.notice = `This app cannot place a ${entry.template.label}.`; return false; }
+    const had = new Set(parseChain(tree)?.slots ?? []);
+    // The picker entry's own settings (mode, folder switches) are part of the template, so they are not applied twice.
+    if (!(await this.addBlock(slot, { ...pe, sets: undefined, simOnly: false }, wire))) return false;
+    const added = (this.tree ? parseChain(this.tree)?.slots ?? [] : []).find((p) => p && !had.has(p));
+    if (!added) return false;
+    return this.recallTemplate(entry, added);
   }
 
   // ---- Library of snapshots ----

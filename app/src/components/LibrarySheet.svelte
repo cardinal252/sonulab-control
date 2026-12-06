@@ -4,9 +4,11 @@
   import { hardwareBlock } from "../lib/policy";
   import { SONG_NOTE_MAX, parseImport, songName } from "../lib/library";
   import { missingModels, type DiffRow, type SnapshotDiff } from "../lib/snapshot";
+  import TemplatesPane from "./TemplatesPane.svelte";
   import { currentPreset, presetLabel, presetList } from "../lib/model";
 
-  const TABS: [LibraryTab, string][] = [["library", "Snapshots"], ["changes", "Changes"], ["setlists", "Setlists"]];
+  /** Effects (templates) is a development feature until recalling is confirmed on a pedal. */
+  const TABS = $derived<[LibraryTab, string][]>([["library", "Snapshots"], ["changes", "Changes"], ["setlists", "Setlists"], ...(store.devMode ? [["templates", "Effects"] as [LibraryTab, string]] : [])]);
   const MAX_ROWS = 60;
   const fail = (e: unknown) => (sheet.error = e instanceof Error ? e.message : String(e));
   const fmt = (v: unknown) => (v === undefined ? "–" : typeof v === "number" ? String(Math.round(v * 1000) / 1000) : String(v));
@@ -128,6 +130,8 @@
           </ul>
           {#if applyBlock && hardwareBlock(store.source, "presetImport")}<p class="muted small" data-testid="ls-blocked">{hardwareBlock(store.source, "presetImport")}</p>{/if}
 
+        {:else if sheet.tab === "templates" && store.devMode}
+          <TemplatesPane />
         {:else if sheet.tab === "changes"}
           <div class="bar">
             <span data-testid="ls-changes-title"><b>{currentPreset(store.tree)}</b>: {store.dirty ? "edited" : "same as saved"}</span>

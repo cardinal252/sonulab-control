@@ -9,6 +9,7 @@
 - **Big note editor:** a song note in Library > Setlists opens full screen for editing (the expand button beside the note box), for lyrics and charts.
 - **Setlist picker in Live:** choose which setlist is in Live, or none to step through the presets, without leaving Live.
 - **Faces view of the signal chain:** a Grid / Faces toggle above the chain (remembered). Faces shows every block as its faceplate, in signal order, in a sideways-scrolling strip: the centred plate snaps in, a chip rail jumps to a block, and the arrows or arrow keys step along. Plates are drawn at 75 % with zoom buttons (50 % to 125 %, or Ctrl/Cmd and the wheel). Blocks in parallel stack in one column, each with its own connector to a bus on either side. Cab IR is drawn as a speaker. Design: `design/ChainScroll.dc.html`.
+- **Effect templates:** keep one effect's settings (say a delay) from its **Templates** menu and recall them onto the same kind of effect in any preset, or add one from Add effect, which places a free block and applies the settings. Library > Effects renames, exports, imports and deletes them. Behind Settings > About > Development features, and simulator only until tried on a pedal (docs/write-policy.md).
 
 ## 0.6.0 - 2026-12-06
 

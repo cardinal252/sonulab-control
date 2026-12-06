@@ -3,6 +3,7 @@
   import { store } from "../lib/store.svelte";
   import { parseChain } from "../lib/chain";
   import { viewport } from "../lib/viewport.svelte";
+  import type { TemplateEntry } from "../lib/blockTemplate";
   import { GENERIC_ICON, PICKER, PICKER_GROUPS, availability, blockIcon, type PickerEntry } from "../lib/blocks";
   let { slot, wire, replace = false, onclose }: { slot: number; wire?: number; replace?: boolean; onclose: () => void } = $props();
 
@@ -23,12 +24,36 @@
   });
   const cols = $derived(viewport.narrow ? 2 : 4);
 
+  /** Saved effect templates: picking one places a free block of its kind and recalls the template onto it. */
+  const tplBlocked = $derived.by(() => { void store.rev; return store.templateBlocked(); });
+  const tpls = $derived.by(() => {
+    void store.rev;
+    const tree = store.tree;
+    if (replace || !tree || !store.devMode) return [];
+    const placed = parseChain(tree)?.slots ?? [];
+    const q = query.trim().toLowerCase();
+    return store.templates
+      .filter((t) => (chip === "All" || chip === "Templates") && (!q || t.template.name.toLowerCase().includes(q) || t.template.label.toLowerCase().includes(q)))
+      .map((t) => {
+        const pe = PICKER.find((p) => p.desc === t.template.kind);
+        const av = pe ? availability(tree, placed, pe) : null;
+        return { t, av, why: !pe ? "Cannot be placed" : tplBlocked ?? (av && !av.enabled ? "All in use" : "") };
+      });
+  });
+  async function pickTemplate(t: TemplateEntry, why: string) {
+    if (why) return;
+    const target = slot, at = wire;
+    onclose();
+    await store.placeTemplate(t, target, at);
+  }
+
   let dlg: HTMLDivElement;
   let search: HTMLInputElement;
   onMount(() => search.focus());
 
   const title = $derived(replace ? `Replace effect in slot ${slot + 1}` : wire === undefined ? `Add effect to slot ${slot + 1}` : wire === 0 ? "Add effect at the start of the chain" : wire >= 14 ? "Add effect at the end of the chain" : `Insert effect after slot ${wire}`);
-  const tiles = () => [...dlg.querySelectorAll<HTMLButtonElement>("[data-testid=picker-item]")];
+  const blockCategoryOfKind = (kind: string) => PICKER_GROUPS.find((g) => g.labels.some((l) => PICKER.find((p) => p.label === l)?.desc === kind))?.cat ?? "misc";
+  const tiles = () => [...dlg.querySelectorAll<HTMLButtonElement>("[data-testid=picker-item],[data-testid=picker-template]")];
   const line = (n: number, total: number) => (n < 1 ? "All in use" : `Available ${n} of ${total}`);
 
   async function pick(e: PickerEntry, enabled: boolean) {
@@ -69,13 +94,27 @@
   </div>
   <div class="main">
   <div class="chips" role="group" aria-label="Filter by type">
-    {#each ["All", ...PICKER_GROUPS.map((g) => g.id)] as c (c)}
+    {#each ["All", ...(replace || !store.devMode || !store.templates.length ? [] : ["Templates"]), ...PICKER_GROUPS.map((g) => g.id)] as c (c)}
       <button type="button" class="chip" class:on={chip === c} aria-pressed={chip === c} data-testid="picker-chip" onclick={() => (chip = c)}>{c}</button>
     {/each}
   </div>
   <div class="right">
   <input class="search" type="search" placeholder="Search effects" aria-label="Search effects" data-testid="picker-search" bind:value={query} bind:this={search} />
   <div class="body">
+    {#if tpls.length}
+      <section class="group" aria-label="Templates" data-testid="picker-templates" style="--cat: var(--color-accent)">
+        <h3><i class="dot"></i>Templates</h3>
+        <div class="grid" style="grid-template-columns: repeat({cols}, 1fr)">
+          {#each tpls as { t, why } (t.id)}
+            <button type="button" class="opt" class:used={!!why} aria-disabled={!!why} aria-label={`Template ${t.template.name}, ${why || t.template.label}`} title={why || undefined} onclick={() => pickTemplate(t, why)} data-testid="picker-template" style="--cat: var(--cat-{blockCategoryOfKind(t.template.kind)})">
+              <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d={blockIcon(t.template.label) ?? GENERIC_ICON} /></svg>
+              <span class="n">{t.template.name}</span>
+              <span class="tag">{why || t.template.label}</span>
+            </button>
+          {/each}
+        </div>
+      </section>
+    {/if}
     {#each sections as g (g.id)}
       <section class="group" aria-label={g.id} data-testid="picker-group" style="--cat: var(--cat-{g.cat})">
         <h3><i class="dot"></i>{g.id}</h3>
@@ -91,7 +130,7 @@
         </div>
       </section>
     {:else}
-      <p class="none" data-testid="picker-empty">No effects match.</p>
+      {#if !tpls.length}<p class="none" data-testid="picker-empty">No effects match.</p>{/if}
     {/each}
   </div>
   </div>

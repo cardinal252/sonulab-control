@@ -7,6 +7,7 @@
   import Group from "./Group.svelte";
   import PowerSwitch from "./PowerSwitch.svelte";
   import Faceplate from "./Faceplate.svelte";
+  import TemplateMenu from "./TemplateMenu.svelte";
   import { faceFor, facePaths } from "../lib/faceplates";
   import { globalEq } from "../lib/globalEq";
   import GlobalEq from "./GlobalEq.svelte";
@@ -32,6 +33,7 @@
     <div class="title">
       {#if on !== null}<PowerSwitch path={shown ?? sel} on={on === true} name={title} />{/if}
       <h2 data-testid="block-title">{title}</h2>
+      <TemplateMenu path={sel} />
     </div>
     {#if face}<Faceplate {face} power={shown ?? sel} on={on === true} />{/if}
     {#if face && dual}
