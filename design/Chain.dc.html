@@ -249,7 +249,7 @@ class Component extends DCLogic {
       'Reverb': 'M8 8a6 6 0 010 8M12 5a10 10 0 010 14M16 3a14 14 0 010 18'
     };
     const pool = [['Noise Gate', 0, 1], ['Compressor', 0, 1], ['Dynamic Comp', 1, 1], ['Expression', 0, 1], ['Wah', 0, 1], ['Overdrive', 0, 1], ['Virtual Capo', 0, 1], ['Dual Detune', 0, 1], ['Classic Pitch', 1, 1], ['Chorus', 0, 2], ['Flanger', 0, 2], ['Phaser', 0, 2], ['Tremolo', 0, 2], ['Vintage Chorus', 1, 1], ['Vintage Flanger', 1, 1], ['Detune Chorus', 1, 1], ['Rotary', 1, 1], ['Amp', 0, 1], ['Cab IR', 0, 1], ['EQ', 1, 2], ['Parametric EQ', 1, 1], ['Crossover', 1, 1], ['Delay', 1, 2], ['Reverb', 1, 2], ['Pickup Sim', 1, 1]];
-    const groups = [['Dynamics', '#FFD60A', ['Noise Gate', 'Compressor', 'Dynamic Comp']], ['Pedals', '#A8E05F', ['Expression', 'Wah']], ['Pitch', '#FF6482', ['Virtual Capo', 'Dual Detune', 'Classic Pitch']], ['Modulation', '#64D2FF', ['Chorus', 'Flanger', 'Phaser', 'Tremolo', 'Vintage Chorus', 'Vintage Flanger', 'Detune Chorus', 'Rotary']], ['Drive', '#FF7A1A', ['Overdrive']], ['Amp and cab', '#FF453A', ['Amp', 'Cab IR']], ['EQ and filter', '#FFC857', ['EQ', 'Parametric EQ', 'Crossover']], ['Delay', '#30D158', ['Delay']], ['Reverb', '#D86CFF', ['Reverb']], ['Utility', '#AEAEB2', ['Pickup Sim']]];
+    const groups = [['Dynamics', '#FFFF00', ['Noise Gate', 'Compressor', 'Dynamic Comp']], ['Pedals', '#88FF66', ['Expression', 'Wah']], ['Pitch', '#FFC0CB', ['Virtual Capo', 'Dual Detune', 'Classic Pitch']], ['Modulation', '#00FFFF', ['Chorus', 'Flanger', 'Phaser', 'Tremolo', 'Vintage Chorus', 'Vintage Flanger', 'Detune Chorus', 'Rotary']], ['Drive', '#FF6600', ['Overdrive']], ['Amp and cab', '#FF453A', ['Amp', 'Cab IR']], ['EQ and filter', '#FFAA00', ['EQ', 'Parametric EQ', 'Crossover']], ['Delay', '#30D158', ['Delay']], ['Reverb', '#FF00FF', ['Reverb']], ['Utility', '#CCCCCC', ['Pickup Sim']]];
     const pick = [];
     groups.forEach(([title, color, names]) => {
       pick.push({ head: true, tile: false, title, color });
@@ -263,14 +263,14 @@ class Component extends DCLogic {
     const full = view === 'closed';
     const T = full ? 80 : 56, LBL = 34, GAP = 6, GR = full ? 52 : 40, MID = Math.round(GR / 2);
     const contentH = T + GAP + LBL, rowH = full ? 150 : 106, pad = Math.round((rowH - contentH) / 2), cy = pad + Math.round(T / 2);
-    const cat = { 'Noise Gate': '#A2845E', 'Virtual Capo': '#FF6482', 'Expression': '#A8E05F', 'Compressor': '#FFD60A', 'Phaser': '#64D2FF', 'Chorus': '#64D2FF', 'Flanger': '#64D2FF', 'Tremolo': '#64D2FF', 'Overdrive': '#FF7A1A', 'Amp': '#FF453A', 'Cab IR': '#FF8A65', 'EQ': '#FFC857', 'Delay': '#30D158', 'Reverb': '#D86CFF' };
+    const cat = { 'Noise Gate': '#888844', 'Virtual Capo': '#FFC0CB', 'Expression': '#88FF66', 'Compressor': '#FFFF00', 'Phaser': '#00FFFF', 'Chorus': '#00FFFF', 'Flanger': '#00FFFF', 'Tremolo': '#00FFFF', 'Overdrive': '#FF6600', 'Amp': '#FF453A', 'Cab IR': '#FF8844', 'EQ': '#FFAA00', 'Delay': '#30D158', 'Reverb': '#FF00FF' };
     const subs = { 'Noise Gate': '-60 dB', 'Virtual Capo': '+2', 'Expression': 'Pedal', 'Compressor': '3:1', 'Phaser': '0.4 Hz', 'Overdrive': 'MT Zone', 'Amp': 'British Clean', 'Cab IR': 'British Cab', 'EQ': '8 band', 'Chorus': '0.27 Hz', 'Tremolo': '4.0 Hz', 'Flanger': '0.5 Hz', 'Delay': '380 ms', 'Reverb': 'Room' };
     const G = (c0, c1, r) => 'grid-column:' + c0 + (c1 ? '/' + c1 : '') + ';grid-row:' + r + ';';
     const PURPLE = '#BF5AF2', GREY = '#636366', LW = '2px solid ';
     const W = (style) => ({ wire: true, style });
     const hline = (c0, c1, r, col, extra) => W(G(c0, c1, r) + 'align-self:start;margin-top:' + cy + 'px;height:0;border-top:' + LW + col + ';' + (extra || ''));
     const tile = (name, col, r, o) => {
-      const on = o.on, sel = o.sel && !full, hex = cat[name] || '#AEAEB2', R = Math.round(T * 0.26);
+      const on = o.on, sel = o.sel && !full, hex = cat[name] || '#CCCCCC', R = Math.round(T * 0.26);
       return { block: true, name, sub: subs[name] || '', icon: icons[name] || icons['Chorus'], iconSize: Math.round(T * 0.42), fixed: !!o.fixed, pressed: sel ? 'true' : 'false',
         aria: name + ', ' + (o.lane ? 'path ' + o.lane + ', ' : '') + 'slot ' + o.slot + (on ? ', on' : ', off') + (o.fixed ? ', locked' : ''),
         led: 'position:absolute;right:7px;top:7px;width:6px;height:6px;border-radius:50%;background:' + (on ? '#30D158' : '#636366'),

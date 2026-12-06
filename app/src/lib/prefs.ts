@@ -5,9 +5,12 @@ export type ControlStyle = "sliders" | "dials" | "faceplates";
 function get(key: string): string | null {
   try { return localStorage.getItem(key); } catch { return null; }
 }
-function set(key: string, value: string) {
-  try { localStorage.setItem(key, value); } catch { /* ignore */ }
+function set(key: string, value: string): boolean {
+  try { localStorage.setItem(key, value); return true; } catch { return false; }
 }
+/** Raw access for the library and setlists (`set` says whether the browser accepted the value: storage can be full). */
+export const getPref = get;
+export const setPref = set;
 
 export const loadControlStyle = (): ControlStyle => { const v = get("stomp.controlStyle"); return v === "sliders" || v === "faceplates" ? v : "dials"; };
 export const saveControlStyle = (v: ControlStyle) => set("stomp.controlStyle", v);

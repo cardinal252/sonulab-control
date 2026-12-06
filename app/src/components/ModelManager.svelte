@@ -161,14 +161,24 @@
             <span class="grow"></span>
             <button type="button" class="pill-btn" data-testid="mm-openfolder" onclick={() => openLibraryFolder().catch(fail)}>Open folder</button>
           </div>
-          {#each groups as [title, rows] (title)}
-            <h3>{title} <span class="muted small">{rows.length}</span></h3>
+          <input type="search" class="libfilter" placeholder="Filter by name, tag or note" aria-label="Filter library" data-testid="mm-filter" bind:value={models.filter} />
+          {#each groups as [title, all] (title)}
+            {@const rows = all.filter((i) => models.matches(i))}
+            <h3>{title} <span class="muted small">{rows.length === all.length ? rows.length : `${rows.length} of ${all.length}`}</span></h3>
             <ul class="files" data-testid="mm-files-{title.toLowerCase()}">
               {#each rows as i (i.id)}
+                {@const n = models.noteOf(i.id)}
+                {@const onPedal = models.onPedalAs(i.id)}
                 <li data-testid="mm-file">
                   <div class="fn">
                     <span class="name">{i.meta ? (i.meta.model_name && i.meta.model_name !== i.meta.title ? `${i.meta.title} – ${i.meta.model_name}` : i.meta.title) : i.file}</span>
                     <span class="muted small" data-testid="mm-file-info">{fileInfo(i)}</span>
+                    {#if onPedal}<span class="onpedal" data-testid="mm-onpedal">On the pedal as “{onPedal}”</span>{/if}
+                    <span class="tagrow">
+                      {#each n.tags as t (t)}<button type="button" class="tag" aria-label="Filter by {t}" onclick={() => { models.filter = t; }}>{t}</button>{/each}
+                      <input class="tagin" aria-label="Tags for {i.file} (comma separated)" placeholder="Add tags: clean, crunch, 4x12" data-testid="mm-tags" value={n.tags.join(", ")} onchange={(e) => models.setTags(i.id, e.currentTarget.value)} />
+                      <input class="tagin note" aria-label="Note for {i.file}" placeholder="Note" data-testid="mm-note" value={n.note} maxlength="300" onchange={(e) => models.setNote(i.id, e.currentTarget.value)} />
+                    </span>
                   </div>
                   {#if i.kind === "irs" && store.tree}
                     <button type="button" class="pill-btn" disabled={!!sendBlock} title={sendBlock ?? undefined} data-testid="mm-send" onclick={() => models.startSend(i)}>Send to pedal…</button>
@@ -188,7 +198,8 @@
                       {:else}
                         <label class="f"><span>Slot</span><select bind:value={d.slot} data-testid="mm-send-slot" aria-label="IR slot">{#each slots as n (n)}<option value={n}>{n + 1}</option>{/each}</select></label>
                         <label class="f grow"><span>Name on the pedal</span><input type="text" maxlength="32" bind:value={d.name} data-testid="mm-send-name" aria-label="Name on the pedal" /></label>
-                        <button type="button" class="pill-btn primary" disabled={d.busy || !d.name.trim() || d.slot < 0} data-testid="mm-send-go" onclick={() => models.sendNow()}>{d.busy ? "Sending…" : "Send"}</button>
+                        {#if d.dup}<label class="f dup" data-testid="mm-dup"><span>Already on the pedal as “{d.dup}”</span><span class="chk"><input type="checkbox" bind:checked={d.force} data-testid="mm-send-again" /> Send again</span></label>{/if}
+                        <button type="button" class="pill-btn primary" disabled={d.busy || !d.name.trim() || d.slot < 0 || (!!d.dup && !d.force)} data-testid="mm-send-go" onclick={() => models.sendNow()}>{d.busy ? "Sending…" : "Send"}</button>
                       {/if}
                       <button type="button" class="pill-btn" data-testid="mm-send-cancel" onclick={() => { models.send = null; }}>Cancel</button>
                     </div>
@@ -273,6 +284,13 @@
   .sendform { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 10px; align-items: end; padding: 8px 0 12px; }
   .sendform input { height: 32px; border-radius: var(--radius-control); border: 0; background: var(--fill); color: var(--color-text); font: inherit; padding: 0 10px; width: 100%; }
   .sendform .f.grow { flex: 1 1 200px; }
+  .libfilter { width: 100%; margin-bottom: 4px; }
+  .onpedal { font-size: 12px; color: var(--color-success); }
+  .tagrow { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 4px; }
+  .tag { font-size: 11px; padding: 2px 8px; border-radius: 99px; background: var(--color-track); }
+  .tagin { height: 28px; flex: 1 1 160px; min-width: 120px; border-radius: var(--radius-control); border: 0; background: var(--fill); color: var(--color-text); font: inherit; font-size: 12px; padding: 0 8px; }
+  .tagin.note { flex: 2 1 200px; }
+  .dup .chk { display: flex; align-items: center; gap: 6px; color: var(--color-text); }
   .foot { margin-top: 22px; color: var(--muted); font-size: 12px; }
   code { background: var(--fill); padding: 0 4px; border-radius: 4px; }
 </style>

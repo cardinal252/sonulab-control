@@ -48,13 +48,21 @@
     if (p.name) void store.selectPreset(p.name);
     else store.beginStore(p.index); // an Empty slot: create a preset here
   }
-  function menuDo(act: "switch" | "create" | "saveas" | "delete") {
+  let importInput = $state<HTMLInputElement>();
+  async function picked(e: Event & { currentTarget: HTMLInputElement }) {
+    const files = [...(e.currentTarget.files ?? [])];
+    e.currentTarget.value = "";
+    const problem = await store.importPresetFiles(files);
+    if (problem) store.writeError = problem;
+  }
+  function menuDo(act: "switch" | "create" | "saveas" | "delete" | "export") {
     const m = menu;
     menu = null;
     if (!m) return;
     if (act === "switch") void store.selectPreset(m.name);
     else if (act === "create") store.beginStore(m.index);
     else if (act === "saveas") store.beginSaveAs(m.name);
+    else if (act === "export") void store.exportPreset(m.name);
     else store.beginDelete(m.index);
   }
   function drop(h: Hit) {
@@ -72,7 +80,10 @@
   <div class="search">
     <label><span class="sr-only">Search presets</span><input type="search" placeholder="Search" bind:value={query} /></label>
   </div>
-  <div class="heading">Presets</div>
+  <div class="heading"><span>Presets</span>
+    <button type="button" class="imp" data-testid="import-preset" title="Import a preset file (.stomppreset.json) as a new preset, or a backup into the Library" onclick={() => importInput?.click()}>Import…</button>
+    <input bind:this={importInput} type="file" accept=".json,application/json" multiple hidden data-testid="import-preset-file" onchange={picked} />
+  </div>
   <ol>
     {#each shown as p, k (p.index)}
       {#if banked && (k === 0 || bank(p.index) !== bank(shown[k - 1].index))}
@@ -100,6 +111,7 @@
       <button type="button" role="menuitem" data-testid="pmenu-create" onclick={() => menuDo("create")}>Create a preset here…</button>
     {:else}
       {#if menu.name !== current}<button type="button" role="menuitem" data-testid="pmenu-switch" onclick={() => menuDo("switch")}>Switch to this preset</button>{/if}
+      <button type="button" role="menuitem" data-testid="pmenu-export" onclick={() => menuDo("export")}>Export…</button>
       <button type="button" role="menuitem" data-testid="pmenu-saveas" onclick={() => menuDo("saveas")}>Save as…</button>
       <button type="button" role="menuitem" data-testid="pmenu-delete" class="danger" onclick={() => menuDo("delete")}>Delete…</button>
     {/if}
@@ -117,7 +129,8 @@
   aside.closed { display: none; }
   .search { padding: 14px 12px 8px; }
   input { width: 100%; height: 36px; padding: 0 12px; border-radius: var(--radius-control); border: 0; background: var(--fill); color: var(--color-text); font: inherit; }
-  .heading { padding: 6px 20px 4px; font-size: 11px; font-weight: 600; color: var(--muted); }
+  .heading { padding: 6px 20px 4px; font-size: 11px; font-weight: 600; color: var(--muted); display: flex; align-items: center; justify-content: space-between; }
+  .imp { font-size: 12px; font-weight: 600; color: var(--color-accent); min-height: 28px; padding: 0 6px; border-radius: 6px; }
   ol { list-style: none; margin: 0; padding: 0 8px 12px; flex: 1; overflow: auto; }
   .bank { padding: 12px 10px 4px; font-size: 11px; font-weight: 600; color: var(--muted); }
   .item.swap { outline: 2px solid var(--color-accent); outline-offset: -2px; border-radius: var(--radius-control); }

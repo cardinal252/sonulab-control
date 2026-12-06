@@ -3,6 +3,7 @@
 // pedal comes later (docs/tone3000.md).
 import * as t3k from "./tone3000";
 import { store } from "./store.svelte";
+import { loadModelNotes, saveModelNotes, type ModelNote } from "./library";
 import type { LibraryItem, ListTab, T3kModel, T3kPage, T3kSelection, T3kStatus, T3kTone } from "./tone3000";
 
 export type ManagerTab = "tone3000" | "library" | "pedal";
@@ -30,8 +31,44 @@ class ModelManager {
   items = $state<LibraryItem[]>([]);
   confirmDelete = $state<string | null>(null);
 
-  /** The IR being sent to the pedal: which one, into which slot, under which name. */
-  send = $state<{ id: string; slot: number; name: string; busy: boolean } | null>(null);
+  /** The IR being sent to the pedal: which one, into which slot, under which name. `dup` is the name of a copy of this file already on the pedal (sent from here earlier); `force` is the user's go-ahead to send it again. */
+  send = $state<{ id: string; slot: number; name: string; busy: boolean; dup: string | null; force: boolean } | null>(null);
+
+  /** Tags and notes the user keeps on library files, and where each was sent on the pedal. Remembered per pedal on this computer. */
+  notes = $state<Record<string, ModelNote>>({});
+  /** Filter for the library tab: matches names, tags and notes. */
+  filter = $state("");
+  #notesFor = "";
+  #loadNotes() {
+    const device = store.name;
+    if (this.#notesFor !== device) { this.notes = loadModelNotes(device); this.#notesFor = device; }
+  }
+  #saveNotes() { if (!saveModelNotes(store.name, this.notes)) this.error = "Could not remember tags (browser storage is full)."; }
+  noteOf(id: string): ModelNote { return this.notes[id] ?? { tags: [], note: "" }; }
+  setNote(id: string, note: string) {
+    this.notes = { ...this.notes, [id]: { ...this.noteOf(id), note: note.slice(0, 300) } };
+    this.#saveNotes();
+  }
+  /** Replace the tags from a comma-separated string: trimmed, lower-cased, unique, at most 12 of 24 characters. */
+  setTags(id: string, text: string) {
+    const tags = [...new Set(text.split(",").map((t) => t.trim().toLowerCase().slice(0, 24)).filter(Boolean))].slice(0, 12);
+    this.notes = { ...this.notes, [id]: { ...this.noteOf(id), tags } };
+    this.#saveNotes();
+  }
+  /** Whether a library file is already on the pedal, from an earlier send here: the name it went under if so. */
+  onPedalAs(id: string): string | null {
+    const as = this.notes[id]?.sentAs;
+    const list = store.tree?.get("root\\ir_list")?.value;
+    return as && Array.isArray(list) && (list as unknown[]).some((n) => typeof n === "string" && n.toLowerCase() === as.toLowerCase()) ? as : null;
+  }
+  /** Library items matching the filter text (name, tags, note, file name). */
+  matches(i: LibraryItem): boolean {
+    const q = this.filter.trim().toLowerCase();
+    if (!q) return true;
+    const n = this.noteOf(i.id);
+    const m = i.meta;
+    return [i.file, m?.title ?? "", m?.model_name ?? "", m?.creator ?? "", n.note, ...n.tags].some((t) => t.toLowerCase().includes(q));
+  }
 
   /** Search filters handed to TONE3000's own browser. The pedal's supported NAM architecture is not known yet, so the user chooses. */
   format = $state<"" | "nam" | "ir">("");
@@ -43,6 +80,7 @@ class ModelManager {
     this.open = true;
     this.tab = tab;
     this.error = "";
+    this.#loadNotes();
     await this.refresh();
   }
   close() {
@@ -71,6 +109,9 @@ class ModelManager {
     this.items = [];
     this.confirmDelete = null;
     this.send = null;
+    this.notes = {};
+    this.#notesFor = "";
+    this.filter = "";
     this.format = "";
     this.architecture = "1";
   }
@@ -199,19 +240,24 @@ class ModelManager {
     const taken = new Set(((store.tree?.get("root\\ir_list")?.value as string[] | undefined) ?? []).map((n) => n.toLowerCase()));
     let name = t3k.pedalName(base) || "IR";
     for (let k = 2; taken.has(name.toLowerCase()); k++) name = `${t3k.pedalName(base).slice(0, 29).trim()} ${k}`;
-    this.send = { id: item.id, slot: this.emptyIrSlots()[0] ?? -1, name, busy: false };
+    this.send = { id: item.id, slot: this.emptyIrSlots()[0] ?? -1, name, busy: false, dup: this.onPedalAs(item.id), force: false };
     this.error = "";
   }
   async sendNow() {
     const d = this.send;
     if (!d || d.busy) return;
+    if (d.dup && !d.force) { this.error = `This file is already on the pedal as “${d.dup}”. Tick “Send again” if you want a second copy.`; return; }
     d.busy = true;
     this.error = "";
     const err = await store.uploadIr(d.slot, d.name, d.id);
     if (err) {
       this.error = err;
       d.busy = false;
-    } else this.send = null;
+    } else {
+      this.notes = { ...this.notes, [d.id]: { ...this.noteOf(d.id), sentAs: d.name } };
+      this.#saveNotes();
+      this.send = null;
+    }
   }
 
   async remove(id: string) {

@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.6.0 - 2026-12-06
+
+### Added
+- **Undo and redo** (Header, or Cmd/Ctrl+Z and Cmd/Ctrl+Shift+Z): one step per edited parameter burst, chain edit or applied snapshot, up to 200, re-sent through the normal checked writes. Undoing back to the saved state clears "Edited".
+- **A/B compare** (Header "A/B", Cmd/Ctrl+Shift+B): flip between the preset as last saved and your unsaved edits.
+- **Library** (Header, books icon): keep the sound on screen as a snapshot, import and export `.stomppreset.json` and `.stompbackup.json` files, compare a snapshot with the current sound, apply it to the current preset or create a preset from it, and review what changed from the saved state. Imports are validated; applying lists what it skipped.
+- **Backup and export:** Settings > Device > Backup saves every preset to one file (with progress and Cancel), and a preset's menu has Export. Both ask where to save with the system Save dialog; phones and tablets save into Downloads without overwriting.
+- **Setlists:** ordered songs, each a preset with an optional song name and note. In Live the setlist shows "Song n of m", the note and what is next; the on-screen buttons, arrow keys and Page Up/Down step through it.
+- **Live Notes view:** a Notes button in Live shows the current song's note full screen with line breaks kept, for lyrics or a chord chart, with A- / A+ text size (remembered). A song note can now hold 20000 characters (was 300) and is edited in a multi-line box.
+- **Input and output as stereo pairs:** the chain's IN and OUT tiles read "1·2", and IN shows a dot for each plugged-in jack (live refresh not yet confirmed on a pedal).
+
+### Changed
+- Effect category colours now use the pedal's own hues (from each block's `style` in its tree), and active chain tiles are filled with their colour like the pedal's own screen.
+- IR upload to a real pedal is documented as allowed (confirmed in 0.5.0); models remain refused.
+- Dependencies: btleplug 0.13, sha2 0.11, base64 0.23, getrandom 0.4, TypeScript 6.
+
+### Unverified
+- Real TONE3000 sign-in and downloads, Bluetooth with btleplug 0.13, the Save dialog on Windows and Linux, saving on iPad and Android, and faceplate fonts on iPad, Android, Windows and Linux.
+
 ## 0.5.0 - 2026-12-06
 
 ### Added

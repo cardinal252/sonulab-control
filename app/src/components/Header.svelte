@@ -4,6 +4,7 @@
   import { viewport } from "../lib/viewport.svelte";
   import { currentPreset, presetLabel, presetList } from "../lib/model";
   import MasterCluster from "./MasterCluster.svelte";
+  import { librarySheet } from "../lib/librarysheet.svelte";
   const preset = $derived.by(() => {
     void store.rev;
     if (!store.tree) return { name: "", label: "" };
@@ -19,6 +20,15 @@
     <button type="button" class="icon" aria-label="Show or hide presets sidebar" aria-pressed={open} data-testid="sidebar-toggle"
       onclick={() => store.toggleSidebar(viewport.narrow)}>
       <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="3" /><path d="M9.5 5v14" /></svg>
+    </button>
+    <button type="button" class="icon" aria-label="Undo" title={store.canUndo ? `Undo: ${store.undoLabel}` : "Nothing to undo"} disabled={!store.canUndo} data-testid="undo" onclick={() => store.undo()}>
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14L4 9l5-5" /><path d="M4 9h10a6 6 0 0 1 0 12h-3" /></svg>
+    </button>
+    <button type="button" class="icon" aria-label="Redo" title={store.canRedo ? `Redo: ${store.redoLabel}` : "Nothing to redo"} disabled={!store.canRedo} data-testid="redo" onclick={() => store.redo()}>
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 14l5-5-5-5" /><path d="M20 9H10a6 6 0 0 0 0 12h3" /></svg>
+    </button>
+    <button type="button" class="icon ab" class:on={store.compare !== null} aria-label="Compare A/B" aria-pressed={store.compare !== null} title={store.compare === "saved" ? "Showing the saved preset (A). Press to show your edits (B)." : store.compare === "edited" ? "Showing your edits (B). Press to show the saved preset (A)." : "Flip between the saved preset and your edits"} disabled={!store.dirty && store.compare === null} data-testid="compare" onclick={() => store.toggleCompare()}>
+      <span aria-hidden="true">{store.compare === "saved" ? "A" : store.compare === "edited" ? "B" : "A/B"}</span>
     </button>
   </div>
   <div class="mid">
@@ -36,6 +46,9 @@
   <div class="right">
     {#if viewport.wide}<MasterCluster />{/if}
     <span class="conn"><i></i>{viewport.wide ? "PRO" : store.name}<span class="badge">{sourceLabel(store.source)}</span></span>
+    <button type="button" class="icon" aria-label="Library and setlists" title="Library, changes and setlists" data-testid="open-library" onclick={() => librarySheet.show("library")}>
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4h4v16H5zM11 4h4v16h-4z" /><path d="M17.5 5.2l3.6 1 -3.3 13.6-3.6-1z" /></svg>
+    </button>
     <button type="button" class="icon" aria-label="Live mode" title="Live mode" data-testid="live" onclick={() => store.enterLive()}>
       <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="2.4" fill="currentColor" /><path d="M7.8 7.8a6 6 0 0 0 0 8.4M16.2 7.8a6 6 0 0 1 0 8.4M4.9 4.9a10 10 0 0 0 0 14.2M19.1 4.9a10 10 0 0 1 0 14.2" /></svg>
     </button>
@@ -55,7 +68,9 @@
   .right { flex: 1; display: flex; align-items: center; justify-content: flex-end; gap: 12px; }
   .mid { flex: none; display: flex; align-items: center; justify-content: center; gap: 4px; min-width: 0; }
   .icon { width: var(--size-touch); height: var(--size-touch); border-radius: var(--radius-control); display: grid; place-items: center; color: var(--muted); flex: none; }
-  .icon:disabled { opacity: 0.5; }
+  .icon:disabled { opacity: 0.35; }
+  .ab { width: auto; min-width: var(--size-touch); padding: 0 8px; font-size: 12px; font-weight: 700; }
+  .ab.on { background: var(--color-accent); color: var(--color-white); }
   .title { text-align: center; min-width: 0; max-width: 280px; }
   .name { font-size: 15px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .sub { font-size: 11px; color: var(--muted); display: flex; align-items: center; justify-content: center; gap: 6px; }
@@ -64,10 +79,16 @@
   .conn { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); white-space: nowrap; }
   .conn i { width: 7px; height: 7px; border-radius: 50%; background: var(--color-success); }
   .badge { font-size: 11px; padding: 2px 8px; border-radius: 99px; background: var(--fill); color: var(--muted); }
-  @media (max-width: 1199px) {
+  /* Undo, redo, A/B and Library add four buttons: drop the status text sooner so Save and Disconnect always fit. */
+  @media (max-width: 1499px) {
     .right { gap: 8px; }
     .conn { display: none; }
+    .left { gap: 0; }
+    .left .icon, .right .icon { width: 36px; }
+    .left .ab { width: auto; min-width: 36px; padding: 0 4px; }
+    .title { max-width: 220px; }
   }
+  .right :global(.pill-btn) { flex: none; white-space: nowrap; }
   @media (max-width: 899px) {
     header { padding: 0 8px; }
     .left { flex: none; }

@@ -58,7 +58,7 @@ test.describe("faceplates", () => {
     await withFaceplates(page);
     await tile(page, /drive|overdrive|comp|delay|reverb/i).first().click();
     const foot = page.getByRole("button", { name: /footswitch/i }).first();
-    if (!(await foot.count())) test.skip(true, "selected block has no pedal faceplate");
+    await expect(foot).toBeVisible();
     const was = await foot.getAttribute("aria-pressed");
     await foot.click();
     await expect(foot).not.toHaveAttribute("aria-pressed", was!);

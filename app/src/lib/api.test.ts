@@ -191,3 +191,27 @@ describe("desktop app (Tauri)", () => {
     expect(offs[1]).toHaveBeenCalled();
   });
 });
+
+describe("saveTextFile (browser)", () => {
+  afterEach(() => { delete (window as unknown as Record<string, unknown>).showSaveFilePicker; vi.restoreAllMocks(); });
+  it("asks where with the browser's picker, writes there, and reports a cancel as null", async () => {
+    const write = vi.fn(), close = vi.fn();
+    const pick = vi.fn().mockResolvedValue({ name: "chosen.json", createWritable: async () => ({ write, close }) });
+    (window as unknown as Record<string, unknown>).showSaveFilePicker = pick;
+    expect(await api.saveTextFile("a.json", "{}")).toBe("chosen.json");
+    expect(pick).toHaveBeenCalledWith(expect.objectContaining({ suggestedName: "a.json" }));
+    expect(write).toHaveBeenCalledWith("{}");
+    expect(close).toHaveBeenCalled();
+    pick.mockRejectedValue(new DOMException("closed", "AbortError"));
+    expect(await api.saveTextFile("a.json", "{}")).toBeNull();
+    pick.mockRejectedValue(new Error("disk full"));
+    await expect(api.saveTextFile("a.json", "{}")).rejects.toThrow("disk full");
+  });
+  it("falls back to a download without the picker", async () => {
+    URL.createObjectURL = vi.fn(() => "blob:x");
+    URL.revokeObjectURL = vi.fn();
+    const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+    expect(await api.saveTextFile("b.json", "{}")).toBe("b.json");
+    expect(click).toHaveBeenCalled();
+  });
+});

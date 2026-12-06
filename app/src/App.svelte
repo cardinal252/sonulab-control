@@ -16,6 +16,10 @@
   import DeleteDialog from "./components/DeleteDialog.svelte";
   import WriteError from "./components/WriteError.svelte";
   import ModelManager from "./components/ModelManager.svelte";
+  import LibrarySheet from "./components/LibrarySheet.svelte";
+  import { shortcutFor } from "./lib/shortcuts";
+  import { librarySheet } from "./lib/librarysheet.svelte";
+  import { models } from "./lib/models.svelte";
 
   onMount(() => {
     // Desktop app: try the pedal straight away; the connect screen shows if it is not there.
@@ -40,6 +44,12 @@
     return () => { gone = true; unlisten?.(); window.removeEventListener("beforeunload", warn); };
   });
 </script>
+
+<svelte:window onkeydown={(e) => {
+  if (e.defaultPrevented || librarySheet.open || models.open) return; // a sheet is in front: leave the keys to it
+  const a = shortcutFor(e);
+  if (a && store.runShortcut(a)) e.preventDefault();
+}} />
 
 {#if store.status === "connected" && store.tree && store.view === "tuner"}
   <TunerView />
@@ -78,6 +88,7 @@
   <ConnectScreen />
 {/if}
 <ModelManager />
+<LibrarySheet />
 
 <style>
   .shell { display: flex; flex-direction: column; height: 100%; position: relative; }

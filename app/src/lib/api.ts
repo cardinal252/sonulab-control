@@ -343,6 +343,38 @@ export async function bluetoothDefault(): Promise<boolean> {
   return inTauri() ? invoke<boolean>("bluetooth_default").catch(() => false) : false;
 }
 
+/**
+ * Save text as a file, asking the user where. The desktop app shows the system Save dialog (it starts in Downloads with
+ * `fileName`); a browser with the File System Access API shows its own; any other browser downloads the file the way the
+ * browser is set up to. Resolves to the path or file name, or `null` when the user cancelled.
+ */
+export async function saveTextFile(fileName: string, text: string): Promise<string | null> {
+  if (inTauri()) return invoke<string | null>("save_export", { fileName, contents: text });
+  const picker = (window as unknown as { showSaveFilePicker?: (o: unknown) => Promise<{ name: string; createWritable(): Promise<{ write(t: string): Promise<void>; close(): Promise<void> }> }> }).showSaveFilePicker;
+  if (picker) {
+    try {
+      const h = await picker.call(window, { suggestedName: fileName, types: [{ description: "JSON", accept: { "application/json": [".json"] } }] });
+      const w = await h.createWritable();
+      await w.write(text);
+      await w.close();
+      return h.name;
+    } catch (e) {
+      if (e instanceof DOMException && e.name === "AbortError") return null;
+      throw e;
+    }
+  }
+  const url = URL.createObjectURL(new Blob([text], { type: "application/json" }));
+  try {
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = fileName;
+    a.click();
+  } finally {
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+  return fileName;
+}
+
 export interface MidiSeen { channel: number; cc: number; value: number }
 export interface BridgeRuleDto { channel: number | null; cc: number; target: string; min: number; max: number }
 

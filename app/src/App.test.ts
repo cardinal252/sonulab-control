@@ -872,6 +872,13 @@ describe("chain view", () => {
     await editing();
     expect(screen.getByTestId("pill-in")).toBeTruthy();
     expect(screen.getByTestId("pill-out")).toBeTruthy();
+    // IN and OUT are one stereo pair each, and the input dots follow the pedal's own "connected" status
+    expect(screen.getByTestId("pill-in").textContent).toContain("1·2");
+    expect(screen.getByTestId("pill-out").textContent).toContain("1·2");
+    store.tree!.apply([{ path: "root\\settings\\input\\_connected1", value: "YES" }, { path: "root\\settings\\input\\_connected2", value: "NO" }]);
+    store.rev++;
+    await waitFor(() => expect(screen.getByTestId("in-dot-1").classList.contains("on")).toBe(true));
+    expect(screen.getByTestId("in-dot-2").classList.contains("on")).toBe(false);
     expect(screen.getAllByTestId("slot-drop")).toHaveLength(14);
     expect(tileAt(0)!.getAttribute("data-cat")).toBe("gate");
     expect(tileAt(6)!.getAttribute("data-cat")).toBe("amp");

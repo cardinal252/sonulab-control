@@ -304,6 +304,117 @@ fn bluetooth_default_for(env: Option<&str>, release: bool, android: bool) -> boo
     }
 }
 
+/// The largest file `save_export` writes (a backup of every preset is a few MB).
+const MAX_EXPORT_BYTES: usize = 100_000_000;
+
+/// A file name that is safe to create in a folder: no separators or control characters, no leading dots, bounded
+/// length, `.json` kept. Returns `None` when nothing usable is left.
+fn export_file_name(raw: &str) -> Option<String> {
+    let cleaned: String = raw
+        .chars()
+        .map(|c| {
+            if c.is_control() || matches!(c, '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|') {
+                '_'
+            } else {
+                c
+            }
+        })
+        .collect();
+    let cleaned = cleaned.trim().trim_start_matches('.').trim();
+    if cleaned.is_empty() {
+        return None;
+    }
+    Some(cleaned.chars().take(120).collect())
+}
+
+#[cfg_attr(desktop, allow(dead_code))]
+/// Create `dir/name` without overwriting anything: "name.json", then "name (2).json", "name (3).json" ...
+fn create_unique(
+    dir: &std::path::Path,
+    name: &str,
+    bytes: &[u8],
+) -> Result<std::path::PathBuf, String> {
+    use std::io::Write;
+    let (stem, ext) = match name.rfind('.') {
+        Some(i) if i > 0 => (&name[..i], &name[i..]),
+        _ => (name, ""),
+    };
+    for n in 1..1000 {
+        let file = if n == 1 {
+            name.to_string()
+        } else {
+            format!("{stem} ({n}){ext}")
+        };
+        let path = dir.join(&file);
+        match std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&path)
+        {
+            Ok(mut f) => {
+                f.write_all(bytes).map_err(|e| e.to_string())?;
+                return Ok(path);
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(e) => return Err(e.to_string()),
+        }
+    }
+    Err("Too many files with that name.".into())
+}
+
+/// Save a text file the user asked for (a preset snapshot or backup). On desktop the system "Save as" dialog asks where,
+/// starting in Downloads with `file_name`; the path comes from the dialog here in Rust, never from the page. Resolves to the
+/// chosen path, or `None` when the user cancelled. Phones and tablets have no such dialog here: the file goes into Downloads
+/// (or the documents folder), never overwriting.
+#[tauri::command]
+async fn save_export(
+    app: AppHandle,
+    file_name: String,
+    contents: String,
+) -> Result<Option<String>, String> {
+    if contents.len() > MAX_EXPORT_BYTES {
+        return Err("That file is too large to save.".into());
+    }
+    let name = export_file_name(&file_name).ok_or("That is not a usable file name.")?;
+    #[cfg(desktop)]
+    {
+        use tauri_plugin_dialog::DialogExt;
+        let (tx, rx) = std::sync::mpsc::channel();
+        let mut dialog = app
+            .dialog()
+            .file()
+            .set_file_name(&name)
+            .add_filter("JSON", &["json"]);
+        if let Ok(dir) = app.path().download_dir() {
+            dialog = dialog.set_directory(dir);
+        }
+        dialog.save_file(move |p| {
+            let _ = tx.send(p);
+        });
+        let chosen = tauri::async_runtime::spawn_blocking(move || rx.recv())
+            .await
+            .map_err(|e| e.to_string())?
+            .map_err(|e| e.to_string())?;
+        let Some(chosen) = chosen else {
+            return Ok(None);
+        };
+        let path = chosen.into_path().map_err(|e| e.to_string())?;
+        std::fs::write(&path, contents.as_bytes()).map_err(|e| e.to_string())?;
+        Ok(Some(path.display().to_string()))
+    }
+    #[cfg(not(desktop))]
+    {
+        let dir = app
+            .path()
+            .download_dir()
+            .or_else(|_| app.path().document_dir())
+            .or_else(|_| app.path().app_data_dir())
+            .map_err(|e| e.to_string())?;
+        std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+        create_unique(&dir, &name, contents.as_bytes()).map(|p| Some(p.display().to_string()))
+    }
+}
+
 #[tauri::command]
 fn bluetooth_default() -> bool {
     bluetooth_default_for(
@@ -1026,7 +1137,10 @@ fn disconnect_in(state: &AppState) -> Result<(), String> {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    #[cfg(desktop)]
+    let builder = builder.plugin(tauri_plugin_dialog::init());
+    builder
         .manage(AppState::default())
         .manage(TunerPoll::default())
         .manage(bridge::BridgeState::default())
@@ -1058,6 +1172,7 @@ pub fn run() {
             connect,
             scan,
             bluetooth_default,
+            save_export,
             refresh,
             refresh_paths,
             start_tuner,
@@ -1101,6 +1216,31 @@ pub fn run() {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn export_names_are_safe_and_never_overwrite() {
+        assert_eq!(
+            export_file_name("Brit Lead - HP42.stomppreset.json").unwrap(),
+            "Brit Lead - HP42.stomppreset.json"
+        );
+        assert_eq!(
+            export_file_name("../../etc/passwd").unwrap(),
+            "_.._etc_passwd"
+        );
+        assert_eq!(export_file_name("..hidden").unwrap(), "hidden");
+        assert_eq!(export_file_name("a\u{0}b").unwrap(), "a_b");
+        assert!(export_file_name("   ").is_none());
+        assert!(export_file_name("...").is_none());
+        assert_eq!(export_file_name(&"x".repeat(500)).unwrap().len(), 120);
+
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path();
+        let a = create_unique(dir, "p.json", b"one").unwrap();
+        let b = create_unique(dir, "p.json", b"two").unwrap();
+        assert_ne!(a, b);
+        assert_eq!(b.file_name().unwrap().to_str().unwrap(), "p (2).json");
+        assert_eq!(std::fs::read(&a).unwrap(), b"one");
+    }
+
     #[test]
     fn bluetooth_is_scanned_on_open_only_in_release_builds() {
         assert!(bluetooth_default_for(None, true, false));

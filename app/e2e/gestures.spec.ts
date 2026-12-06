@@ -53,7 +53,7 @@ test.describe("chain tiles", () => {
   test("drag a block onto an empty slot to move it", async ({ page }) => {
     const before = await names(page);
     const empty = page.getByTestId("empty-slot").first();
-    test.skip(!(await empty.count()), "demo preset has no empty slot");
+    await expect(empty).toBeVisible(); // a missing empty slot is a regression, not a reason to skip
     // the target is looked up after the drag starts: the lines below open a row for the "Parallel" slots
     await dragMouse(page, tiles(page).first(), () => empty);
     await expect.poll(() => names(page)).not.toEqual(before);
@@ -93,7 +93,8 @@ test.describe("chain tiles", () => {
   });
 
   test("when editing is locked, edits are refused with a hint", async ({ page }) => {
-    await page.getByTestId("edit-toggle").click().catch(() => {});
+    const lock = page.getByTestId("edit-toggle");
+    if ((await lock.getAttribute("aria-pressed")) === "true") await lock.click(); // make sure it is locked
     // Fall back to the keyboard path, which every state supports.
     await tiles(page).first().focus();
     await page.keyboard.press("ArrowRight");
@@ -105,7 +106,7 @@ test.describe("parameter controls", () => {
   test("dial: vertical drag changes the value, arrows and Home/End step it", async ({ page }) => {
     await tile(page, /Amp/i).first().click();
     const dial = page.getByTestId("dial").first();
-    test.skip(!(await dial.count()), "no dial control on this block");
+    await expect(dial).toBeVisible(); // the amp must show dials (default control style)
     const start = Number(await dial.getAttribute("aria-valuenow"));
     const c = await centre(dial);
     await page.mouse.move(c.x, c.y);

@@ -4,6 +4,8 @@
   import { chainSlots, currentPreset, presetLabel, presetList, isBlockOn } from "../lib/model";
   import { blockName } from "../lib/blocks";
   import { bankSwitches, liveKnobs } from "../lib/live";
+  import { songName } from "../lib/library";
+  import { getPref, setPref } from "../lib/prefs";
   import Dial from "./Dial.svelte";
 
   const cur = $derived.by(() => { void store.rev; return store.tree ? currentPreset(store.tree) : ""; });
@@ -17,9 +19,31 @@
     return t ? chainSlots(t).filter((s) => s.path).map((s) => ({ name: blockName(t, s.path!), on: isBlockOn(t, s.path!) === true })) : [];
   });
 
+  const setlist = $derived.by(() => { void store.rev; return store.activeSetlist; });
+  const song = $derived.by(() => {
+    const l = setlist;
+    if (!l) return null;
+    const at = l.items.findIndex((i) => i.preset === cur);
+    const next = l.items.slice(at + 1).find((i) => presetList(store.tree!).some((p) => p.name === i.preset));
+    return { at, total: l.items.length, title: at >= 0 ? l.items[at].song.trim() : "", note: at >= 0 ? l.items[at].note : "", next: next ?? null };
+  });
+
+  // Notes view: the song's note full screen (lyrics, a chart), with a text size that is remembered.
+  let notes = $state(false);
+  const SIZES = [16, 20, 24, 30, 38, 48, 60];
+  let size = $state(Math.min(SIZES.length - 1, Math.max(0, Number(getPref("stomp.liveNotesSize")) || 2)));
+  const bump = (d: number) => { size = Math.min(SIZES.length - 1, Math.max(0, size + d)); setPref("stomp.liveNotesSize", String(size)); };
+  let sheet: HTMLElement | undefined = $state();
+  $effect(() => { void song?.at; if (sheet) sheet.scrollTop = 0; });
+
   function key(e: KeyboardEvent) {
-    if (e.key !== "Escape" || store.prompt || e.defaultPrevented) return;
-    store.exitLive();
+    if (store.prompt || e.defaultPrevented) return;
+    if (e.key === "Escape") return notes ? (notes = false) : store.exitLive();
+    // Arrow keys and Page Up/Down (what page-turner and foot controllers send) step the setlist, or the presets without one.
+    const dir = e.key === "ArrowRight" || e.key === "PageDown" ? 1 : e.key === "ArrowLeft" || e.key === "PageUp" ? -1 : 0;
+    if (!dir || e.metaKey || e.ctrlKey || e.altKey) return;
+    e.preventDefault();
+    void (setlist ? store.stepSetlist(dir) : store.stepPreset(dir));
   }
 
   // Keep the screen awake while performing, where the platform allows it.
@@ -36,9 +60,27 @@
 <div class="live" data-testid="live-view">
   <header>
     <span class="status"><i></i>{store.name} · live</span>
-    <span class="actions"><button type="button" class="pill-btn" data-testid="live-tuner" onclick={() => store.openTuner()}>Tuner</button><button type="button" class="pill-btn primary" data-testid="live-done" onclick={() => store.exitLive()}>Done</button></span>
+    <span class="actions">{#if song}<button type="button" class="pill-btn" aria-pressed={notes} data-testid="live-notes-toggle" onclick={() => (notes = !notes)}>{notes ? "Controls" : "Notes"}</button>{/if}<button type="button" class="pill-btn" data-testid="live-tuner" onclick={() => store.openTuner()}>Tuner</button><button type="button" class="pill-btn primary" data-testid="live-done" onclick={() => store.exitLive()}>Done</button></span>
   </header>
 
+  {#if notes && song}
+    <main class="notesview" data-testid="live-notes">
+      <div class="nhead">
+        <button type="button" class="slbtn" aria-label="Previous song" data-testid="live-notes-prev" onclick={() => store.stepSetlist(-1)}>◀ Song</button>
+        <div class="slmid">
+          <div class="sltitle">{song.title || cur}</div>
+          <div class="slhead muted"><span>{setlist?.name} · {song.at >= 0 ? `Song ${song.at + 1} of ${song.total}` : "not in the setlist"}</span></div>
+        </div>
+        <span class="sizes" role="group" aria-label="Text size">
+          <button type="button" class="mini" aria-label="Smaller text" disabled={size === 0} data-testid="live-notes-smaller" onclick={() => bump(-1)}>A−</button>
+          <button type="button" class="mini" aria-label="Larger text" disabled={size === SIZES.length - 1} data-testid="live-notes-larger" onclick={() => bump(1)}>A+</button>
+        </span>
+        <button type="button" class="slbtn" aria-label="Next song" data-testid="live-notes-next" onclick={() => store.stepSetlist(1)}>Song ▶</button>
+      </div>
+      <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+      <div class="sheet" bind:this={sheet} role="region" tabindex="0" aria-label="Notes" style:font-size="{SIZES[size]}px" data-testid="live-notes-text">{song.note || "No notes for this song."}</div>
+    </main>
+  {:else}
   <main>
     <section aria-label="Active preset" class="preset">
       <div class="sub" data-testid="live-sub">{#if sw.banked}Bank {String(sw.bank + 1).padStart(2, "0")}{sw.letter ? ` · Preset ${sw.letter}` : ""}{idx !== undefined ? ` (${presetLabel(idx)})` : ""}{:else}Preset {idx !== undefined ? presetLabel(idx, 1) : ""}{/if}</div>
@@ -52,6 +94,21 @@
         </button>
       </div>
     </section>
+
+    {#if setlist && song}
+      <section aria-label="Setlist" class="setlist" data-testid="live-setlist">
+        <div class="slhead"><span>{setlist.name}</span><span class="muted" data-testid="live-sl-pos">{song.at >= 0 ? `Song ${song.at + 1} of ${song.total}` : `${song.total} songs`}</span></div>
+        <div class="slrow">
+          <button type="button" class="slbtn" aria-label="Previous song" data-testid="live-sl-prev" onclick={() => store.stepSetlist(-1)}>◀ Song</button>
+          <div class="slmid">
+            {#if song.title}<div class="sltitle" data-testid="live-sl-title">{song.title}</div>{/if}
+            <div class="slnote" data-testid="live-sl-note">{song.note || (song.at < 0 ? "This preset is not in the setlist" : "")}</div>
+          </div>
+          <button type="button" class="slbtn" aria-label="Next song" data-testid="live-sl-next" onclick={() => store.stepSetlist(1)}>Song ▶</button>
+        </div>
+        {#if song.next}<div class="slnext" data-testid="live-sl-next-up">Next: <b>{songName(song.next)}</b>{song.next.note ? ` · ${song.next.note}` : ""}</div>{:else if song.at >= 0}<div class="slnext">Last song</div>{/if}
+      </section>
+    {/if}
 
     {#if bpm}<div class="tempo" data-testid="live-tempo">{bpm}</div>{/if}
 
@@ -85,6 +142,7 @@
       {/each}
     </section>
   </main>
+  {/if}
 </div>
 
 <style>
@@ -115,6 +173,23 @@
   .knob :global(.v) { font-size: 16px; font-weight: 600; }
   .knob :global(.l) { font-size: 13px; }
   .missing { color: var(--muted); padding: 30px 0; }
+  .setlist { flex: none; max-width: 760px; width: 100%; align-self: center; display: flex; flex-direction: column; gap: 8px; padding: 12px 16px; border-radius: 14px; background: var(--color-surface); }
+  .slhead { display: flex; justify-content: space-between; font-weight: 600; }
+  .slhead .muted, .slnext { color: var(--muted); font-size: 14px; font-weight: 500; }
+  .slrow { display: flex; align-items: center; gap: 12px; }
+  .slbtn { flex: none; min-height: 56px; padding: 0 20px; border-radius: 14px; background: var(--fill); font-size: 16px; font-weight: 600; }
+  .slmid { flex: 1; min-width: 0; text-align: center; }
+  .sltitle { font-size: 26px; font-weight: 700; line-height: 1.15; }
+  .slnote { flex: 1; text-align: center; font-size: 22px; font-weight: 600; min-height: 28px; display: -webkit-box; -webkit-line-clamp: 3; line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+  .notesview { gap: 14px; padding-top: 16px; }
+  .nhead { flex: none; display: flex; align-items: center; gap: 12px; }
+  .nhead .slhead { justify-content: center; font-size: 14px; }
+  .sizes { flex: none; display: flex; gap: 6px; }
+  .mini { min-width: 48px; height: 48px; border-radius: 12px; background: var(--fill); font-weight: 600; }
+  .mini:disabled { opacity: 0.35; }
+  .sheet { flex: 1; min-height: 0; overflow-y: auto; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.4; font-weight: 500; padding: 8px 4px 24px; }
+  .sheet:focus-visible { outline: 3px solid color-mix(in srgb, var(--color-accent) 50%, transparent); outline-offset: 2px; }
+  .slbtn:focus-visible { outline: 3px solid color-mix(in srgb, var(--color-accent) 50%, transparent); outline-offset: 2px; }
   .caption { margin: -14px 0 0; text-align: center; font-size: 12px; color: var(--muted); }
   .chain { flex: none; display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; }
   .pill { display: flex; align-items: center; gap: 6px; height: 30px; padding: 0 10px; border-radius: 15px; background: var(--color-surface); font-size: 12px; }

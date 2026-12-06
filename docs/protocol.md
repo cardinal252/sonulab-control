@@ -163,7 +163,7 @@ Only `write <path>:{"value":X}` is used, and only for float, enum and simple ite
 - The app writes `on_off` OFF when the tuner view closes, the session ends or the window closes, so the pedal is never left in tuner mode.
 
 ## Router read-back (verified)
-- `root\app\router` is one list of 27 entries: 14 slot entries and 13 link tokens between them. Only the token `"s"` has been seen on a real pedal. VoidX writes `"P"` for a parallel link (captured against the fake pedal, 2026-12-05) and it can be set on any link, including links beside empty slots. On a real pedal a write of `"P"` to the link between EQ and an empty slot was echoed as `"P"`, read back as `"p"` for 6 s, and reverted cleanly. Not yet tested: a pair of real blocks, a run of three or more, how a group sounds, and sending it from this app.
+- `root\app\router` is one list of 27 entries: 14 slot entries and 13 link tokens between them. Only the token `"s"` has been seen on a real pedal. VoidX writes `"P"` for a parallel link (captured against the fake pedal, 2026-12-05) and it can be set on any link, including links beside empty slots. On a real pedal a write of `"P"` to the link between EQ and an empty slot was echoed as `"P"`, read back as `"p"` for 6 s, and reverted cleanly. The user reported on 2026-12-06 that parallel "seems to work so far" (details not recorded). Not recorded as tested: specific real block pairs, a run of three or more, how a group sounds.
 - Slots marked `fixed` (Amp, Delay, Reverb) cannot be moved. The pedal **echoes** a write that moves one and then **reverts** it, so the echo is not proof; the app reads `root\app\router` back after every chain write and shows what the pedal holds.
 
 ## UNCONFIRMED writes (simulator only)

@@ -6,7 +6,7 @@
  * links, stored as `p`) and saving the current preset. Everything else is simulator-only until the user
  * opts in per capability.
  */
-export type WriteKind = "value" | "chain" | "model" | "presetSelect" | "presetSave" | "presetMove" | "presetStore" | "presetStoreAt" | "presetNew" | "presetDelete" | "knobAssign" | "controllerAssign" | "midiSend" | "modelUpload" | "irUpload" | "action";
+export type WriteKind = "value" | "chain" | "model" | "presetSelect" | "presetSave" | "presetMove" | "presetStore" | "presetStoreAt" | "presetNew" | "presetDelete" | "knobAssign" | "controllerAssign" | "midiSend" | "modelUpload" | "irUpload" | "presetImport" | "action";
 
 export const TUNER_ON = "root\\settings\\tuner\\on_off";
 export const TUNER_REF = "root\\settings\\tuner\\tuner\\ref";
@@ -26,6 +26,7 @@ const WHAT: Record<Exclude<WriteKind, "value" | "presetSelect" | "chain" | "pres
   midiSend: "Sending MIDI",
   modelUpload: "Uploading models",
   irUpload: "Uploading IRs",
+  presetImport: "Applying a preset snapshot",
   action: "Settings actions",
 };
 

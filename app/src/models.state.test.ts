@@ -192,7 +192,7 @@ describe("ModelManager state", () => {
     it("sendNow does nothing without a form or while busy", async () => {
       const up = vi.spyOn(store, "uploadIr").mockResolvedValue(null);
       await models.sendNow();
-      models.send = { id: "i", slot: 0, name: "n", busy: true };
+      models.send = { id: "i", slot: 0, name: "n", busy: true, dup: null, force: false };
       await models.sendNow();
       expect(up).not.toHaveBeenCalled();
     });

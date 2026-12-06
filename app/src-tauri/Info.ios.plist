@@ -6,6 +6,8 @@
   <string>StompStation Control uses Bluetooth to connect to your StompStation pedal.</string>
   <key>NSLocalNetworkUsageDescription</key>
   <string>StompStation Control connects to your StompStation pedal over your local network.</string>
+  <key>ITSAppUsesNonExemptEncryption</key>
+  <false/>
   <key>NSBonjourServices</key>
   <array>
     <string>_http._tcp</string>

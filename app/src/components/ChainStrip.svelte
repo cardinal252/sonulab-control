@@ -103,6 +103,8 @@
   }
   const leave = () => { clearTimeout(leaveTimer); leaveTimer = setTimeout(() => hover(), 90); };
   onDestroy(() => clearTimeout(leaveTimer));
+  /** Which input jacks have a cable in (the pedal's own read-only status). */
+  const inputs = $derived.by(() => { void store.rev; return [1, 2].map((n) => store.tree?.get(`root\\settings\\input\\_connected${n}`)?.value === "YES"); });
   let dragFrom = $state<number | null>(null);
   let armed = $state(false); // drag visuals start a tick after dragstart
   let overWire = $state<number | null>(null);
@@ -391,8 +393,8 @@
             <div class="loop b2" style="grid-column: 1; grid-row: {rowPlan.start[k + 1]}"></div>
           {/if}
         {/each}
-        <div class="io" style="grid-column: 1; grid-row: {rowPlan.start[0]}" data-testid="pill-in"><small>IN</small><span>1</span></div>
-        <div class="io" style="grid-column: {outCol}; grid-row: {rowPlan.start[lines.length - 1]}" data-testid="pill-out"><small>OUT</small><span>1</span></div>
+        <div class="io" style="grid-column: 1; grid-row: {rowPlan.start[0]}" data-testid="pill-in" title="Inputs 1 and 2: one stereo pair. With one jack plugged in, the pedal feeds it to both."><small>IN</small><span>1·2</span><span class="jacks" aria-hidden="true"><i class:on={inputs[0]} data-testid="in-dot-1"></i><i class:on={inputs[1]} data-testid="in-dot-2"></i></span></div>
+        <div class="io" style="grid-column: {outCol}; grid-row: {rowPlan.start[lines.length - 1]}" data-testid="pill-out" title="Outputs 1 and 2: one stereo pair."><small>OUT</small><span>1·2</span></div>
         {#each placedItems as p (p.q)}
           {#if p.it.slots.length > 1}
             <!-- a parallel group: the blocks stack, with a bar each side joining their wires -->
@@ -475,6 +477,9 @@
   .w.lane { margin-inline: 10px; }
   .io { align-self: start; justify-self: center; margin-top: calc(var(--cy) - 30px); width: 44px; height: 60px; border-radius: 12px; background: var(--color-surface); border: 1px solid var(--color-track); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; font-size: 14px; font-weight: 700; z-index: 1; }
   .io small { font-size: 10px; color: var(--muted); font-weight: 600; }
+  .jacks { display: flex; gap: 4px; margin-top: 2px; }
+  .jacks i { width: 5px; height: 5px; border-radius: 50%; background: var(--color-track); }
+  .jacks i.on { background: var(--color-success); }
   .slot { align-self: start; justify-self: center; margin-top: var(--pad); z-index: 1; min-width: 0; max-width: 100%; border-radius: var(--radius-tile); }
   /* dropping a block onto another one swaps them */
   .slot.overblock { outline: 2px solid var(--color-accent); outline-offset: 4px; }
@@ -485,8 +490,8 @@
   .pslot.hot { background: color-mix(in srgb, var(--color-accent) 30%, transparent); border-style: solid; }
   .slot.over { box-shadow: -4px 0 0 0 var(--color-accent); }
   .blk { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 0; max-width: 100%; color: inherit; }
-  .tile { position: relative; box-sizing: border-box; display: grid; place-items: center; background: var(--color-surface); color: var(--cat); border: 2px solid var(--cat); box-shadow: 0 0 14px color-mix(in srgb, var(--cat) 33%, transparent); }
-  .blk.off .tile { color: var(--color-text-tertiary); border-color: var(--color-track); box-shadow: none; }
+  .tile { position: relative; box-sizing: border-box; display: grid; place-items: center; background: color-mix(in srgb, var(--cat) 24%, var(--color-surface)); color: var(--cat); border: 2px solid var(--cat); box-shadow: 0 0 14px color-mix(in srgb, var(--cat) 33%, transparent); }
+  .blk.off .tile { background: var(--color-surface); color: var(--color-text-tertiary); border-color: var(--color-track); box-shadow: none; }
   .blk.sel .tile { background: var(--color-separator); outline: 3px solid var(--color-accent); outline-offset: 3px; }
   .blk.drag { opacity: 0.35; }
   .led { position: absolute; right: 7px; top: 7px; width: 6px; height: 6px; border-radius: 50%; background: var(--color-text-tertiary); }

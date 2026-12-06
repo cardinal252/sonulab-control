@@ -11,6 +11,7 @@
   import MidiTest from "./MidiTest.svelte";
   import WifiCard from "./WifiCard.svelte";
   import { models } from "../lib/models.svelte";
+  import { librarySheet } from "../lib/librarysheet.svelte";
   import Switch from "./Switch.svelte";
   import EditToggle from "./EditToggle.svelte";
   import { onMount } from "svelte";
@@ -97,6 +98,15 @@
             <div class="row"><span class="lbl">Author</span><span class="val">{sys("_author")}</span></div>
           </div></div>
           <WifiCard />
+          <div><h3>Backup</h3><div class="card">
+            {#if store.backup}
+              <div class="row" role="status" data-testid="backup-progress"><span class="lbl">Reading “{store.backup.name}”</span><span class="val">{store.backup.done + 1} of {store.backup.total}</span></div>
+              <div class="act"><button type="button" data-testid="backup-cancel" onclick={() => store.cancelBackup()}>Cancel backup</button></div>
+            {:else}
+              <div class="act"><button type="button" data-testid="backup" disabled={store.busy} onclick={() => store.exportBackup().catch((e) => (store.writeError = e instanceof Error ? e.message : String(e)))}>Back up whole pedal…</button></div>
+              <div class="act"><button type="button" data-testid="backup-restore" onclick={() => librarySheet.show("library")}>Restore from a backup file…</button></div>
+            {/if}
+          </div><p class="note">Reads every preset in turn (nothing on the pedal is changed), then goes back to the preset you had and saves one <code>.stompbackup.json</code> file wherever you choose (you are asked once it has been read). Needs no unsaved edits. To restore, import the file in the Library: its presets become snapshots you can apply to a preset or create as new presets (not on a real pedal yet; see the write policy).</p></div>
           <div><h3>Models and IRs</h3><div class="card"><div class="act"><button type="button" data-testid="open-models" onclick={() => models.show("library")}>Manage models and IRs…</button></div></div><p class="note">Browse and download from TONE3000 into a library on this computer, and see what the pedal holds.</p></div>
         {:else if store.settingsSection === 6}
           <div class="appearance">
