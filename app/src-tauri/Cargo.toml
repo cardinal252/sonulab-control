@@ -41,3 +41,5 @@ tauri-plugin-dialog = "2"
 
 [dev-dependencies]
 tempfile = "3"
+# The mock runtime, so the #[tauri::command] wrappers can be called in tests (src/command_tests.rs).
+tauri = { version = "2", features = ["test"] }

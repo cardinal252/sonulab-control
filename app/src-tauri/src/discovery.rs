@@ -17,41 +17,49 @@ pub(crate) const SCAN_WAIT: Duration = Duration::from_secs(3);
 
 /// Look for pedals on USB ports and the local network at once, and over Bluetooth when asked. A transport
 /// that is unavailable (no adapter, no network) just contributes nothing.
-// coverage: needs real hardware or network announcements; the pieces are `find_ports`/`discover`/`scan`.
+// coverage: what the scans find needs real hardware or network announcements; `discovered` puts it together and is tested.
 pub(crate) fn scan_devices(bluetooth: bool) -> Vec<Discovered> {
-    let mut out = Vec::new();
     #[cfg(not(any(target_os = "ios", target_os = "android")))]
-    for port in stomp_core::serial::find_ports().unwrap_or_default() {
-        out.push(Discovered {
-            source: "usb".into(),
-            name: "StompStation PRO".into(),
-            address: Some(port),
-        });
-    }
+    let ports = stomp_core::serial::find_ports().unwrap_or_default();
+    #[cfg(any(target_os = "ios", target_os = "android"))]
+    let ports = Vec::new();
     let wifi = std::thread::spawn(|| stomp_core::net::discover(SCAN_WAIT).unwrap_or_default());
     // Bluetooth is only scanned on request: the first scan makes macOS ask for permission.
     #[cfg(not(target_os = "android"))]
     let ble = bluetooth
-        .then(|| std::thread::spawn(|| stomp_core::ble::scan(SCAN_WAIT).unwrap_or_default()));
-    for f in wifi.join().unwrap_or_default() {
-        out.push(Discovered {
-            source: "wifi".into(),
-            name: f.name,
-            address: Some(f.address),
-        });
-    }
-    #[cfg(not(target_os = "android"))]
-    for name in ble
+        .then(|| std::thread::spawn(|| stomp_core::ble::scan(SCAN_WAIT).unwrap_or_default()))
         .map(|h| h.join().unwrap_or_default())
-        .unwrap_or_default()
-    {
-        out.push(Discovered {
-            source: "ble".into(),
-            name,
-            address: None,
-        });
-    }
-    out
+        .unwrap_or_default();
+    #[cfg(target_os = "android")]
+    let ble = {
+        let _ = bluetooth;
+        Vec::new()
+    };
+    discovered(ports, wifi.join().unwrap_or_default(), ble)
+}
+
+/// The start screen's list: USB ports first, then pedals on the network, then Bluetooth ones.
+pub(crate) fn discovered(
+    ports: Vec<String>,
+    wifi: Vec<stomp_core::net::Found>,
+    ble: Vec<String>,
+) -> Vec<Discovered> {
+    let usb = ports.into_iter().map(|port| Discovered {
+        source: "usb".into(),
+        name: "StompStation PRO".into(),
+        address: Some(port),
+    });
+    let net = wifi.into_iter().map(|f| Discovered {
+        source: "wifi".into(),
+        name: f.name,
+        address: Some(f.address),
+    });
+    let bt = ble.into_iter().map(|name| Discovered {
+        source: "ble".into(),
+        name,
+        address: None,
+    });
+    usb.chain(net).chain(bt).collect()
 }
 
 /// Should the start screen look over Bluetooth on its own? Yes in release builds on desktop and

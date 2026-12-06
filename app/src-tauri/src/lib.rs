@@ -30,7 +30,7 @@ use stomp_core::tuner::note_from_freq;
 use stomp_core::{
     hardware_write_allowed, Client, MidiMessage, SimDevice, Transport, Tree, WriteKind,
 };
-use tauri::{AppHandle, Emitter, Manager, State, WindowEvent};
+use tauri::{AppHandle, Emitter, Manager, Runtime, State, WindowEvent};
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -112,3 +112,6 @@ pub fn run() {
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod command_tests;

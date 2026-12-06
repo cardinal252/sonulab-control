@@ -58,7 +58,10 @@ pub(crate) const TUNER_TICK: Duration = Duration::from_millis(33);
 
 /// Start the tuner poll on a background thread; samples arrive as `tuner` events.
 #[tauri::command]
-pub async fn start_tuner(app: AppHandle, poll: State<'_, TunerPoll>) -> Result<(), String> {
+pub async fn start_tuner<R: Runtime>(
+    app: AppHandle<R>,
+    poll: State<'_, TunerPoll>,
+) -> Result<(), String> {
     let gen = poll.0.fetch_add(1, Ordering::SeqCst) + 1;
     std::thread::spawn(move || {
         tuner_poll_loop(

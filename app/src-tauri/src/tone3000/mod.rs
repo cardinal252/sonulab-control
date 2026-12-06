@@ -14,7 +14,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
-use tauri::{AppHandle, Manager, State};
+use tauri::{AppHandle, Manager, Runtime, State};
 
 const API: &str = "https://www.tone3000.com/api/v1";
 /// The redirect URI to register with TONE3000 is `http://127.0.0.1:47615/callback`.
@@ -296,7 +296,7 @@ impl Tone3000State {
     }
 }
 
-fn base_dir(app: &AppHandle) -> Result<PathBuf, String> {
+fn base_dir<R: Runtime>(app: &AppHandle<R>) -> Result<PathBuf, String> {
     app.path()
         .app_data_dir()
         .map_err(|e| e.to_string())
@@ -356,11 +356,6 @@ fn load_session(dir: &Path, st: &Tone3000State) -> Result<(), String> {
 }
 
 /// A valid access token, refreshed first when it is about to expire.
-fn fresh_token(app: &AppHandle, st: &Tone3000State, http: &Http) -> Result<String, String> {
-    // coverage: needs an AppHandle for the data folder; `fresh_token_in` is tested.
-    fresh_token_in(&base_dir(app)?, st, http, client_id())
-}
-
 fn fresh_token_in(
     dir: &Path,
     st: &Tone3000State,
@@ -410,8 +405,8 @@ fn status_in(dir: &Path, st: &Tone3000State, configured: bool) -> Result<Status,
 }
 
 #[tauri::command]
-pub async fn tone3000_status(app: AppHandle) -> Result<Status, String> {
-    // coverage: Tauri command wrapper; `status_in` is tested. Async: the first call reads the saved session from disk.
+pub async fn tone3000_status<R: Runtime>(app: AppHandle<R>) -> Result<Status, String> {
+    // Async: the first call reads the saved session from disk.
     tauri::async_runtime::spawn_blocking(move || {
         status_in(
             &base_dir(&app)?,
@@ -481,7 +476,7 @@ const SIGN_IN_WINDOW: &str = "tone3000";
 /// commands: the `default` capability names the main window only). If that window cannot be made, the
 /// system browser is used. Closing the window cancels the sign-in.
 #[cfg(not(any(target_os = "ios", target_os = "android")))]
-fn open_sign_in(app: &AppHandle, url: &str) -> Result<(), String> {
+fn open_sign_in<R: Runtime>(app: &AppHandle<R>, url: &str) -> Result<(), String> {
     // coverage: opens a real window/browser.
     use tauri::{WebviewUrl, WebviewWindowBuilder, WindowEvent};
     let parsed = url
@@ -508,7 +503,7 @@ fn open_sign_in(app: &AppHandle, url: &str) -> Result<(), String> {
     }
 }
 
-fn close_sign_in(app: &AppHandle) {
+fn close_sign_in<R: Runtime>(app: &AppHandle<R>) {
     // coverage: needs a live window.
     if let Some(w) = app.get_webview_window(SIGN_IN_WINDOW) {
         let _ = w.destroy();
@@ -524,16 +519,10 @@ async fn tokio_sleep_ms(ms: u64) {
             .await;
 }
 
-#[tauri::command]
-pub async fn tone3000_sign_in(
-    app: AppHandle,
-    st: State<'_, Tone3000State>,
-    opts: SignInOpts,
-) -> Result<Option<Selection>, String> {
-    // coverage: needs an AppHandle, the fixed callback port and a browser; `finish_sign_in` and `wait_for_callback` are tested.
-    let cid = client_id().ok_or("This build has no TONE3000 key (set TONE3000_CLIENT_ID).")?;
-    // A sign-in the screen no longer shows (the sheet was closed, the browser tab was too) is still
-    // listening: end it and start this one, rather than refusing until it times out.
+/// Take the one sign-in slot. A sign-in the screen no longer shows (the sheet was closed, the browser tab
+/// was too) is still listening: end it and start this one, rather than refusing until it times out. The slot
+/// is given back when the returned guard drops, however the sign-in ends (an error, or the task panicking).
+async fn claim_sign_in(st: &Tone3000State) -> Result<crate::ClearOnDrop<'_>, String> {
     if st.signing_in.load(Ordering::SeqCst) {
         st.cancel.store(true, Ordering::SeqCst);
         for _ in 0..40 {
@@ -548,26 +537,62 @@ pub async fn tone3000_sign_in(
             "Already waiting for TONE3000 in your browser. Press Cancel, then try again.".into(),
         );
     }
-    // Cleared however this ends (an error, or the sign-in task panicking), so Sign in never sticks.
-    let _clear = crate::ClearOnDrop(&st.signing_in);
     st.cancel.store(false, Ordering::SeqCst);
+    Ok(crate::ClearOnDrop(&st.signing_in))
+}
+
+/// The blocking part of a sign-in, on the bound redirect `listener`: show the sign-in page (`open`), wait for
+/// the redirect, close the page, exchange the code. `dir` is asked for only once the redirect has come.
+#[allow(clippy::too_many_arguments)]
+fn sign_in_blocking(
+    cid: &str,
+    opts: &SignInOpts,
+    st: &Tone3000State,
+    listener: TcpListener,
+    timeout: Duration,
+    open: impl FnOnce(&str) -> Result<(), String>,
+    close: impl FnOnce(),
+    dir: impl FnOnce() -> Result<PathBuf, String>,
+) -> Result<Option<Selection>, String> {
+    let (verifier, challenge) = pkce(&random_bytes::<48>());
+    let state = B64.encode(random_bytes::<18>());
+    open(&authorize_url(cid, &challenge, &state, opts))?;
+    let cb = wait_for_callback(&listener, &state, &st.cancel, timeout);
+    close();
+    let cb = cb?;
+    drop(listener);
+    finish_sign_in(&st.http, cid, cb, &verifier, opts, &dir()?, st)
+}
+
+#[tauri::command]
+pub async fn tone3000_sign_in<R: Runtime>(
+    app: AppHandle<R>,
+    st: State<'_, Tone3000State>,
+    opts: SignInOpts,
+) -> Result<Option<Selection>, String> {
+    // coverage: the fixed callback port and a real browser window; `claim_sign_in` and `sign_in_blocking` are tested.
+    let cid = client_id().ok_or("This build has no TONE3000 key (set TONE3000_CLIENT_ID).")?;
+    let _clear = claim_sign_in(&st).await?;
     let app2 = app.clone();
     let res = tauri::async_runtime::spawn_blocking(move || -> Result<Option<Selection>, String> {
         let st = app2.state::<Tone3000State>();
         let listener = TcpListener::bind(("127.0.0.1", CALLBACK_PORT))
             .map_err(|e| format!("Port {CALLBACK_PORT} is busy, so sign-in cannot start ({e})."))?;
-        let (verifier, challenge) = pkce(&random_bytes::<48>());
-        let state = B64.encode(random_bytes::<18>());
-        let url = authorize_url(&cid, &challenge, &state, &opts);
-        #[cfg(not(any(target_os = "ios", target_os = "android")))]
-        open_sign_in(&app2, &url)?;
-        #[cfg(any(target_os = "ios", target_os = "android"))]
-        return Err("Signing in to TONE3000 is not available on this device yet.".into());
-        let cb = wait_for_callback(&listener, &state, &st.cancel, SIGN_IN_TIMEOUT);
-        close_sign_in(&app2);
-        let cb = cb?;
-        drop(listener);
-        finish_sign_in(&st.http, &cid, cb, &verifier, &opts, &base_dir(&app2)?, &st)
+        sign_in_blocking(
+            &cid,
+            &opts,
+            &st,
+            listener,
+            SIGN_IN_TIMEOUT,
+            |url| {
+                #[cfg(not(any(target_os = "ios", target_os = "android")))]
+                return open_sign_in(&app2, url);
+                #[cfg(any(target_os = "ios", target_os = "android"))]
+                return Err("Signing in to TONE3000 is not available on this device yet.".into());
+            },
+            || close_sign_in(&app2),
+            || base_dir(&app2),
+        )
     })
     .await
     .map_err(|e| e.to_string())?;
@@ -581,7 +606,6 @@ pub async fn tone3000_sign_in(
 
 #[tauri::command]
 pub fn tone3000_cancel_sign_in(st: State<'_, Tone3000State>) {
-    // coverage: Tauri command wrapper.
     st.cancel.store(true, Ordering::SeqCst);
 }
 
@@ -596,8 +620,10 @@ fn sign_out_in(dir: &Path, st: &Tone3000State) -> Result<(), String> {
 }
 
 #[tauri::command]
-pub fn tone3000_sign_out(app: AppHandle, st: State<'_, Tone3000State>) -> Result<(), String> {
-    // coverage: Tauri command wrapper; `sign_out_in` is tested.
+pub fn tone3000_sign_out<R: Runtime>(
+    app: AppHandle<R>,
+    st: State<'_, Tone3000State>,
+) -> Result<(), String> {
     sign_out_in(&base_dir(&app)?, &st)
 }
 
@@ -627,66 +653,97 @@ fn tones_request(
     Ok(format!("{path}{q}"))
 }
 
+/// One page of a tone list (`path_and_query` from `tones_request`), with a fresh token.
+fn tones_in(
+    dir: &Path,
+    st: &Tone3000State,
+    cid: Option<String>,
+    path_and_query: &str,
+) -> Result<Value, String> {
+    let token = fresh_token_in(dir, st, &st.http, cid)?;
+    st.http.get(&token, path_and_query)
+}
+
+/// One tone with its models; remembered so downloading one of them needs no second lookup.
+fn tone_in(
+    dir: &Path,
+    st: &Tone3000State,
+    cid: Option<String>,
+    tone_id: u64,
+) -> Result<Selection, String> {
+    let token = fresh_token_in(dir, st, &st.http, cid)?;
+    let sel = fetch_selection(&st.http, &token, tone_id)?;
+    st.remember(tone_id, &sel);
+    Ok(sel)
+}
+
+/// Download one model of a tone into the library under `dir`.
+fn download_in(
+    dir: &Path,
+    st: &Tone3000State,
+    cid: Option<String>,
+    tone_id: u64,
+    model_id: u64,
+) -> Result<LibraryItem, String> {
+    let token = fresh_token_in(dir, st, &st.http, cid)?;
+    save_model_from(
+        &st.http,
+        &token,
+        &library_dir(dir),
+        tone_id,
+        model_id,
+        st.recall(tone_id),
+    )
+}
+
 /// `tab` is `favorites`, `created`, `downloaded` or `search`.
 #[tauri::command]
-pub async fn tone3000_tones(
-    app: AppHandle,
+pub async fn tone3000_tones<R: Runtime>(
+    app: AppHandle<R>,
     tab: String,
     query: String,
     format: Option<String>,
     page: u32,
 ) -> Result<Value, String> {
-    // coverage: needs an AppHandle and the network; `tones_request` and `Http::get` are tested.
     let path_and_query = tones_request(&tab, &query, &format, page)?;
     tauri::async_runtime::spawn_blocking(move || {
         let st = app.state::<Tone3000State>();
-        let token = fresh_token(&app, &st, &st.http)?;
-        st.http.get(&token, &path_and_query)
+        tones_in(&base_dir(&app)?, &st, client_id(), &path_and_query)
     })
     .await
     .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
-pub async fn tone3000_tone(app: AppHandle, tone_id: u64) -> Result<Selection, String> {
-    // coverage: needs an AppHandle and the network; `fetch_selection` is tested.
+pub async fn tone3000_tone<R: Runtime>(
+    app: AppHandle<R>,
+    tone_id: u64,
+) -> Result<Selection, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let st = app.state::<Tone3000State>();
-        let token = fresh_token(&app, &st, &st.http)?;
-        let sel = fetch_selection(&st.http, &token, tone_id)?;
-        st.remember(tone_id, &sel);
-        Ok(sel)
+        tone_in(&base_dir(&app)?, &st, client_id(), tone_id)
     })
     .await
     .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
-pub async fn tone3000_download(
-    app: AppHandle,
+pub async fn tone3000_download<R: Runtime>(
+    app: AppHandle<R>,
     tone_id: u64,
     model_id: u64,
 ) -> Result<LibraryItem, String> {
-    // coverage: needs an AppHandle and the network; `save_model` is tested.
     tauri::async_runtime::spawn_blocking(move || {
         let st = app.state::<Tone3000State>();
-        let token = fresh_token(&app, &st, &st.http)?;
-        save_model_from(
-            &st.http,
-            &token,
-            &library_dir(&base_dir(&app)?),
-            tone_id,
-            model_id,
-            st.recall(tone_id),
-        )
+        download_in(&base_dir(&app)?, &st, client_id(), tone_id, model_id)
     })
     .await
     .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
-pub async fn tone3000_library(app: AppHandle) -> Result<Vec<LibraryItem>, String> {
-    // coverage: Tauri command wrapper; `list_library` is tested. Async so the folder scan runs off the UI thread.
+pub async fn tone3000_library<R: Runtime>(app: AppHandle<R>) -> Result<Vec<LibraryItem>, String> {
+    // Async so the folder scan runs off the UI thread.
     tauri::async_runtime::spawn_blocking(move || Ok(list_library(&library_dir(&base_dir(&app)?))))
         .await
         .map_err(|e| e.to_string())?
@@ -701,8 +758,10 @@ fn library_delete_in(lib: &Path, id: &str) -> Result<(), String> {
 }
 
 #[tauri::command]
-pub async fn tone3000_library_delete(app: AppHandle, id: String) -> Result<(), String> {
-    // coverage: Tauri command wrapper; `library_delete_in` is tested.
+pub async fn tone3000_library_delete<R: Runtime>(
+    app: AppHandle<R>,
+    id: String,
+) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || {
         library_delete_in(&library_dir(&base_dir(&app)?), &id)
     })
@@ -711,7 +770,7 @@ pub async fn tone3000_library_delete(app: AppHandle, id: String) -> Result<(), S
 }
 
 #[tauri::command]
-pub fn tone3000_open_library(app: AppHandle) -> Result<(), String> {
+pub fn tone3000_open_library<R: Runtime>(app: AppHandle<R>) -> Result<(), String> {
     // coverage: opens the OS file manager.
     let lib = library_dir(&base_dir(&app)?);
     std::fs::create_dir_all(&lib).map_err(|e| e.to_string())?;
@@ -738,8 +797,7 @@ fn read_library_ir(lib: &Path, id: &str) -> Result<Vec<u8>, String> {
 }
 
 /// For `upload_ir` in lib.rs: the bytes of library IR `id`.
-pub fn library_ir_bytes(app: &AppHandle, id: &str) -> Result<Vec<u8>, String> {
-    // coverage: needs an AppHandle; `read_library_ir` is tested.
+pub fn library_ir_bytes<R: Runtime>(app: &AppHandle<R>, id: &str) -> Result<Vec<u8>, String> {
     read_library_ir(&library_dir(&base_dir(app)?), id)
 }
 

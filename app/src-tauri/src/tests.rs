@@ -202,7 +202,7 @@ fn a_new_preset_starts_blank_and_works_on_a_pedal_but_not_while_locked() {
 }
 
 /// A 48 kHz mono 32-bit float WAV of a decaying click, 3000 samples.
-fn click_wav() -> Vec<u8> {
+pub(crate) fn click_wav() -> Vec<u8> {
     let data: Vec<u8> = (0..3000)
         .flat_map(|i| (0.5 * (-(i as f32) / 300.0).exp()).to_le_bytes())
         .collect();

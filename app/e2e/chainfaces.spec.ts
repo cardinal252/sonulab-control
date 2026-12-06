@@ -23,7 +23,7 @@ test("the strip scrolls sideways, a chip jumps to its block and the choice is re
   const last = chips.last();
   await last.click();
   await expect(last).toHaveAttribute("aria-current", "true");
-  expect(await strip.evaluate((e) => e.scrollLeft)).toBeGreaterThan(0);
+  await expect.poll(() => strip.evaluate((e) => e.scrollLeft)).toBeGreaterThan(0); // the scroll is animated
   await page.getByRole("button", { name: "Previous block" }).click();
   await expect(last).toHaveAttribute("aria-current", "false");
   await page.reload();

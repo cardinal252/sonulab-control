@@ -16,7 +16,11 @@ pub use wifi::{validate_wifi, WIFI_PASSWORD, WIFI_SSID, WIFI_STATE};
 
 /// How long `store_preset` waits for the pedal to finish storing: this many looks, this far apart.
 const STORE_POLLS: u32 = 20;
+#[cfg(not(test))]
 const STORE_POLL_EVERY: std::time::Duration = std::time::Duration::from_millis(250);
+/// Tests that make the pedal never finish would otherwise wait the full five seconds.
+#[cfg(test)]
+const STORE_POLL_EVERY: std::time::Duration = std::time::Duration::from_millis(1);
 
 /// One request/response exchange. Implementations: serial, simulator (BLE/TCP later).
 pub trait Transport {

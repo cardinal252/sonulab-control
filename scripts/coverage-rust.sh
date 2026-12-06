@@ -17,9 +17,12 @@
 #   app/src-tauri/src/bridge_hw_tests.rs  the #[ignore]d MIDI-loopback / real-pedal tests included into bridge.rs's
 #                                 test module; they only run by hand with an IAC port or a pedal attached.
 # Left IN the numbers but not fully coverable (each spot carries a `// coverage:` comment):
-#   app/src-tauri/src/{lib,session,device,discovery,export,tuner}.rs
-#                                 the #[tauri::command] wrappers, start_tuner's thread and run()
-#                                 need a live AppHandle/window; all logic behind them is tested.
+#   app/src-tauri/src/lib.rs     run() builds the real Tauri app and window, so it is not covered at all.
+#   app/src-tauri/src/{session,discovery,export,tuner,tone3000/mod}.rs
+#                                 the #[tauri::command] wrappers are generic over the runtime and called in
+#                                 src/command_tests.rs on Tauri's mock runtime; what stays uncovered is the real
+#                                 window events, the system Save dialog, the scans (USB/BLE/mDNS), opening the
+#                                 browser or file manager, and the sign-in's fixed callback port.
 #   crates/core/src/serial.rs     opening a real USB port needs the device (the transport itself
 #                                 is tested over a pseudo-terminal).
 #   crates/core/src/net.rs        discover() needs a pedal announcing itself over mDNS.
@@ -50,9 +53,9 @@ for a in "$@"; do
 done
 
 mkdir -p target/llvm-cov
-# A floor, so coverage cannot quietly erode: line coverage must stay at or above MIN_LINES (default 85; the
-# measured figure is about 89, the rest being hardware/OS code marked `// coverage:`). Raise it as tests grow.
-cargo llvm-cov --workspace --ignore-filename-regex "$IGNORE" --summary-only --fail-under-lines "${MIN_LINES:-85}"
+# A floor, so coverage cannot quietly erode: line coverage must stay at or above MIN_LINES (default 89; the
+# measured figure is about 91, the rest being hardware/OS code marked `// coverage:`). Raise it as tests grow.
+cargo llvm-cov --workspace --ignore-filename-regex "$IGNORE" --summary-only --fail-under-lines "${MIN_LINES:-89}"
 if [ ${#extra[@]} -gt 0 ]; then
   cargo llvm-cov report --ignore-filename-regex "$IGNORE" "${extra[@]}" >/dev/null
 fi

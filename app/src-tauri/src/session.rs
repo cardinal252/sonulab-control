@@ -54,8 +54,8 @@ pub(crate) async fn blocking<T: Send + 'static>(
 }
 
 /// Run `f` on a blocking thread with the session (if any) locked.
-pub(crate) async fn with_session<T: Send + 'static>(
-    app: AppHandle,
+pub(crate) async fn with_session<R: Runtime, T: Send + 'static>(
+    app: AppHandle<R>,
     f: impl FnOnce(Option<&mut Session>) -> Result<T, String> + Send + 'static,
 ) -> Result<T, String> {
     blocking(move || with_state(&app.state::<AppState>(), f)).await
@@ -93,11 +93,10 @@ pub(crate) fn first_pedal(found: Vec<stomp_core::net::Found>) -> Result<String, 
     })
 }
 
-// coverage: the Tauri runtime glue (`connect`, `blocking`, `with_session`, the `#[tauri::command]`
-// wrappers, `start_tuner`'s thread spawn, `run`) needs a live `AppHandle`/window; the logic they call is
-// in the plain `*_in` / `*_loop` / `open_session` functions that the unit tests drive directly.
-pub(crate) fn connect_blocking(
-    app: &AppHandle,
+// The `#[tauri::command]` wrappers are generic over the runtime and tested on Tauri's mock runtime
+// (`command_tests.rs`); only `run`, `start_tuner`'s real window events and the OS dialogs need a live app.
+pub(crate) fn connect_blocking<R: Runtime>(
+    app: &AppHandle<R>,
     source: &str,
     address: Option<&str>,
 ) -> Result<Snapshot, String> {
@@ -249,10 +248,10 @@ pub(crate) fn connect_guarded<T>(
 /// Connect to the pedal over USB (`usb`), Bluetooth LE (`ble`), Wi-Fi (`wifi`, optionally at
 /// `address` as `host:port`, else discovered) or to the built-in simulator (`sim`).
 #[tauri::command]
-pub async fn connect(
+pub async fn connect<R: Runtime>(
     source: String,
     address: Option<String>,
-    app: AppHandle,
+    app: AppHandle<R>,
 ) -> Result<Snapshot, String> {
     blocking(move || {
         // One connect at a time: two racing would fight over the single USB/BLE connection.
@@ -276,7 +275,7 @@ pub(crate) fn refresh_in(session: Option<&mut Session>) -> Result<Vec<ValueChang
 
 /// Re-read the live values under `root\app` and return only what changed.
 #[tauri::command]
-pub async fn refresh(app: AppHandle) -> Result<Vec<ValueChange>, String> {
+pub async fn refresh<R: Runtime>(app: AppHandle<R>) -> Result<Vec<ValueChange>, String> {
     with_session(app, refresh_in).await
 }
 
@@ -304,7 +303,10 @@ pub(crate) fn refresh_paths_in(
 }
 
 #[tauri::command]
-pub async fn refresh_paths(paths: Vec<String>, app: AppHandle) -> Result<Vec<ValueChange>, String> {
+pub async fn refresh_paths<R: Runtime>(
+    paths: Vec<String>,
+    app: AppHandle<R>,
+) -> Result<Vec<ValueChange>, String> {
     with_session(app, move |s| refresh_paths_in(s, &paths)).await
 }
 
@@ -337,7 +339,7 @@ pub(crate) fn editable(session: Option<&mut Session>) -> Result<&mut Session, St
 }
 
 #[tauri::command]
-pub async fn set_editing(on: bool, app: AppHandle) -> Result<(), String> {
+pub async fn set_editing<R: Runtime>(on: bool, app: AppHandle<R>) -> Result<(), String> {
     with_session(app, move |s| set_editing_in(s, on)).await
 }
 
@@ -349,7 +351,7 @@ pub(crate) fn set_editing_in(session: Option<&mut Session>, on: bool) -> Result<
 }
 
 #[tauri::command]
-pub async fn disconnect(app: AppHandle) -> Result<(), String> {
+pub async fn disconnect<R: Runtime>(app: AppHandle<R>) -> Result<(), String> {
     app.state::<TunerPoll>().0.fetch_add(1, Ordering::SeqCst);
     blocking(move || disconnect_in(&app.state::<AppState>())).await
 }

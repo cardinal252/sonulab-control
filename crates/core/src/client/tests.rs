@@ -110,18 +110,16 @@ fn a_move_is_read_back_from_the_list_because_the_pedal_only_echoes_it() {
     assert_eq!(names(&t), before);
 }
 
-fn sim_client() -> (Client<SimDevice>, Tree) {
-    let mut c = Client::new(
-        SimDevice::from_browse(include_str!("../../../../tests/fixtures/pro_tree.txt")).unwrap(),
-    );
-    let t = c.browse("root").unwrap();
-    (c, t)
+/// The simulated pedal. It goes through `Swallow` (which answers everything normally unless told otherwise) so
+/// that the success and the failure tests of a generic client method run the same instantiation of it.
+fn sim_client() -> (Client<Swallow>, Tree) {
+    Swallow::client("\u{0}", None)
 }
 
 #[test]
 fn store_preset_validates_before_sending() {
     let (mut c, mut t) = sim_client();
-    let before = c.transport.frames_handled;
+    let before = c.transport.inner.frames_handled;
     for n in [
         "",
         "  ",
@@ -136,7 +134,7 @@ fn store_preset_validates_before_sending() {
     for slot in [0, 35, 9999] {
         assert!(c.store_preset(&mut t, "Ok", Some(slot)).is_err(), "{slot}");
     }
-    assert_eq!(c.transport.frames_handled, before);
+    assert_eq!(c.transport.inner.frames_handled, before);
 }
 
 fn names(t: &Tree) -> Vec<String> {
@@ -191,10 +189,10 @@ fn deleting_a_preset_empties_its_slot_and_keeps_the_rest() {
         }
     }
     // an empty slot, an out-of-range slot and the last preset are refused before anything is sent
-    let sent = c.transport.frames_handled;
+    let sent = c.transport.inner.frames_handled;
     assert!(c.delete_preset(&mut t, 2).is_err());
     assert!(c.delete_preset(&mut t, 9999).is_err());
-    assert_eq!(c.transport.frames_handled, sent);
+    assert_eq!(c.transport.inner.frames_handled, sent);
     let keep = names(&t).iter().position(|p| !p.is_empty()).unwrap();
     for (i, n) in names(&t).iter().enumerate() {
         if i != keep && !n.is_empty() {
@@ -253,13 +251,13 @@ fn a_blank_chain_empties_the_free_slots_and_resets_what_is_left_to_defaults() {
 fn a_new_preset_is_blank_and_nothing_is_touched_if_the_name_or_slot_is_wrong() {
     let (mut c, mut t) = sim_client();
     let chain_before = t.get("root\\app\\router").unwrap().value.clone();
-    let sent = c.transport.frames_handled;
+    let sent = c.transport.inner.frames_handled;
     assert!(c.new_preset(&mut t, "", None).is_err());
     assert!(c
         .new_preset(&mut t, "standard clean stereo - cr", None)
         .is_err());
     assert!(c.new_preset(&mut t, "X", Some(0)).is_err());
-    assert_eq!(c.transport.frames_handled, sent);
+    assert_eq!(c.transport.inner.frames_handled, sent);
     assert_eq!(t.get("root\\app\\router").unwrap().value, chain_before);
     let (slot, _) = c.new_preset(&mut t, "Fresh", None).unwrap();
     assert_eq!(names(&t)[slot], "Fresh");
@@ -329,7 +327,7 @@ fn assigning_a_knob_writes_the_link_in_the_simulator_and_validates_first() {
     );
     c.assign_knob(&mut t, ctl, "").unwrap();
     assert_eq!(t.get(&format!("{ctl}\\lnk1")).unwrap().value, "");
-    let before = c.transport.frames_handled;
+    let before = c.transport.inner.frames_handled;
     for (k, v) in [
         ("root\\app\\gate", "root\\app\\gate\\threshold"),
         (ctl, "root\\app\\gate\\on_off"),
@@ -338,7 +336,7 @@ fn assigning_a_knob_writes_the_link_in_the_simulator_and_validates_first() {
     ] {
         assert!(c.assign_knob(&mut t, k, v).is_err(), "{k} {v}");
     }
-    assert_eq!(c.transport.frames_handled, before);
+    assert_eq!(c.transport.inner.frames_handled, before);
 }
 
 #[test]
@@ -363,7 +361,7 @@ fn a_controller_makes_a_cc_drive_a_parameter_and_checks_before_sending() {
         Some(40.0)
     );
     assert_eq!(t.get(&format!("{ctl}\\lnk1\\lnk")).unwrap().value, mix);
-    let send = |c: &mut Client<SimDevice>, t: &mut Tree, cc, v| {
+    let send = |c: &mut Client<Swallow>, t: &mut Tree, cc, v| {
         c.send_midi(
             t,
             MidiMessage::ControlChange {
@@ -420,7 +418,7 @@ fn a_controller_makes_a_cc_drive_a_parameter_and_checks_before_sending() {
         .unwrap();
     assert_eq!(t.get(&format!("{ctl}\\lnk2\\lnk")).unwrap().value, "");
     assert_eq!(t.get(&format!("{ctl}\\lnk1\\lnk")).unwrap().value, mix);
-    let before = c.transport.frames_handled;
+    let before = c.transport.inner.frames_handled;
     for (k, x) in [
         ("root\\app\\reverb", l(1, 40, mix, 0.0, 100.0)),
         (ctl, l(0, 40, mix, 0.0, 100.0)),
@@ -435,13 +433,13 @@ fn a_controller_makes_a_cc_drive_a_parameter_and_checks_before_sending() {
     ] {
         assert!(c.assign_controller(&mut t, k, &x).is_err(), "{k} {x:?}");
     }
-    assert_eq!(c.transport.frames_handled, before);
+    assert_eq!(c.transport.inner.frames_handled, before);
 }
 
 #[test]
 fn midi_messages_are_checked_then_act_like_the_pedal_would() {
     let (mut c, mut t) = sim_client();
-    let before = c.transport.frames_handled;
+    let before = c.transport.inner.frames_handled;
     for m in [
         MidiMessage::ProgramChange {
             channel: 0,
@@ -468,7 +466,7 @@ fn midi_messages_are_checked_then_act_like_the_pedal_would() {
     ] {
         assert!(c.send_midi(&mut t, m).is_err(), "{m:?}");
     }
-    assert_eq!(c.transport.frames_handled, before);
+    assert_eq!(c.transport.inner.frames_handled, before);
     // PC 1 answers on channel 1 (address 0): the second preset
     let (note, ch) = c
         .send_midi(
@@ -684,4 +682,128 @@ fn store_preset_waits_for_a_pedal_that_is_slow_to_store() {
     let (slot, _) = c.store_preset(&mut t, "Slow One", None).unwrap();
     assert_eq!(preset_names(&t)[slot], "Slow One");
     assert_eq!(t.get("root\\app\\preset").unwrap().value, "Slow One");
+}
+
+/// Answers like the simulator, except for requests containing `matching`: those get `answer`, or the request
+/// echoed back (which is what the real pedal does before it acts) when `None`.
+struct Swallow {
+    inner: SimDevice,
+    matching: &'static str,
+    answer: Option<&'static str>,
+}
+impl Swallow {
+    fn client(matching: &'static str, answer: Option<&'static str>) -> (Client<Swallow>, Tree) {
+        let mut c = Client::new(Swallow {
+            inner: SimDevice::from_browse(FX).unwrap(),
+            matching: "\u{0}",
+            answer,
+        });
+        let t = c.browse("root").unwrap();
+        c.transport.matching = matching; // only after the tree has been read
+        (c, t)
+    }
+}
+impl Transport for Swallow {
+    fn request(&mut self, lines: &[String]) -> Result<String> {
+        if lines.iter().any(|l| l.contains(self.matching)) {
+            return Ok(self.answer.map_or_else(|| lines.join("\r\n"), String::from));
+        }
+        self.inner.request(lines)
+    }
+}
+
+#[test]
+fn a_pedal_that_never_acts_on_a_move_save_or_delete_is_reported_after_looking_again() {
+    let (mut c, mut t) = Swallow::client("dmove", None);
+    let e = c.move_preset(&mut t, 0, 1).unwrap_err().to_string();
+    assert!(e.contains("did not reorder"), "{e}");
+
+    let (mut c, mut t) = Swallow::client("\"save\"", None);
+    let e = c
+        .store_preset(&mut t, "Never", None)
+        .unwrap_err()
+        .to_string();
+    assert!(e.contains("did not store"), "{e}");
+    // a new preset blanks the working sound first, and says so when the store then fails
+    let e = c.new_preset(&mut t, "Never", None).unwrap_err().to_string();
+    assert!(e.contains("was blanked"), "{e}");
+
+    let (mut c, mut t) = Swallow::client("dwrite", None);
+    let e = c.delete_preset(&mut t, 1).unwrap_err().to_string();
+    assert!(e.contains("did not delete"), "{e}");
+}
+
+#[test]
+fn a_preset_that_is_listed_but_not_the_active_one_is_not_taken_as_stored() {
+    // the list shows the new name, but reading the active preset gives another
+    let (mut c, mut t) = Swallow::client(
+        "read root\\app\\preset",
+        Some("root\\app\\preset:{\"value\":\"Other\"}"),
+    );
+    let e = c
+        .store_preset(&mut t, "Wrong", None)
+        .unwrap_err()
+        .to_string();
+    assert!(e.contains("did not store"), "{e}");
+    assert!(preset_names(&t).iter().any(|p| p == "Wrong"));
+}
+
+#[test]
+fn storing_needs_a_free_slot() {
+    let (mut c, mut t) = sim_client();
+    let full: Vec<Value> = (0..preset_names(&t).len())
+        .map(|i| Value::from(format!("P{i}")))
+        .collect();
+    t.set_value("root\\presets", Value::Array(full));
+    let e = c
+        .store_preset(&mut t, "One more", None)
+        .unwrap_err()
+        .to_string();
+    assert!(e.contains("every preset slot is in use"), "{e}");
+}
+
+fn ir_click() -> Vec<u8> {
+    let samples: Vec<f32> = (0..3000)
+        .map(|i| 0.5 * (-(i as f32) / 300.0).exp())
+        .collect();
+    crate::irfile::tests::wav(48_000, 1, &samples, true)
+}
+
+fn free_ir_slot(t: &Tree) -> usize {
+    t.strings(crate::irfile::IR_LIST)
+        .unwrap()
+        .iter()
+        .position(String::is_empty)
+        .unwrap()
+}
+
+#[test]
+fn an_ir_upload_is_refused_before_sending_and_reports_a_pedal_that_does_not_take_it() {
+    // no IR list, no slot, a taken name: nothing is sent
+    let (mut c, _) = sim_client();
+    let mut empty = Tree::default();
+    let e = c.upload_ir(&mut empty, 0, "X", &ir_click()).unwrap_err();
+    assert!(e.to_string().contains("no IR list"), "{e}");
+    let (mut c, mut t) = sim_client();
+    let slot = free_ir_slot(&t);
+    let e = c.upload_ir(&mut t, 9999, "X", &ir_click()).unwrap_err();
+    assert!(e.to_string().contains("no IR slot"), "{e}");
+    c.upload_ir(&mut t, slot, "Taken Name", &ir_click())
+        .unwrap();
+    let e = c
+        .upload_ir(&mut t, slot + 1, "taken name", &ir_click())
+        .unwrap_err();
+    assert!(e.to_string().contains("already an IR called"), "{e}");
+
+    // a pedal that answers a chunk with something else
+    let (mut c, mut t) = Swallow::client("dwrite", Some("{}"));
+    let slot = free_ir_slot(&t);
+    let e = c.upload_ir(&mut t, slot, "Nack", &ir_click()).unwrap_err();
+    assert!(e.to_string().contains("did not acknowledge chunk 0"), "{e}");
+
+    // chunks echoed (acknowledged) but the list never shows the name
+    let (mut c, mut t) = Swallow::client("dwrite", None);
+    let slot = free_ir_slot(&t);
+    let e = c.upload_ir(&mut t, slot, "Ghost", &ir_click()).unwrap_err();
+    assert!(e.to_string().contains("does not list it"), "{e}");
 }

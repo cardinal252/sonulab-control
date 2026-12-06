@@ -950,3 +950,261 @@ fn odd_callbacks_and_escapes() {
     assert!(t.join().unwrap().contains("did not sign you in"));
     assert_eq!(cb.error.as_deref(), Some("access_denied"));
 }
+
+// ---- the work behind the commands, and the commands themselves on the mock runtime ----
+
+use crate::command_tests::{mock_app, run};
+
+/// A state whose API client talks to `api`, with a still-valid saved session in `dir`.
+fn signed_in_state(api: &str, dir: &Path) -> Tone3000State {
+    save_session(dir, &session(now() + 3600, "r")).unwrap();
+    Tone3000State {
+        http: Http::new(api),
+        ..Default::default()
+    }
+}
+
+/// The `host:port` a request was sent to.
+fn host_of(req: &str) -> String {
+    let line = req
+        .lines()
+        .find(|l| l.to_ascii_lowercase().starts_with("host:"))
+        .unwrap();
+    line.split_once(':').unwrap().1.trim().to_string()
+}
+
+#[test]
+fn tone_lists_tones_and_downloads_use_the_saved_session() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (api, h) = serve(4, |req| {
+        assert!(req.to_ascii_lowercase().contains("bearer old-token"));
+        if req.starts_with("GET /api/v1/tones/favorited") {
+            json_reply(200, r#"{"data":[{"id":5}]}"#)
+        } else if req.starts_with("GET /api/v1/tones/5") {
+            json_reply(200, r#"{"id":5,"title":"T","format":"nam"}"#)
+        } else if req.starts_with("GET /api/v1/models") {
+            let model = format!(
+                r#"{{"data":[{{"id":1,"name":"M","model_url":"http://{}/f.nam"}}],"total_pages":1}}"#,
+                host_of(req)
+            );
+            json_reply(200, &model)
+        } else {
+            (200, "application/octet-stream", "{\"weights\":[]}".into())
+        }
+    });
+    let st = signed_in_state(&api, tmp.path());
+    let list = tones_in(tmp.path(), &st, None, "/tones/favorited?page=1").unwrap();
+    assert_eq!(list["data"][0]["id"], 5);
+    let sel = tone_in(tmp.path(), &st, None, 5).unwrap();
+    assert_eq!(sel.models.len(), 1);
+    // the tone just looked at is remembered, so the download asks only for the file
+    let item = download_in(tmp.path(), &st, None, 5, 1).unwrap();
+    h.join().unwrap();
+    assert_eq!(
+        (item.kind.as_str(), item.file.as_str()),
+        ("models", "T - M [1].nam")
+    );
+    assert!(library_dir(tmp.path()).join(&item.id).exists());
+}
+
+#[test]
+fn tone_requests_need_a_sign_in_first() {
+    let tmp = tempfile::tempdir().unwrap();
+    let st = Tone3000State::default();
+    for e in [
+        tones_in(tmp.path(), &st, None, "/tones/search")
+            .err()
+            .unwrap(),
+        tone_in(tmp.path(), &st, None, 1).err().unwrap(),
+        download_in(tmp.path(), &st, None, 1, 1).err().unwrap(),
+    ] {
+        assert_eq!(e, "Sign in to TONE3000 first.");
+    }
+}
+
+#[test]
+fn the_sign_in_slot_is_taken_once_and_handed_back() {
+    let st = Tone3000State::default();
+    let first = run(claim_sign_in(&st)).unwrap();
+    assert!(st.signing_in.load(Ordering::SeqCst));
+    // another sign-in is told to end, and takes over once the first has let go
+    std::thread::scope(|s| {
+        s.spawn(|| {
+            std::thread::sleep(Duration::from_millis(120));
+            drop(first);
+        });
+        let second = run(claim_sign_in(&st)).unwrap();
+        assert!(st.signing_in.load(Ordering::SeqCst) && !st.cancel.load(Ordering::SeqCst));
+        // a first sign-in that never lets go is given up on, and the new one is refused
+        let e = run(claim_sign_in(&st)).err().unwrap();
+        assert!(e.contains("Already waiting"), "{e}");
+        assert!(st.cancel.load(Ordering::SeqCst));
+        drop(second);
+    });
+    assert!(!st.signing_in.load(Ordering::SeqCst));
+}
+
+#[test]
+fn a_sign_in_shows_the_page_waits_for_the_redirect_and_stores_the_session() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (api, h) = serve(2, |req| {
+        if req.starts_with("POST /api/v1/oauth/token") {
+            json_reply(
+                200,
+                r#"{"access_token":"tok","refresh_token":"r","expires_in":3600}"#,
+            )
+        } else {
+            json_reply(200, r#"{"username":"zed"}"#)
+        }
+    });
+    let st = Tone3000State {
+        http: Http::new(&api),
+        ..Default::default()
+    };
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let closed = AtomicBool::new(false);
+    let r = sign_in_blocking(
+        "cid",
+        &SignInOpts::default(),
+        &st,
+        listener,
+        Duration::from_secs(10),
+        |url| {
+            assert!(url.contains("client_id=cid") && url.contains("code_challenge_method=S256"));
+            let state = url.split("state=").nth(1).unwrap().to_string();
+            std::thread::spawn(move || {
+                let mut c = TcpStream::connect(("127.0.0.1", port)).unwrap();
+                write!(c, "GET /callback?code=abc&state={state} HTTP/1.1\r\n\r\n").unwrap();
+                let mut out = String::new();
+                let _ = c.read_to_string(&mut out);
+            });
+            Ok(())
+        },
+        || closed.store(true, Ordering::SeqCst),
+        || Ok(tmp.path().to_path_buf()),
+    );
+    h.join().unwrap();
+    assert!(r.unwrap().is_none());
+    assert!(closed.load(Ordering::SeqCst) && session_path(tmp.path()).exists());
+    assert!(st.session.lock().unwrap().is_some());
+}
+
+#[test]
+fn a_sign_in_that_cannot_open_or_is_cancelled_stops_without_exchanging_anything() {
+    let st = Tone3000State::default();
+    let l = || TcpListener::bind("127.0.0.1:0").unwrap();
+    let never = || -> Result<PathBuf, String> { panic!("no folder is needed") };
+    let e = sign_in_blocking(
+        "c",
+        &SignInOpts::default(),
+        &st,
+        l(),
+        Duration::from_secs(1),
+        |_| Err("no browser".into()),
+        || panic!("nothing was opened"),
+        never,
+    );
+    assert_eq!(e.err().unwrap(), "no browser");
+    st.cancel.store(true, Ordering::SeqCst);
+    let closed = AtomicBool::new(false);
+    let e = sign_in_blocking(
+        "c",
+        &SignInOpts::default(),
+        &st,
+        l(),
+        Duration::from_secs(5),
+        |_| Ok(()),
+        || closed.store(true, Ordering::SeqCst),
+        never,
+    );
+    assert!(e.err().unwrap().contains("cancelled"));
+    assert!(closed.load(Ordering::SeqCst));
+}
+
+/// Removes the app-data folder a mock app resolved, when the test ends.
+struct RemoveOnDrop(PathBuf);
+impl Drop for RemoveOnDrop {
+    fn drop(&mut self) {
+        // only ever a folder this test run named itself
+        if self
+            .0
+            .file_name()
+            .and_then(|n| n.to_str())
+            .is_some_and(|n| n.starts_with("test.stompstation."))
+        {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+}
+
+#[test]
+fn the_library_and_account_commands_work_on_an_empty_app_folder() {
+    let app = mock_app();
+    let h = || app.handle().clone();
+    let _cleanup = RemoveOnDrop(base_dir(&h()).unwrap().parent().unwrap().to_path_buf());
+    let status = run(tone3000_status(h())).unwrap();
+    assert!(!status.signed_in && status.library_dir.ends_with("library"));
+    assert!(run(tone3000_library(h())).unwrap().is_empty());
+    assert!(run(tone3000_library_delete(h(), "models/none.nam".into())).is_err());
+    assert!(run(tone3000_library_delete(h(), "../x".into())).is_err());
+    tone3000_sign_out(h(), app.state()).unwrap();
+    tone3000_cancel_sign_in(app.state());
+    assert!(app.state::<Tone3000State>().cancel.load(Ordering::SeqCst));
+    // nothing is fetched without a session, and a bad tab is refused before that
+    let e = run(tone3000_tones(h(), "nope".into(), String::new(), None, 1)).unwrap_err();
+    assert_eq!(e, "unknown tab");
+    let e = run(tone3000_tones(h(), "search".into(), "amp".into(), None, 1)).unwrap_err();
+    assert_eq!(e, "Sign in to TONE3000 first.");
+    assert!(run(tone3000_tone(h(), 1)).is_err());
+    assert!(run(tone3000_download(h(), 1, 2)).is_err());
+    assert!(tone3000_open_url("https://example.com/x".into()).is_err());
+}
+
+#[test]
+fn a_library_ir_goes_to_the_pedal_through_the_upload_command() {
+    use crate::session::AppState;
+    let app = mock_app();
+    let h = || app.handle().clone();
+    let base = base_dir(&h()).unwrap();
+    let _cleanup = RemoveOnDrop(base.parent().unwrap().to_path_buf());
+    let irs = library_dir(&base).join("irs");
+    std::fs::create_dir_all(&irs).unwrap();
+    std::fs::write(irs.join("click.wav"), crate::tests::click_wav()).unwrap();
+    assert_eq!(
+        library_ir_bytes(&h(), "irs/click.wav").unwrap(),
+        crate::tests::click_wav()
+    );
+    assert!(library_ir_bytes(&h(), "models/click.nam").is_err());
+    assert!(run(tone3000_library(h())).unwrap().len() == 1);
+
+    run(crate::connect("sim".into(), None, h())).unwrap();
+    let free = {
+        let st = app.state::<AppState>();
+        let g = st.0.lock().unwrap();
+        let list = g.as_ref().unwrap().tree.get("root\\ir_list").unwrap();
+        list.value
+            .as_array()
+            .unwrap()
+            .iter()
+            .position(|n| n == "")
+            .unwrap()
+    };
+    let ch = run(crate::upload_ir(
+        free,
+        "Click".into(),
+        "irs/click.wav".into(),
+        h(),
+    ))
+    .unwrap();
+    assert!(ch.iter().any(|c| c.path == "root\\ir_list"));
+    assert!(run(crate::upload_ir(
+        free + 1,
+        "Gone".into(),
+        "irs/gone.wav".into(),
+        h()
+    ))
+    .is_err());
+    run(tone3000_library_delete(h(), "irs/click.wav".into())).unwrap();
+    assert!(run(tone3000_library(h())).unwrap().is_empty());
+}

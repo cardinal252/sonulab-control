@@ -60,48 +60,90 @@ pub(crate) fn create_unique(
     Err("Too many files with that name.".into())
 }
 
+/// The checks before anything is asked or written: the size cap and a usable file name (returned cleaned).
+pub(crate) fn export_request(file_name: &str, contents: &str) -> Result<String, String> {
+    if contents.len() > MAX_EXPORT_BYTES {
+        return Err("That file is too large to save.".into());
+    }
+    export_file_name(file_name).ok_or_else(|| "That is not a usable file name.".to_string())
+}
+
+/// Write `contents` where the dialog said (nothing when the user cancelled); resolves to the path.
+#[cfg_attr(not(desktop), allow(dead_code))]
+pub(crate) fn write_chosen(
+    chosen: Option<std::path::PathBuf>,
+    contents: &str,
+) -> Result<Option<String>, String> {
+    let Some(path) = chosen else {
+        return Ok(None);
+    };
+    std::fs::write(&path, contents.as_bytes()).map_err(|e| e.to_string())?;
+    Ok(Some(path.display().to_string()))
+}
+
+/// What the Save dialog came back with: the chosen path, or `None` when the user cancelled.
+type Picked = Result<Option<std::path::PathBuf>, String>;
+
+/// The system "Save as" dialog, starting in Downloads with `name`.
+#[cfg(desktop)]
+async fn pick_save_path<R: Runtime>(app: &AppHandle<R>, name: String) -> Picked {
+    // coverage: opens a real system dialog.
+    use tauri_plugin_dialog::DialogExt;
+    let (tx, rx) = std::sync::mpsc::channel();
+    let file = app.dialog().file();
+    let mut dialog = file.set_file_name(name).add_filter("JSON", &["json"]);
+    if let Ok(dir) = app.path().download_dir() {
+        dialog = dialog.set_directory(dir);
+    }
+    dialog.save_file(move |p| drop(tx.send(p)));
+    picked(rx).await
+}
+
+/// Wait for the dialog's answer on `rx` (off the async runtime) and turn it into a path.
+#[cfg(desktop)]
+pub(crate) async fn picked(
+    rx: std::sync::mpsc::Receiver<Option<tauri_plugin_dialog::FilePath>>,
+) -> Picked {
+    let chosen = tauri::async_runtime::spawn_blocking(move || rx.recv())
+        .await
+        .map_err(|e| e.to_string())?
+        .map_err(|e| e.to_string())?;
+    chosen
+        .map(|c| c.into_path().map_err(|e| e.to_string()))
+        .transpose()
+}
+
+/// The request checks, then `pick` (the dialog; given the cleaned file name) and the write.
+#[cfg_attr(not(desktop), allow(dead_code))]
+pub(crate) async fn save_with<Fut>(
+    file_name: &str,
+    contents: &str,
+    pick: impl FnOnce(String) -> Fut,
+) -> Result<Option<String>, String>
+where
+    Fut: std::future::Future<Output = Picked>,
+{
+    let name = export_request(file_name, contents)?;
+    write_chosen(pick(name).await?, contents)
+}
+
 /// Save a text file the user asked for (a preset snapshot or backup). On desktop the system "Save as" dialog asks where,
 /// starting in Downloads with `file_name`; the path comes from the dialog here in Rust, never from the page. Resolves to the
 /// chosen path, or `None` when the user cancelled. Phones and tablets have no such dialog here: the file goes into Downloads
 /// (or the documents folder), never overwriting.
 #[tauri::command]
-pub async fn save_export(
-    app: AppHandle,
+pub async fn save_export<R: Runtime>(
+    app: AppHandle<R>,
     file_name: String,
     contents: String,
 ) -> Result<Option<String>, String> {
-    if contents.len() > MAX_EXPORT_BYTES {
-        return Err("That file is too large to save.".into());
-    }
-    let name = export_file_name(&file_name).ok_or("That is not a usable file name.")?;
     #[cfg(desktop)]
     {
-        use tauri_plugin_dialog::DialogExt;
-        let (tx, rx) = std::sync::mpsc::channel();
-        let mut dialog = app
-            .dialog()
-            .file()
-            .set_file_name(&name)
-            .add_filter("JSON", &["json"]);
-        if let Ok(dir) = app.path().download_dir() {
-            dialog = dialog.set_directory(dir);
-        }
-        dialog.save_file(move |p| {
-            let _ = tx.send(p);
-        });
-        let chosen = tauri::async_runtime::spawn_blocking(move || rx.recv())
-            .await
-            .map_err(|e| e.to_string())?
-            .map_err(|e| e.to_string())?;
-        let Some(chosen) = chosen else {
-            return Ok(None);
-        };
-        let path = chosen.into_path().map_err(|e| e.to_string())?;
-        std::fs::write(&path, contents.as_bytes()).map_err(|e| e.to_string())?;
-        Ok(Some(path.display().to_string()))
+        save_with(&file_name, &contents, |name| pick_save_path(&app, name)).await
     }
     #[cfg(not(desktop))]
     {
+        let name = export_request(&file_name, &contents)?;
         let dir = app
             .path()
             .download_dir()

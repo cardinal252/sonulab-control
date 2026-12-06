@@ -277,37 +277,43 @@ pub(crate) fn select_model_in(
 }
 
 #[tauri::command]
-pub async fn select_model(
+pub async fn select_model<R: Runtime>(
     path: String,
     name: String,
-    app: AppHandle,
+    app: AppHandle<R>,
 ) -> Result<Vec<ValueChange>, String> {
     with_session(app, move |s| select_model_in(s, &path, &name)).await
 }
 
 #[tauri::command]
-pub async fn select_preset(name: String, app: AppHandle) -> Result<Vec<ValueChange>, String> {
+pub async fn select_preset<R: Runtime>(
+    name: String,
+    app: AppHandle<R>,
+) -> Result<Vec<ValueChange>, String> {
     // MIDI bridge values still waiting belonged to the sound being left: never write them onto the new preset.
     app.state::<bridge::BridgeState>().clear_pending();
     with_session(app, move |s| select_preset_in(s, &name)).await
 }
 
 #[tauri::command]
-pub async fn set_chain(value: Value, app: AppHandle) -> Result<Vec<ValueChange>, String> {
+pub async fn set_chain<R: Runtime>(
+    value: Value,
+    app: AppHandle<R>,
+) -> Result<Vec<ValueChange>, String> {
     with_session(app, move |s| set_chain_in(s, &value)).await
 }
 
 #[tauri::command]
-pub async fn save_preset(app: AppHandle) -> Result<(), String> {
+pub async fn save_preset<R: Runtime>(app: AppHandle<R>) -> Result<(), String> {
     with_session(app, save_preset_in).await
 }
 
 #[tauri::command]
-pub async fn store_preset(
+pub async fn store_preset<R: Runtime>(
     name: String,
     slot: Option<usize>,
     blank: Option<bool>,
-    app: AppHandle,
+    app: AppHandle<R>,
 ) -> Result<Vec<ValueChange>, String> {
     with_session(app, move |s| {
         if blank.unwrap_or(false) {
@@ -320,16 +326,19 @@ pub async fn store_preset(
 }
 
 #[tauri::command]
-pub async fn delete_preset(slot: usize, app: AppHandle) -> Result<Vec<ValueChange>, String> {
+pub async fn delete_preset<R: Runtime>(
+    slot: usize,
+    app: AppHandle<R>,
+) -> Result<Vec<ValueChange>, String> {
     with_session(app, move |s| delete_preset_in(s, slot)).await
 }
 
 #[tauri::command]
-pub async fn upload_ir(
+pub async fn upload_ir<R: Runtime>(
     slot: usize,
     name: String,
     id: String,
-    app: AppHandle,
+    app: AppHandle<R>,
 ) -> Result<Vec<ValueChange>, String> {
     let wav = tone3000::library_ir_bytes(&app, &id)?;
     let events = app.clone();
@@ -346,23 +355,23 @@ pub async fn upload_ir(
 }
 
 #[tauri::command]
-pub async fn assign_knob(
+pub async fn assign_knob<R: Runtime>(
     ctl: String,
     target: String,
-    app: AppHandle,
+    app: AppHandle<R>,
 ) -> Result<Vec<ValueChange>, String> {
     with_session(app, move |s| assign_knob_in(s, &ctl, &target)).await
 }
 
 #[tauri::command]
-pub async fn assign_controller(
+pub async fn assign_controller<R: Runtime>(
     ctl: String,
     slot: u8,
     cc: u8,
     target: String,
     min: f64,
     max: f64,
-    app: AppHandle,
+    app: AppHandle<R>,
 ) -> Result<Vec<ValueChange>, String> {
     with_session(app, move |s| {
         assign_controller_in(s, &ctl, slot, cc, &target, min, max)
@@ -371,26 +380,30 @@ pub async fn assign_controller(
 }
 
 #[tauri::command]
-pub async fn send_midi(
+pub async fn send_midi<R: Runtime>(
     kind: String,
     channel: u8,
     number: u8,
     value: u8,
-    app: AppHandle,
+    app: AppHandle<R>,
 ) -> Result<MidiResult, String> {
     with_session(app, move |s| send_midi_in(s, &kind, channel, number, value)).await
 }
 
 #[tauri::command]
-pub async fn swap_presets(a: usize, b: usize, app: AppHandle) -> Result<Vec<ValueChange>, String> {
+pub async fn swap_presets<R: Runtime>(
+    a: usize,
+    b: usize,
+    app: AppHandle<R>,
+) -> Result<Vec<ValueChange>, String> {
     with_session(app, move |s| swap_presets_in(s, a, b)).await
 }
 
 #[tauri::command]
-pub async fn move_preset(
+pub async fn move_preset<R: Runtime>(
     from: usize,
     to: usize,
-    app: AppHandle,
+    app: AppHandle<R>,
 ) -> Result<Vec<ValueChange>, String> {
     with_session(app, move |s| move_preset_in(s, from, to)).await
 }
@@ -438,13 +451,17 @@ pub(crate) fn join_wifi_in(
 }
 
 #[tauri::command]
-pub async fn join_wifi(ssid: String, password: String, app: AppHandle) -> Result<String, String> {
+pub async fn join_wifi<R: Runtime>(
+    ssid: String,
+    password: String,
+    app: AppHandle<R>,
+) -> Result<String, String> {
     with_session(app, move |s| join_wifi_in(s, &ssid, &password)).await
 }
 
 /// The pedal's Wi-Fi state text only (never the network name or password). Read-only.
 #[tauri::command]
-pub async fn wifi_state(app: AppHandle) -> Result<String, String> {
+pub async fn wifi_state<R: Runtime>(app: AppHandle<R>) -> Result<String, String> {
     with_session(app, wifi_state_in).await
 }
 
@@ -456,10 +473,10 @@ pub(crate) fn wifi_state_in(session: Option<&mut Session>) -> Result<String, Str
 /// Write one parameter. Only float/enum/simple item nodes outside `root\sys` and
 /// `root\presets` are accepted; see `Tree::validate_write`.
 #[tauri::command]
-pub async fn write_value(
+pub async fn write_value<R: Runtime>(
     path: String,
     value: Value,
-    app: AppHandle,
+    app: AppHandle<R>,
 ) -> Result<ValueChange, String> {
     with_session(app, move |s| write_in(s, &path, &value)).await
 }

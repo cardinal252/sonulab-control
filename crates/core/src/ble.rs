@@ -42,6 +42,13 @@ pub fn chunks(data: &[u8], size: usize) -> impl Iterator<Item = &[u8]> {
     data.chunks(size.max(1))
 }
 
+/// The pedal sometimes pushes a `token <16 hex digits> n` line on its own (seen on iOS right after
+/// connecting, a new value each time). It is not the answer to anything we sent, so it must not be
+/// taken as the reply. Only a frame that answers a `token` request of ours counts as one.
+fn is_unsolicited_token(reply: &str, request: &str) -> bool {
+    reply.starts_with("token ") && !request.starts_with("token ")
+}
+
 fn ble_err<E: std::fmt::Display>(e: E) -> Error {
     Error::Protocol(format!("bluetooth: {e}"))
 }
@@ -176,6 +183,7 @@ async fn exchange(
     reader: &mut FrameReader,
     frame: &[u8],
 ) -> Result<String> {
+    let request = String::from_utf8_lossy(frame).into_owned();
     for piece in chunks(frame, WRITE_CHUNK) {
         peripheral
             .write(rx_char, piece, WriteType::WithoutResponse)
@@ -192,7 +200,11 @@ async fn exchange(
             Err(_) => return Err(Error::Timeout),
             Ok(None) => return Err(Error::Protocol("bluetooth connection lost".into())),
             Ok(Some(n)) if n.uuid == NUS_TX => {
-                if let Some(frame) = reader.push(&n.value)?.into_iter().next() {
+                if let Some(frame) = reader
+                    .push(&n.value)?
+                    .into_iter()
+                    .find(|f| !is_unsolicited_token(f, &request))
+                {
                     return Ok(frame);
                 }
             }
@@ -299,6 +311,16 @@ mod tests {
         assert!(is_stomp_name("SONULAB StompStation"));
         assert!(!is_stomp_name("P124 SkyQ LC103"));
         assert!(!is_stomp_name(""));
+    }
+
+    #[test]
+    fn skips_a_token_line_the_pedal_sends_unasked() {
+        assert!(is_unsolicited_token(
+            "token 7A1382F0256692F4 n",
+            "browse root\0"
+        ));
+        assert!(!is_unsolicited_token("token abc y", "token abc\0"));
+        assert!(!is_unsolicited_token("browse root\r\n{}", "browse root\0"));
     }
 
     #[test]
