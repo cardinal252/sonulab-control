@@ -1,0 +1,44 @@
+# Presets, undo and the Library
+
+Managing presets on the pedal, and the snapshots, backups and setlists kept on your computer. Back to the [guide index](README.md).
+
+Screenshots are from the built-in demo (`pnpm dev`), which runs against the simulated unit.
+
+## Presets
+
+Right-click a preset in the list (or long-press it on a touch screen) for its menu. Editing must be unlocked for anything that changes the pedal's stored presets.
+
+- **Switch to this preset** loads it. If the current preset has unsaved edits you are asked whether to save them, discard them, or cancel.
+- **Save as…** stores a copy of the sound, including any unsaved edits, under a new name in the first empty slot, and switches to it.
+- **Delete…** empties the slot after a confirmation. Later presets do not shift, and the last remaining preset cannot be deleted.
+- **Create a preset here…** (on an empty slot, or just click it) asks for a name first and starts a blank preset there, not a copy of the current sound.
+- **Export…** (right-click or long-press a preset) asks where to save its sound as a `.stomppreset.json` file; a preset that is not the active one is loaded first. **Import…** (above the list) reads such a file into the first empty slot as a new preset, applies it and saves. A backup file, or several files, go to the Library instead. Import is refused on a real pedal until it has been tried there (see [docs/write-policy.md](../write-policy.md)); export works everywhere.
+- **Reorder** by dragging a preset: drop it on the middle of another to swap them, or on the top or bottom edge to move it between two.
+- **Save** in the toolbar stores your edits to the current preset on the pedal. An orange dot in the list and "Edited" under the preset name show that there is something unsaved.
+
+| Preset menu | Save as |
+|---|---|
+| ![Preset menu: switch, save as, delete](../screenshots/preset-menu.png) | ![Save as: name the copy](../screenshots/preset-saveas.png) |
+| **Delete** | **Unsaved changes** |
+| ![Delete confirmation](../screenshots/preset-delete.png) | ![Save, discard or cancel when switching presets](../screenshots/preset-unsaved.png) |
+
+Save as, new, reorder and delete have only been tried on a real pedal over USB; the plain Save of the current preset was tried on one over USB (`stompctl save`, 2026-12-05) and the user reported on 2026-12-06 that Save works. See [docs/write-policy.md](../write-policy.md).
+
+## Undo, A/B and the library
+
+The toolbar's undo and redo arrows and **A/B** button sit at the top left, and the books icon opens the Library.
+
+![Toolbar: undo, redo and A/B](../screenshots/undo-ab.png)
+
+- **Undo / redo** (Cmd/Ctrl+Z, Shift+Cmd/Ctrl+Z) step back through your edits to the current preset, including chain changes. **A/B** flips the pedal between the preset as saved and your edits without storing anything. Cmd/Ctrl+S saves.
+- **Snapshots** are the sound of a preset (every parameter, the chain and the models), kept on this computer. Keep the current sound, add a note, compare a snapshot with the preset on screen, apply it to the current preset, create a new preset from it, or export it to a `.stomppreset.json` file and import it again. **Settings > Device > Back up whole pedal** saves every preset to one file, which the Library can import.
+- **Changes** lists what differs from the saved preset.
+- **Setlists** put presets in song order, each with an optional song name and a note (capo, tuning, cues). Tick *Use in Live* (or choose it in Live mode itself) and Live steps through the list; see [Live mode](live-and-tuner.md#live-mode).
+
+![Library: snapshots, with a comparison against the current sound](../screenshots/library-snapshots.png)
+
+| Changes | Setlists |
+|---|---|
+| ![Library: changes since the saved preset](../screenshots/library-changes.png) | ![Library: a setlist with song names and notes](../screenshots/library-setlists.png) |
+
+Applying a snapshot or creating a preset from one works in the demo and simulator; it is refused on a real pedal until it has been tried on one (see [docs/write-policy.md](../write-policy.md)). Exporting asks where to save the file (the desktop app shows the system Save dialog; cancelling saves nothing). Not yet tried on a real pedal: undo and A/B, and the whole-pedal backup.

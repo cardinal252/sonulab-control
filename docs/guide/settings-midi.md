@@ -1,0 +1,48 @@
+# Settings and MIDI
+
+The pedal's global settings, and controlling it with MIDI. Back to the [guide index](README.md).
+
+Screenshots are from the built-in demo (`pnpm dev`), which runs against the simulated unit.
+
+## Settings
+
+The gear in the toolbar opens the pedal's global settings, grouped by page: Input and output, Controllers, MIDI, Tuner, Chain, Device, Theme and About. They are written to the pedal like any other parameter and need editing unlocked.
+
+| Input and output | Controllers |
+|---|---|
+| ![Settings: input and output](../screenshots/settings-io.png) | ![Settings: controllers](../screenshots/settings-controllers.png) |
+
+![Settings: MIDI address and the control changes the pedal receives](../screenshots/settings-midi.png)
+
+*Input and output* has the two input gains and which inputs are connected, plus headphone mode, ground lift and encoder direction. *Controllers* sets the source (control input or MIDI CC), learn mode and address for each global controller, and calibrates the expression pedal. *MIDI* sets the pedal's MIDI address and lists which control changes (CC) it receives and what each one does, such as switching a block on or off. *Device* shows how you are connected and lets you join the pedal to a Wi-Fi network. *Theme* is stored on this computer only and is never sent to the pedal:
+
+![Settings: theme, accent colour and control style with a live preview](../screenshots/settings-theme.png)
+
+## MIDI control
+
+There are two ways to control the pedal with MIDI, and the app helps with both.
+
+**1. MIDI straight into the pedal.** The pedal has its own MIDI input and answers on the MIDI address set on the Settings > MIDI page (the screenshot above). Out of the box it acts on these messages:
+- a control change (CC) with value 127 on its channel turns a block on or off (CC 1 to 16), or sets the global volume (CC 20); CC 21 and 22 step to the next and previous preset;
+- a program change selects a preset;
+- six *controllers* can each listen to one CC from 32 to 127 and move up to three parameters between a minimum and a maximum.
+
+The page lists exactly what your pedal does with each number. To set up a controller, open **Settings > MIDI > Assign a CC to a parameter** (editing must be unlocked): choose the controller and the link (1 to 3), enter the CC (32 to 127), pick the parameter (reverb mix, delay mix, an EQ band, any level or on/off switch), set the min and max percentages and press **Assign**. A controller listens to one CC, so all its links share it. **Clear** removes a link.
+
+![Assign a CC to a parameter: controller 1 moves Reverb Dry-Wet on CC 40](../screenshots/midi-assign-cc.png)
+
+Writing the controllers was confirmed over USB. What the pedal then does when it receives that CC has not been tested here. The app cannot send MIDI to the pedal's MIDI input itself; use your own MIDI interface or controller for that.
+
+**2. MIDI bridge: a controller plugged into your computer.** In the desktop app, **Settings > MIDI > MIDI bridge (live)** listens on a MIDI input port of your computer and writes each CC that matches a rule straight to a parameter on the pedal, over the connection you already use. There is no limit of three parameters.
+
+1. Connect a USB MIDI keyboard or controller (or a virtual port) and open the bridge panel. Pick the port; **Rescan** looks again.
+2. **Add a rule** for each control: a channel (or *any*), a CC number and a parameter, and the range in percent that the CC's 0 to 127 covers. Press **Learn** on a rule and move the control on your device to fill in its channel and CC.
+3. Press **Start**. Moving a control now moves its parameter on the pedal in real time. **Stop** ends it.
+
+![MIDI bridge: three rules and a MIDI input port](../screenshots/midi-bridge.png)
+
+The bridge changes sounds live only. Nothing is saved to the pedal, the preset is not marked as edited, and choosing a preset again brings back what is stored. It works only while the app is open and connected, and editing must be unlocked. Mapping a CC to a block's on/off switch turns the block on at half or more. The rules and port are remembered on this computer, and Disconnect stops the bridge. A checked write over USB takes about 21 ms, so a fast sweep across several parameters is limited to roughly 45 changes a second in total. The panel is not available in the browser demo; the screenshot shows it with example rules typed in and no port running.
+
+Tested: a real CC through the macOS IAC loopback port moved the reverb mix on a pedal over USB (127, 0 and 64 gave 1.0, 0.0 and 0.504) in about 41 ms each, and the value was restored. Not tested: a physical MIDI keyboard, a long run, and Bluetooth or Wi-Fi connections.
+
+**Trying MIDI without a controller.** `stompmidi` is a small command-line MIDI sender and listener (build it with `cargo build -p stompmidi`): `stompmidi ports` lists the computer's MIDI ports, `stompmidi cc --port NAME CHANNEL CC VALUE` sends a control change, `pc` a program change, `sweep` runs a CC through a range, and `listen` prints what arrives on a port. To try the bridge on a Mac with no hardware, turn on the **IAC Driver** in Audio MIDI Setup (open the MIDI Studio window and enable it), choose it as the bridge's port, add a rule for CC 1, press Start, then run `stompmidi cc --port iac 1 1 127`. The pedal's USB serial link is not a MIDI port, so `stompmidi` cannot talk to the pedal directly.
