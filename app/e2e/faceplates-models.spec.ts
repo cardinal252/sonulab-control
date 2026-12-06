@@ -94,6 +94,6 @@ test("Settings > MIDI: the live bridge says it only runs in the desktop app", as
   await openDemo(page);
   await page.getByTestId("open-settings").click();
   await page.getByRole("button", { name: "MIDI", exact: true }).or(page.getByText("MIDI", { exact: true })).first().click();
-  await expect(page.getByTestId("midi-bridge")).toContainText("Only in the desktop app");
+  await expect(page.getByTestId("midi-bridge")).toContainText("Only in the desktop and iPad apps");
   await expect(page.getByTestId("bridge-port")).toHaveCount(0);
 });
