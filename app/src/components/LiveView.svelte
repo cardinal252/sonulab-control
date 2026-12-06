@@ -7,6 +7,7 @@
   import { songName } from "../lib/library";
   import { getPref, setPref } from "../lib/prefs";
   import Dial from "./Dial.svelte";
+  import PdfView from "./PdfView.svelte";
 
   const cur = $derived.by(() => { void store.rev; return store.tree ? currentPreset(store.tree) : ""; });
   const idx = $derived.by(() => { void store.rev; return store.tree ? presetList(store.tree).find((p) => p.name === cur)?.index : undefined; });
@@ -25,7 +26,7 @@
     if (!l) return null;
     const at = l.items.findIndex((i) => i.preset === cur);
     const next = l.items.slice(at + 1).find((i) => presetList(store.tree!).some((p) => p.name === i.preset));
-    return { at, total: l.items.length, title: at >= 0 ? l.items[at].song.trim() : "", note: at >= 0 ? l.items[at].note : "", next: next ?? null };
+    return { at, total: l.items.length, title: at >= 0 ? l.items[at].song.trim() : "", note: at >= 0 ? l.items[at].note : "", pdf: at >= 0 ? l.items[at].pdf : undefined, next: next ?? null };
   });
 
   // Notes view: the song's note full screen (lyrics, a chart), with a text size that is remembered.
@@ -78,7 +79,7 @@
         <button type="button" class="slbtn" aria-label="Next song" data-testid="live-notes-next" onclick={() => store.stepSetlist(1)}>Song ▶</button>
       </div>
       <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-      <div class="sheet" bind:this={sheet} role="region" tabindex="0" aria-label="Notes" style:font-size="{SIZES[size]}px" data-testid="live-notes-text">{song.note || "No notes for this song."}</div>
+      <div class="sheet" bind:this={sheet} role="region" tabindex="0" aria-label="Notes" style:font-size="{SIZES[size]}px" data-testid="live-notes-text">{#if song.pdf}<PdfView id={song.pdf.id} name={song.pdf.name} />{#if song.note}<div class="pdfnote">{song.note}</div>{/if}{:else}{song.note || "No notes for this song."}{/if}</div>
     </main>
   {:else}
   <main>
@@ -154,6 +155,7 @@
 </div>
 
 <style>
+  .pdfnote { margin-top: 16px; white-space: pre-wrap; }
   .live { height: 100%; display: flex; flex-direction: column; background: var(--color-bg); color: var(--color-text); }
   header { flex: none; height: var(--size-toolbar); display: flex; align-items: center; justify-content: space-between; padding: 0 20px; background: var(--color-toolbar); border-bottom: 1px solid var(--hairline); }
   .status { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }

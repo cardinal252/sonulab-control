@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import fx from "../public/tree.json";
 import * as api from "./lib/api";
 import { store } from "./lib/store.svelte";
-import { mergeBridgeRules, parseBridgeRules, parseSetlists, serializeBridgeRules, serializeSetlists } from "./lib/transfer";
+import { mergeBridgeRules, parseBridgeRules, parseSetlists, parseSetlistsWithPdfs, serializeBridgeRules, serializeSetlists } from "./lib/transfer";
 import type { BridgeRule } from "./lib/prefs";
 
 const rule = (o: Partial<BridgeRule> = {}): BridgeRule => ({ channel: null, cc: 1, target: "root\\app\\reverb\\mix", min: 0, max: 100, ...o });
@@ -38,6 +38,21 @@ describe("setlist file", () => {
     const [b] = parseSetlists(serializeSetlists([a]));
     expect(b.id).not.toBe("x1");
     expect({ ...b, id: "" }).toEqual({ ...a, id: "" });
+  });
+  it("carries a song's PDF inside the file and reads it back", () => {
+    const a = { id: "x1", name: "Gig", items: [{ preset: "Clean", song: "", note: "", pdf: { id: "k", name: "chart.pdf", size: 8 } }] };
+    const text = serializeSetlists([a], new Map([["k", btoa("%PDF-1.4")]]));
+    const { lists, pdfs } = parseSetlistsWithPdfs(text);
+    const got = pdfs.get(lists[0].items[0])!;
+    expect(got.name).toBe("chart.pdf");
+    expect(new TextDecoder().decode(got.bytes)).toBe("%PDF-1.4");
+    expect(lists[0].items[0].pdf).toBeUndefined();
+  });
+  it("ignores a PDF that is not valid base64 and leaves the song", () => {
+    const text = JSON.stringify({ format: "stompstation-setlists", version: 1, setlists: [{ name: "n", items: [{ preset: "A", pdf: { name: "x.pdf", data: "not base64!!" } }] }] });
+    const { lists, pdfs } = parseSetlistsWithPdfs(text);
+    expect(lists[0].items).toHaveLength(1);
+    expect(pdfs.size).toBe(0);
   });
   it("skips malformed lists and songs", () => {
     const text = JSON.stringify({ format: "stompstation-setlists", version: 1, setlists: [{ name: "ok", items: [{ preset: "A" }, { preset: 3 }, {}] }, { name: 4, items: [] }, { name: "no items" }] });

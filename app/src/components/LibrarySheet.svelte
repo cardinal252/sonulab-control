@@ -3,7 +3,7 @@
   import { librarySheet as sheet, type LibraryTab } from "../lib/librarysheet.svelte";
   import { hardwareBlock } from "../lib/policy";
   import { SONG_NOTE_MAX, parseImport, songName } from "../lib/library";
-  import { TRANSFER_MAX_BYTES } from "../lib/transfer";
+  import { SETLIST_MAX_BYTES } from "../lib/transfer";
   import { missingModels, type DiffRow, type SnapshotDiff } from "../lib/snapshot";
   import TemplatesPane from "./TemplatesPane.svelte";
   import { currentPreset, presetLabel, presetList } from "../lib/model";
@@ -54,7 +54,7 @@
     sheet.error = "";
     for (const f of files) {
       try {
-        if (f.size > TRANSFER_MAX_BYTES) throw new Error(`${f.name} is too large.`);
+        if (f.size > SETLIST_MAX_BYTES) throw new Error(`${f.name} is too large.`);
         const ids = store.importSetlists(await f.text());
         listId = ids[0] ?? listId;
       } catch (err) { fail(err); }
@@ -189,6 +189,14 @@
                     <span class="small pn">{it.preset}{#if !exists} (not on the pedal){/if}</span>
                   </span>
                   <textarea class="snote" rows="2" aria-label="Note for {songName(it)}" placeholder="Notes (capo, tuning, cue, lyrics, chords…)" maxlength={SONG_NOTE_MAX} value={it.note} data-testid="sl-note" onchange={(e) => store.setSetlistNote(list.id, i, e.currentTarget.value)}></textarea>
+                  {#if it.pdf}
+                    <span class="pdf" data-testid="sl-pdf-name" title={it.pdf.name}>PDF: {it.pdf.name.slice(0, 24)}</span>
+                    <button type="button" class="mini" aria-label="Remove the PDF from {songName(it)}" data-testid="sl-pdf-remove" onclick={() => store.removeSetlistPdf(list.id, i)}>🗑</button>
+                  {:else}
+                    <label class="mini attach" title="Attach a PDF chart or lyrics"><span aria-hidden="true">PDF</span>
+                      <input type="file" accept="application/pdf,.pdf" class="sr" aria-label="Attach a PDF to {songName(it)}" data-testid="sl-pdf-input" onchange={(e) => { const f = e.currentTarget.files?.[0]; e.currentTarget.value = ""; if (f) void store.attachSetlistPdf(list.id, i, f); }} />
+                    </label>
+                  {/if}
                   <button type="button" class="mini" aria-label="Open the note for {songName(it)} large" title="Edit the note full size" data-testid="sl-note-expand" onclick={() => (big = i)}>⤢</button>
                   <button type="button" class="mini" aria-label="Move {songName(it)} up" disabled={i === 0} onclick={() => store.moveInSetlist(list.id, i, i - 1)}>↑</button>
                   <button type="button" class="mini" aria-label="Move {songName(it)} down" disabled={i === list.items.length - 1} onclick={() => store.moveInSetlist(list.id, i, i + 1)}>↓</button>
@@ -292,4 +300,7 @@
   .snote { flex: 2 1 200px; width: auto; resize: vertical; min-height: 36px; max-height: 40vh; font: inherit; }
   .mini { width: 32px; height: 32px; border-radius: 8px; background: var(--fill); }
   .mini:disabled { opacity: 0.35; }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; opacity: 0; }
+  .attach { position: relative; cursor: pointer; }
+  .pdf { font-size: 12px; opacity: 0.8; white-space: nowrap; }
 </style>

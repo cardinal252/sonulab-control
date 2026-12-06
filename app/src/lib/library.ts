@@ -8,7 +8,7 @@ const KEY = "stomp.library";
 /** The browser keeps about 5 MB per origin and a snapshot is a few tens of KB, so the library is capped well below that. */
 export const MAX_ENTRIES = 60;
 
-const newId = () => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
+export const newId = () => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
 
 export function loadLibrary(): LibraryEntry[] {
   try {
@@ -64,7 +64,11 @@ export { serializeSnapshot };
 /** One song: the preset it plays, an optional song title (shown instead of the preset name in Live) and a note. */
 /** Longest note on a setlist song: room for lyrics or a chord chart. */
 export const SONG_NOTE_MAX = 20000;
-export interface SetlistItem { preset: string; note: string; song: string }
+/** A PDF attached to a song (a chart, lyrics): the file itself lives in IndexedDB (see pdfstore.ts), under `id`. */
+export interface PdfRef { id: string; name: string; size: number }
+export interface SetlistItem { preset: string; note: string; song: string; pdf?: PdfRef }
+const readPdf = (v: any): PdfRef | undefined =>
+  typeof v?.id === "string" && v.id.length <= 64 && typeof v.name === "string" && Number.isFinite(v.size) ? { id: v.id, name: v.name.slice(0, 120), size: Math.max(0, Number(v.size)) } : undefined;
 /** What to call a song on screen: its title, else its preset's name. */
 export const songName = (i: SetlistItem) => i.song.trim() || i.preset;
 export interface Setlist { id: string; name: string; items: SetlistItem[] }
@@ -77,7 +81,7 @@ export function loadSetlists(device: string): SetlistState {
     const raw = JSON.parse(getPref(slKey(device)) ?? "null");
     const lists: Setlist[] = (Array.isArray(raw?.lists) ? raw.lists : []).flatMap((l: any) =>
       typeof l?.id === "string" && typeof l?.name === "string" && Array.isArray(l.items)
-        ? [{ id: l.id, name: l.name.slice(0, 60), items: l.items.flatMap((i: any) => (typeof i?.preset === "string" ? [{ preset: i.preset, note: typeof i.note === "string" ? i.note.slice(0, SONG_NOTE_MAX) : "", song: typeof i.song === "string" ? i.song.slice(0, 60) : "" }] : [])).slice(0, 200) }]
+        ? [{ id: l.id, name: l.name.slice(0, 60), items: l.items.flatMap((i: any) => (typeof i?.preset === "string" ? [{ preset: i.preset, note: typeof i.note === "string" ? i.note.slice(0, SONG_NOTE_MAX) : "", song: typeof i.song === "string" ? i.song.slice(0, 60) : "", ...(readPdf(i.pdf) ? { pdf: readPdf(i.pdf) } : {}) }] : [])).slice(0, 200) }]
         : []);
     const active = typeof raw?.active === "string" && lists.some((l) => l.id === raw.active) ? raw.active : null;
     return { lists, active };

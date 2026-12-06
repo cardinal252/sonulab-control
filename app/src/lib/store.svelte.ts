@@ -980,6 +980,8 @@ class AppStore {
   removeFromSetlist(id: string, index: number) { this.#setlists.remove(id, index); }
   moveInSetlist(id: string, from: number, to: number) { this.#setlists.move(id, from, to); }
   setSetlistNote(id: string, index: number, note: string) { this.#setlists.setNote(id, index, note); }
+  attachSetlistPdf(id: string, index: number, file: File) { return this.#setlists.attachPdf(id, index, file); }
+  removeSetlistPdf(id: string, index: number) { this.#setlists.removePdf(id, index); }
   stepSetlist(dir: -1 | 1) { return this.#setlists.step(dir); }
   exportSetlists(ids?: string[]) { return this.#setlists.exportFile(ids); }
   importSetlists(text: string) { return this.#setlists.importText(text); }
