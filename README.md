@@ -42,6 +42,12 @@ This is the browser build, which only offers the demo; the desktop and iPad apps
 
 Building from source, running the tests and the command-line tool are covered in [docs/development.md](docs/development.md).
 
+## New in 0.7.1
+
+- **Dual Amp in the Faces view:** when an amp's Dual Amp is on, its second plate is stacked under the first, so the first plate and the wires between blocks stay where they were when you switch it.
+- **IR sending shows progress:** the Send button on the Models and IRs sheet counts the chunks the pedal has acknowledged.
+- **MIDI bridge and TONE3000 fixes:** the bridge stops when the page reloads, writes at most every 40 ms and skips values the pedal already has; TONE3000 downloads are streamed to disk instead of held in memory.
+
 ## New in 0.7
 
 - **Master and Global EQ:** click the OUT tile at the end of the chain for the Master panel: volume, tempo and a four-band Global EQ you drag on a response curve.
@@ -88,7 +94,7 @@ The Global EQ applies to the whole pedal rather than to one preset, so changing 
 
 ![Master panel with the Global EQ curve](docs/screenshots/master-global-eq.png)
 
-The Global EQ's parameters were read from a real pedal, but changing them from this app has not been tried on one. The Rust simulator does not have them yet; the browser demo does. See [docs/write-policy.md](docs/write-policy.md).
+The Global EQ's parameters were read from a real pedal (firmware 2.2.4), and the project author has tried it on one (see the [changelog](CHANGELOG.md)); other firmware versions and platforms are untested. The Rust simulator does not have them yet; the browser demo does. See [docs/write-policy.md](docs/write-policy.md).
 
 | Tablet / iPad | Phone |
 |---|---|
@@ -125,6 +131,10 @@ A block can run alongside the next one instead of after it: right-click it and c
 | Faces | Parallel in Faces |
 |---|---|
 | ![Chain Faces view](docs/screenshots/chain-faces.png) | ![Chain Faces view: parallel blocks stacked](docs/screenshots/chain-faces-parallel.png) |
+
+With **Dual Amp** on, the second amp's plate is stacked under the first in the strip, with its own switch, and the rest of the chain stays level.
+
+![Faces view: the amp with its Dual Amp plate stacked below](docs/screenshots/chain-faces-dual.png)
 
 ### Settings
 
