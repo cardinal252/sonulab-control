@@ -27,12 +27,12 @@ stomp-core = { path = "../../crates/core", default-features = false, features = 
 # Bluetooth LE works everywhere except Android.
 [target.'cfg(not(target_os = "android"))'.dependencies]
 stomp-core = { path = "../../crates/core", default-features = false, features = ["ble"] }
+# MIDI input for the bridge (any CC to any parameter): CoreMIDI (macOS and iOS), WinMM and ALSA. Android has no backend.
+midir = "0.11"
 
 # USB serial exists on desktop only.
 [target.'cfg(not(any(target_os = "ios", target_os = "android")))'.dependencies]
 stomp-core = { path = "../../crates/core", default-features = false, features = ["serial"] }
-# MIDI input for the bridge (any CC to any parameter): CoreMIDI, WinMM and ALSA exist on desktop only.
-midir = "0.11"
 # Opens the system browser for the TONE3000 sign-in.
 open = "5"
 

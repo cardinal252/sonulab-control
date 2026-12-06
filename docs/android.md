@@ -24,3 +24,6 @@ The output is an unsigned APK under `src-tauri/gen/android/app/build/outputs/apk
 ## Known gaps
 - Never run on a device or emulator yet.
 - mDNS discovery may need a Wi-Fi multicast lock on real devices (the manifest has the permissions; the lock is not taken). Entering the pedal's address by hand works regardless.
+
+## MIDI bridge
+Android has no MIDI input yet: `midir` has no Android backend, so the Settings > MIDI bridge reports that it is not available. It would need Android's MIDI API through a Kotlin or JNI plugin.

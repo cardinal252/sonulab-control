@@ -79,6 +79,7 @@ targets:
         embed: false
       - sdk: CoreBluetooth.framework
       - sdk: CoreGraphics.framework
+      - sdk: CoreMIDI.framework
       - sdk: Metal.framework
       - sdk: MetalKit.framework
       - sdk: QuartzCore.framework

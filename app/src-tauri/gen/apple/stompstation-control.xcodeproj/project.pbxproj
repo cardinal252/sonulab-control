@@ -16,6 +16,7 @@
 		94F781E14B62D1D6091441C4 /* CoreGraphics.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 3673672208DD4975D53745F4 /* CoreGraphics.framework */; };
 		AC5985D6460FCB626F2F8237 /* assets in Resources */ = {isa = PBXBuildFile; fileRef = 02924B3B07209191C3070199 /* assets */; };
 		CBCB7DEBE78E13D6BDD37E4B /* WebKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 9D40EA3139D67BC9FA7B9151 /* WebKit.framework */; };
+		D068AD185531D578C38148C9 /* CoreMIDI.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 7571221734A2F08D79261A3B /* CoreMIDI.framework */; };
 		D38B46D9CABA37EB42857079 /* UIKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 4C6E2BA590E84B5E961E38D9 /* UIKit.framework */; };
 		D6D5020A19EA43C641740814 /* MetalKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 8F953CB4F6ED5FC735C3DD2D /* MetalKit.framework */; };
 		EE6FA69E07497FB6D3997EA4 /* CoreBluetooth.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = AF14D360812F3BBB5A82E649 /* CoreBluetooth.framework */; };
@@ -37,6 +38,8 @@
 		9B6139A4D8951E0E2EE423A4 /* bindings.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = bindings.h; sourceTree = "<group>"; };
 		9D40EA3139D67BC9FA7B9151 /* WebKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = WebKit.framework; path = System/Library/Frameworks/WebKit.framework; sourceTree = SDKROOT; };
 		ABC9EEB73A898626A8C968C2 /* Security.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Security.framework; path = System/Library/Frameworks/Security.framework; sourceTree = SDKROOT; };
+		748E6DE4F60F00CF490F181C /* device.rs */ = {isa = PBXFileReference; path = device.rs; sourceTree = "<group>"; };
+		7571221734A2F08D79261A3B /* CoreMIDI.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = CoreMIDI.framework; path = System/Library/Frameworks/CoreMIDI.framework; sourceTree = SDKROOT; };
 		AF14D360812F3BBB5A82E649 /* CoreBluetooth.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = CoreBluetooth.framework; path = System/Library/Frameworks/CoreBluetooth.framework; sourceTree = SDKROOT; };
 		B24889239604BF72E04E578A /* Metal.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Metal.framework; path = System/Library/Frameworks/Metal.framework; sourceTree = SDKROOT; };
 		BB559B16EB24D34C79ABF22A /* main.rs */ = {isa = PBXFileReference; path = main.rs; sourceTree = "<group>"; };
@@ -66,6 +69,7 @@
 /* Begin PBXGroup section */
 		205CEF9472E98D4918E62D80 /* stompstation-control */ = {
 			isa = PBXGroup;
+				D068AD185531D578C38148C9 /* CoreMIDI.framework in Frameworks */,
 			children = (
 				8B723196D4D281C998FF7919 /* main.mm */,
 				3F32AA9970B7AE97D05D7B6E /* bindings */,
@@ -139,6 +143,7 @@
 		C442D1C855493A56338CDD51 /* src */ = {
 			isa = PBXGroup;
 			children = (
+				7571221734A2F08D79261A3B /* CoreMIDI.framework */,
 				6C3A32705C0BF3785D68FF96 /* lib.rs */,
 				BB559B16EB24D34C79ABF22A /* main.rs */,
 			);

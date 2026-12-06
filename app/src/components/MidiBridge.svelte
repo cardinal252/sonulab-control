@@ -21,7 +21,7 @@
 <div data-testid="midi-bridge" class="wrap">
   <h3>MIDI bridge (live)</h3>
   {#if !desktop}
-    <div class="card"><div class="row"><span class="grow">Only in the desktop app: it listens on a MIDI port of this computer.</span></div></div>
+    <div class="card"><div class="row"><span class="grow">Only in the desktop and iPad apps: it listens on a MIDI port of this device.</span></div></div>
   {:else}
     <div class="card">
       <div class="row">

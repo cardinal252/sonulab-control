@@ -30,9 +30,9 @@ afterEach(async () => {
 });
 
 describe("in the browser", () => {
-  it("says it only works in the desktop app", () => {
+  it("says it only works in the desktop and iPad apps", () => {
     render(MidiBridge);
-    expect(screen.getByTestId("midi-bridge").textContent).toMatch(/Only in the desktop app/);
+    expect(screen.getByTestId("midi-bridge").textContent).toMatch(/Only in the desktop and iPad apps/);
     expect(screen.queryByTestId("bridge-port")).toBeNull();
   });
 });

@@ -230,12 +230,12 @@ impl BridgeState {
     }
 }
 
-#[cfg(not(any(target_os = "ios", target_os = "android")))]
+#[cfg(not(target_os = "android"))]
 type Conn = midir::MidiInputConnection<()>;
-#[cfg(any(target_os = "ios", target_os = "android"))]
+#[cfg(target_os = "android")]
 type Conn = ();
 
-#[cfg(not(any(target_os = "ios", target_os = "android")))]
+#[cfg(not(target_os = "android"))]
 fn input_names() -> Result<Vec<String>, String> {
     let m = midir::MidiInput::new("stompstation-control").map_err(|e| e.to_string())?;
     Ok(m.ports()
@@ -244,7 +244,7 @@ fn input_names() -> Result<Vec<String>, String> {
         .collect())
 }
 
-#[cfg(not(any(target_os = "ios", target_os = "android")))]
+#[cfg(not(target_os = "android"))]
 fn connect(port: &str, shared: Arc<Shared>) -> Result<Conn, String> {
     let mut m = midir::MidiInput::new("stompstation-control").map_err(|e| e.to_string())?;
     m.ignore(midir::Ignore::All);
@@ -257,14 +257,14 @@ fn connect(port: &str, shared: Arc<Shared>) -> Result<Conn, String> {
         .map_err(|e| e.to_string())
 }
 
-#[cfg(any(target_os = "ios", target_os = "android"))]
+#[cfg(target_os = "android")]
 fn input_names() -> Result<Vec<String>, String> {
-    Err("MIDI input is not available on this platform yet".into())
+    Err("MIDI input is not available on Android yet".into())
 }
 
-#[cfg(any(target_os = "ios", target_os = "android"))]
+#[cfg(target_os = "android")]
 fn connect(_port: &str, _shared: Arc<Shared>) -> Result<Conn, String> {
-    Err("MIDI input is not available on this platform yet".into())
+    Err("MIDI input is not available on Android yet".into())
 }
 
 /// Turn what a flush produced into events for the screen. Problems are throttled to one per `ERROR_EVERY`.
@@ -642,7 +642,7 @@ mod tests {
 
     /// Listing inputs needs a MIDI service, which a headless machine may not have: either answer is fine, and a
     /// port that does not exist is never connected.
-    #[cfg(not(any(target_os = "ios", target_os = "android")))]
+    #[cfg(not(target_os = "android"))]
     #[test]
     fn listing_ports_works_and_an_unknown_port_is_not_connected() {
         let _ = input_names();
@@ -650,9 +650,9 @@ mod tests {
         assert!(r.is_err());
     }
 
-    #[cfg(any(target_os = "ios", target_os = "android"))]
+    #[cfg(target_os = "android")]
     #[test]
-    fn mobile_has_no_midi_input_yet() {
+    fn android_has_no_midi_input_yet() {
         assert!(input_names().is_err());
         assert!(connect("x", Arc::new(Shared::default())).is_err());
     }
