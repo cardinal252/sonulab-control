@@ -1,5 +1,5 @@
 // Open/closed state of the Library sheet (snapshots, changes since saved, setlists). UI only.
-export type LibraryTab = "library" | "changes" | "setlists";
+export type LibraryTab = "library" | "changes" | "setlists" | "templates";
 
 class LibrarySheet {
   open = $state(false);

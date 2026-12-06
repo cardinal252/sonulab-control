@@ -44,3 +44,10 @@ describe("knob assignment and preset store", () => {
     expect(hardwareBlock("usb", "value", "root\\app\\gate\\threshold")).toBeNull();
   });
 });
+
+describe("effect templates", () => {
+  it("are simulator only on a pedal until tried there (their writes are ordinary values, but the recall as a whole is not confirmed)", () => {
+    expect(hardwareBlock("sim", "blockTemplate")).toBeNull();
+    for (const src of ["usb", "ble", "wifi"]) expect(hardwareBlock(src, "blockTemplate")).toContain("simulator only");
+  });
+});

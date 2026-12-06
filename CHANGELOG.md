@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.7.2 - 2026-12-06
+
+### Added
+- **Effect templates:** keep one effect's settings (say a delay) from its **Templates** menu and recall them onto the same kind of effect in any preset, or add one from Add effect, which places a free block and applies the settings. Library > Effects renames, exports, imports and deletes them. Behind Settings > About > Development features, and simulator only until tried on a pedal (docs/write-policy.md).
+
+### Internal
+- More guards and tests for the MIDI bridge, tuner, core client and Tauri commands; a Faces end-to-end test.
+
 ## 0.7.1 - 2026-12-06
 
 ### Changed

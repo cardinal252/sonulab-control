@@ -10,6 +10,8 @@ import { UndoCompare } from "./undo.svelte";
 import { pathLabel, type Snapshot } from "./snapshot";
 import { loadSetlists } from "./library";
 import { SnapshotLibrary } from "./library.svelte";
+import { Templates } from "./templates.svelte";
+import type { BlockTemplate, TemplateEntry } from "./blockTemplate";
 import { Setlists } from "./setlists.svelte";
 import { MidiBridge } from "./bridge.svelte";
 import { KNOB_CONTROLLERS } from "./live";
@@ -935,6 +937,28 @@ class AppStore {
   cancelBackup() { this.#library.cancelBackup(); }
   backupAll() { return this.#library.backupAll(); }
   exportBackup() { return this.#library.exportBackup(); }
+
+  // ---- Effect templates (templates.svelte.ts) ----
+  readonly #templates = new Templates({
+    tree: () => this.tree, version: () => this.version, source: () => this.source, editing: () => this.editing,
+    setNotice: (t) => { this.notice = t; },
+    requireEditing: (what) => this.requireEditing(what),
+    addBlock: (slot, entry, wire) => this.addBlock(slot, entry, wire),
+    recall: (entry, target) => this.#undo.recallTemplate(entry, target),
+  });
+  get templates() { return this.#templates.entries; }
+  set templates(v) { this.#templates.entries = v; }
+  get templateError() { return this.#templates.error; }
+  set templateError(v) { this.#templates.error = v; }
+  get templateLimit() { return this.#templates.limit; }
+  saveTemplate(path: string, name: string, includePower = false) { return this.#templates.save(path, name, includePower); }
+  addTemplates(items: BlockTemplate[]) { return this.#templates.add(items); }
+  deleteTemplate(id: string) { this.#templates.delete(id); }
+  renameTemplate(id: string, name: string) { this.#templates.rename(id, name); }
+  exportTemplate(t: BlockTemplate) { return this.#templates.export(t); }
+  templateBlocked() { return this.#templates.blocked(); }
+  recallTemplate(entry: TemplateEntry, target: string) { return this.#undo.recallTemplate(entry, target); }
+  placeTemplate(entry: TemplateEntry, slot: number, wire?: number) { return this.#templates.place(entry, slot, wire); }
 
   // ---- Setlists (setlists.svelte.ts) ----
   readonly #setlists = new Setlists({

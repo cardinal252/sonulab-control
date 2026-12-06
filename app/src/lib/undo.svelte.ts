@@ -5,6 +5,7 @@ import { ROUTER, chainFromValue, type Chain } from "./chain";
 import { EditHistory } from "./history";
 import { currentPreset, presetList as presetListOf, presetSlots, type Tree } from "./model";
 import { hardwareBlock } from "./policy";
+import { planRecall, type TemplateEntry } from "./blockTemplate";
 import { captureSnapshot, diffSnapshots, pathLabel, planApply, type ApplyPlan, type Snapshot, type SnapshotDiff } from "./snapshot";
 import type { Source } from "./api";
 
@@ -257,6 +258,32 @@ export class UndoCompare {
     h.setNotice(ok
       ? `Applied “${snap.name}”: ${plan.writes.length + plan.models.length} values${plan.router !== null ? " and the chain" : ""}${plan.skipped.length ? `, ${plan.skipped.length} skipped` : ""}. Save to keep it.`
       : `Applying “${snap.name}” stopped early; undo puts back what was changed.`);
+    return ok;
+  }
+
+  /**
+   * Make the block at `target` sound like the template (only what differs). One undo step; leaves the preset edited.
+   * Models are only chosen in the simulator (they are listed as skipped on a pedal). Simulator only until tried on a pedal.
+   */
+  async recallTemplate(entry: TemplateEntry, target: string): Promise<boolean> {
+    const h = this.#host;
+    const tree = h.tree();
+    if (!tree || !h.requireEditing("recall effect templates")) return false;
+    const blocked = hardwareBlock(h.source(), "blockTemplate");
+    if (blocked) { h.setNotice(blocked); return false; }
+    if (h.busy()) return false;
+    let plan: ApplyPlan;
+    try { plan = this.#allowedPlan(planRecall(tree, entry.template, target)); } catch (e) { h.setNotice(e instanceof Error ? e.message : String(e)); return false; }
+    const changes = this.#planChanges(plan);
+    const before = changes.map((c) => ({ path: c.path, before: structuredClone(tree.get(c.path)?.value) }));
+    const ok = await this.#replay(changes);
+    const after = before.map((b) => ({ ...b, after: structuredClone(tree.get(b.path)?.value) }));
+    if (after.length) { this.history.recordMany(after, `Recall “${entry.template.name}”`); h.setDirty(true); this.recorded(); }
+    const n = plan.writes.length + plan.models.length;
+    const skipped = plan.skipped.length ? `, ${plan.skipped.length} skipped` : "";
+    h.setNotice(ok
+      ? (n ? `Recalled “${entry.template.name}”: ${n} value${n === 1 ? "" : "s"}${skipped}. Save to keep it.` : `“${entry.template.name}” already matches${skipped}.`)
+      : `Recalling “${entry.template.name}” stopped early; undo puts back what was changed.`);
     return ok;
   }
 
