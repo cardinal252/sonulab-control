@@ -354,7 +354,7 @@ mod tests {
             a.extend(args(NO_SUCH_PORT));
             run(a).unwrap_err()
         };
-        // either there are no MIDI ports at all, or none matches: never a send
+        // either there is no MIDI service at all (a CI runner without ALSA sequencer), no ports, or none matches: never a send
         for cmd in [
             &["cc", "1", "2", "3"][..],
             &["pc", "1", "2"],
@@ -363,7 +363,9 @@ mod tests {
         ] {
             let e = with_port(cmd);
             assert!(
-                e.contains("no MIDI ports") || e.contains("no port matches"),
+                e.contains("no MIDI ports")
+                    || e.contains("no port matches")
+                    || e.contains("could not be initialized"),
                 "{e}"
             );
         }
