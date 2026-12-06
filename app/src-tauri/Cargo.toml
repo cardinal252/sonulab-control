@@ -19,7 +19,7 @@ serde_json = "1"
 # TONE3000 sign-in and downloads (src/tone3000.rs).
 ureq = "3"
 sha2 = "0.11"
-base64 = "0.22"
+base64 = "0.23"
 getrandom = "0.3"
 # Wi-Fi / Ethernet (TCP + mDNS discovery) works everywhere.
 stomp-core = { path = "../../crates/core", default-features = false, features = ["wifi"] }
