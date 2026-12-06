@@ -18,6 +18,8 @@
   import { onMount } from "svelte";
   import { ACCENTS, THEMES, type Theme } from "../lib/prefs";
   import Segmented from "./Segmented.svelte";
+  import { updates } from "../lib/updates.svelte";
+  import { inTauri } from "../lib/api";
 
   const sections = $derived(store.tree ? settingsSections(store.tree) : []);
   const section = $derived(sections[store.settingsSection] ?? sections[0]);
@@ -182,6 +184,19 @@
             <div class="row"><span class="lbl">Firmware</span><span class="val">{sys("_ver")}</span></div>
             <div class="row"><span class="lbl">Device ID</span><span class="val" data-testid="device-id">{deviceId}</span></div>
           </div></div>
+          {#if inTauri()}
+            <div><h3>Updates</h3><div class="card" data-testid="updates">
+              <div class="row"><span class="lbl">Check for updates at start</span><Switch on={updates.auto} label="Check for updates at start" testid="update-auto" onchange={(v) => updates.setAuto(v)} /></div>
+              <div class="row">
+                <span class="lbl" data-testid="update-status">{updates.available ? `Version ${updates.available.version} is available` : updates.status || "Nothing downloads until you ask."}</span>
+                {#if updates.available}
+                  <button type="button" class="upbt primary" data-testid="update-install" disabled={updates.installing} onclick={() => updates.install()}>{updates.installing ? "Installing…" : "Install and restart"}</button>
+                {:else}
+                  <button type="button" class="upbt" data-testid="update-check" disabled={updates.checking} onclick={() => updates.check()}>{updates.checking ? "Checking…" : "Check now"}</button>
+                {/if}
+              </div>
+            </div>{#if updates.available?.notes}<p class="note" data-testid="update-notes">{updates.available.notes}</p>{/if}</div>
+          {/if}
           <div><h3>Diagnostics</h3><div class="card"><Diagnostics /></div></div>
           <div><h3>Development</h3><div class="card">
             <div class="row" data-testid="dev-row"><span class="lbl">Development features</span><Switch on={store.devMode} label="Development features" testid="dev-switch" onchange={(v) => store.setDevMode(v)} /></div>
@@ -283,6 +298,9 @@
   .btns { margin-top: 18px; display: flex; flex-direction: column; gap: 8px; }
   .bt { height: var(--size-touch); border-radius: 10px; background: var(--fill); font-size: 15px; }
   .bt.primary { background: var(--color-accent); color: var(--color-white); font-weight: 600; }
+  .upbt { margin-left: auto; height: 34px; padding: 0 14px; border-radius: 9px; background: var(--fill); font-size: 14px; }
+  .upbt.primary { background: var(--color-accent); color: var(--color-white); font-weight: 600; }
+  .upbt:disabled { opacity: 0.45; }
   .bt.red { color: var(--color-danger); } .bt:disabled { opacity: 0.45; }
   @media (max-width: 899px) { nav { width: 150px; } .side { width: 80px; } main { padding: 20px 16px; } }
 </style>

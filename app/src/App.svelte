@@ -20,10 +20,12 @@
   import { shortcutFor } from "./lib/shortcuts";
   import { librarySheet } from "./lib/librarysheet.svelte";
   import { models } from "./lib/models.svelte";
+  import { updates } from "./lib/updates.svelte";
 
   onMount(() => {
     // Desktop app: try the pedal straight away; the connect screen shows if it is not there.
     if (inTauri()) void store.connect("usb");
+    if (inTauri() && updates.auto) void updates.check(true);
     // Closing the window with unsaved edits asks first (desktop app), or lets the browser warn.
     let unlisten: (() => void) | undefined;
     let gone = false;

@@ -2,6 +2,7 @@
   import { store } from "../lib/store.svelte";
   import { viewport } from "../lib/viewport.svelte";
   import { formatFloat } from "../lib/model";
+  import { sourceLabel } from "../lib/api";
   import Slider from "./Slider.svelte";
   import EditToggle from "./EditToggle.svelte";
   const volume = $derived(store.tree?.get("root\\app\\output\\vol"));
@@ -27,6 +28,21 @@
     <div class="tempo"><span class="lbl">Preset tempo</span><span class="val t" data-testid="tempo">{bpm(ptempo)}</span></div>
   {/if}
   <span class="grow"></span>
+  {#if store.source}
+    <span class="src" data-testid="conn-icon" data-source={store.source} title={sourceLabel(store.source)} role="img" aria-label={`Connection: ${sourceLabel(store.source)}`}>
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        {#if store.source === "usb"}
+          <circle cx="6" cy="14" r="2.5" /><path d="M8.5 14H20" /><path d="M10 14l3-6h4" /><path d="M13 14l3 5h3" /><path d="M17 6.5v3" /><rect x="19" y="17" width="3" height="3" />
+        {:else if store.source === "ble"}
+          <path d="M7 7l10 10-5 4V3l5 4L7 17" />
+        {:else if store.source === "wifi"}
+          <path d="M2 9a15 15 0 0 1 20 0" /><path d="M5.5 12.5a10 10 0 0 1 13 0" /><path d="M9 16a5 5 0 0 1 6 0" /><path d="M12 19.5h.01" />
+        {:else}
+          <rect x="3" y="5" width="18" height="12" rx="2" /><path d="M8 21h8M12 17v4" />
+        {/if}
+      </svg>
+    </span>
+  {/if}
   <div class="lock"><button type="button" class="pill-btn tuner" data-testid="tuner" onclick={() => store.openTuner()}>Tuner</button><EditToggle /></div>
 </footer>
 
@@ -35,6 +51,7 @@
   .lvl { display: flex; align-items: center; gap: 12px; flex: 0 1 340px; min-width: 0; }
   .grow { flex: 1; }
   .lock { margin-left: auto; display: flex; align-items: center; gap: 8px; }
+  .src { display: inline-flex; align-items: center; color: var(--muted); }
   .lbl { color: var(--muted); white-space: nowrap; }
   .ctl { flex: 1; min-width: 0; }
   .val { width: 56px; text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }

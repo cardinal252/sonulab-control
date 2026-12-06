@@ -9,6 +9,7 @@ mod export;
 mod session;
 mod tone3000;
 mod tuner;
+mod updater;
 
 use device::*;
 use diagnostics::*;
@@ -40,11 +41,14 @@ pub fn run() {
     let builder = tauri::Builder::default();
     #[cfg(desktop)]
     let builder = builder.plugin(tauri_plugin_dialog::init());
+    #[cfg(desktop)]
+    let builder = builder.plugin(tauri_plugin_updater::Builder::new().build());
     builder
         .manage(AppState::default())
         .manage(TunerPoll::default())
         .manage(bridge::BridgeState::default())
         .manage(tone3000::Tone3000State::default())
+        .manage(updater::UpdateState::default())
         .on_page_load(|webview, payload| {
             // A (re)load throws away the page's tuner and bridge listeners: stop the poll thread and the MIDI
             // bridge they fed, so nothing keeps writing to the pedal with no screen to show it.
@@ -111,6 +115,8 @@ pub fn run() {
             tone3000::tone3000_library_delete,
             tone3000::tone3000_open_library,
             tone3000::tone3000_open_url,
+            updater::update_check,
+            updater::update_install,
             send_midi,
             disconnect
         ])

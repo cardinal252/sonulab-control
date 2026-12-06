@@ -10,6 +10,12 @@ assignment and Settings actions are hidden on a pedal; if they show with Develop
 - [ ] `pnpm design:check`, `pnpm check`, `pnpm test`, `pnpm build` (in `app/`)
 - [ ] Version is the same in `Cargo.toml`, `app/src-tauri/tauri.conf.json`, `app/package.json`, and the tag
 
+## Updates (desktop)
+- [ ] Repo secret `TAURI_SIGNING_PRIVATE_KEY` is set (`..._PASSWORD` only if the key has one; GitHub cannot store an empty secret, and an unset one reads as empty); the public key in `tauri.conf.json` matches it. Losing the key means installed apps can never update
+- [ ] Publish the draft release (the feed is `releases/latest/download/latest.json`; a draft is invisible to it)
+- [ ] From the previous version: Settings > About > Updates > Check now offers the new one; Install and restart relaunches into it. Unverified until a real release has been through this
+- [ ] iPad and Android do not self-update (TestFlight and the APK are manual)
+
 ## Connect
 - [ ] Connect via USB: the preset list and chain appear; the About page shows a masked id (last four characters only)
 - [ ] Disconnect and reconnect works; Disconnect with unsaved edits asks first

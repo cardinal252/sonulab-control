@@ -99,3 +99,7 @@ export const loadBridge = (): BridgePrefs => {
   } catch { return { port: "", rules: [] }; }
 };
 export const saveBridge = (v: BridgePrefs) => set("stomp.bridge", JSON.stringify(v));
+
+/** Look for a new version when the desktop app starts (default on). Nothing is downloaded without asking. */
+export const loadAutoUpdate = (): boolean => get("stomp.autoUpdate") !== "off";
+export const saveAutoUpdate = (v: boolean) => set("stomp.autoUpdate", v ? "on" : "off");

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.7.5 - 2026-12-06
+
+### Added
+- **In-app updates (desktop):** Settings > About > Updates checks the GitHub release feed and installs a newer version on request (nothing downloads until you ask). Updates are accepted only if signed with the project key; release builds now sign them. Needs a published (not draft) release to be seen. The iPad and Android apps still update through TestFlight and the APK. Not yet tried end to end: the first real update will be from 0.7.5 to the next release.
+
 ## 0.7.4 - 2026-12-06
 
 ### Fixed
