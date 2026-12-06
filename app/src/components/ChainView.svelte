@@ -7,11 +7,14 @@
   import Segmented from "./Segmented.svelte";
 </script>
 
-<div class="pick" data-testid="chain-view-pick">
+<div class="pick" class:ongrid={!store.facesView} data-testid="chain-view-pick">
   <Segmented options={["Grid", "Faces"]} value={store.chainView === "faces" ? "Faces" : "Grid"} label="Chain view" onpick={(o) => store.setChainView(o === "Faces" ? "faces" : "grid")} />
 </div>
 {#if store.facesView}<ChainFaces />{:else}<ChainStrip />{/if}
 
 <style>
   .pick { display: flex; width: 200px; margin: 8px 16px 0 auto; flex: none; }
+  /* In the grid it sits on the "Signal chain" caption row, so choosing between the views costs the chain no height
+     (the last row must stay clear of the bottom bar for touch drags). Faces has its own rail: no overlap there. */
+  .pick.ongrid { margin-bottom: -52px; position: relative; z-index: 3; }
 </style>
