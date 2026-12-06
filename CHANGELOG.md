@@ -11,6 +11,16 @@
 - **Setlist picker in Live:** choose which setlist is in Live, or none to step through the presets, without leaving Live.
 - **Faces view of the signal chain:** a Grid / Faces toggle above the chain (remembered). Faces shows every block as its faceplate, in signal order, in a sideways-scrolling strip: the centred plate snaps in, a chip rail jumps to a block, and the arrows or arrow keys step along. Plates are drawn at 75 % with zoom buttons (50 % to 125 %, or Ctrl/Cmd and the wheel). Blocks in parallel stack in one column, each with its own connector to a bus on either side. Cab IR is drawn as a speaker. Design: `design/ChainScroll.dc.html`.
 
+### Fixed
+- Faces view: the Dual Amp's second plate is stacked below the first, and switching a block on or off no longer moves its plate or the wires between columns.
+- MIDI bridge: stops on a page reload, does not write to a link already marked broken, writes at most every 40 ms, skips values the pedal already has, and uses less CPU while idle.
+- TONE3000: downloads stream to a file instead of memory, the screen reuses the tone it already fetched, and status, library and delete no longer block the interface.
+- The tuner and bridge listeners are released when a start fails or is replaced.
+- Sending an IR shows progress on the Send button (each acknowledged chunk).
+
+### Internal
+- The Tauri shell, the TONE3000 module, the core client and the UI store are split into smaller modules; no change in behaviour.
+
 ## 0.6.0 - 2026-12-06
 
 ### Added
