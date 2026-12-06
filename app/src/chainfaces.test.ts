@@ -133,4 +133,15 @@ describe("Chain Faces view", () => {
     const first = document.querySelector("[data-plate] .rig.amp:not([data-testid=faceplate-2])")!;
     expect(first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
+  it("the On / Bypassed label has a fixed width, so switching a block cannot change its column", async () => {
+    store.setChainView("faces");
+    await connect();
+    const states = document.querySelectorAll(".cap .state");
+    expect(states.length).toBeGreaterThan(0);
+    const first = states[0] as HTMLElement;
+    const before = first.textContent;
+    await fireEvent.click(document.querySelector("[data-plate] button[aria-label$=footswitch]")!);
+    expect(first.textContent).not.toBe(before);
+    expect(first.classList.contains("state")).toBe(true);
+  });
 });

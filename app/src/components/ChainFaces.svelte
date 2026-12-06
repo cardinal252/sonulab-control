@@ -66,7 +66,8 @@
     }
     ro?.observe(node);
     measure();
-    return { update: measure, destroy: () => ro?.disconnect() };
+    const raf = requestAnimationFrame(measure); // once more after the first paint (fonts, images), so nothing settles later
+    return { update: measure, destroy: () => { cancelAnimationFrame(raf); ro?.disconnect(); } };
   }
 
   // Zoom: plates are drawn at 75 % of their full size; the buttons (or ctrl + wheel) step through these.
@@ -153,7 +154,7 @@
                 </div>
                 <div class="cap">
                   <b>{p.n}. {p.name}</b>
-                  <span>{p.on === null ? "" : p.on ? "On" : "Bypassed"}</span>
+                  <span class="state">{p.on === null ? "" : p.on ? "On" : "Bypassed"}</span>
                   <button type="button" class="open" onclick={() => store.select(p.path)} data-testid="face-open">Open panel</button>
                 </div>
                 {#if d}
@@ -211,6 +212,8 @@
   .col { display: flex; flex-direction: column; align-items: center; gap: 12px; opacity: 0.6; transition: opacity 0.2s; }
   .slot.cur .col { opacity: 1; }
   .cap { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 10px; align-items: center; font-size: 12px; color: var(--color-text-secondary); max-width: 300px; }
+  /* "On" and "Bypassed" take the same room, so switching a block never changes its column's width */
+  .state { display: inline-block; min-width: 8ch; text-align: center; }
   .cap b { color: var(--color-text); font-weight: 600; }
   .dual { display: flex; flex-direction: column; align-items: center; gap: 12px; }
   .dualhead { display: flex; align-items: center; gap: 10px; font-size: 12px; color: var(--color-text-secondary); }
