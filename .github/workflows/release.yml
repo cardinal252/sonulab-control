@@ -31,6 +31,8 @@ concurrency:
 
 env:
   NODE_VERSION: 24
+  # TONE3000's publishable key (client id), baked into the build so sign-in works. Not the secret key.
+  TONE3000_CLIENT_ID: ${{ secrets.TONE3000_CLIENT_ID }}
 
 jobs:
   prepare:
