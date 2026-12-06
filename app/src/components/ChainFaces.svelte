@@ -174,13 +174,13 @@
 </section>
 
 <style>
-  .faces { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 12px; padding-top: 12px; }
-  .top { display: flex; align-items: center; gap: 12px; padding: 0 16px; flex: none; }
-  .rail { display: flex; gap: 6px; flex: 1; min-width: 0; overflow-x: auto; }
+  .faces { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 8px; padding-top: 4px; }
+  .top { display: flex; align-items: flex-start; gap: 12px; padding: 0 16px; flex: none; }
+  .rail { display: flex; gap: 6px; flex: 1; min-width: 0; overflow-x: auto; padding-bottom: 6px; }
   .zoom { display: flex; align-items: center; gap: 2px; flex: none; }
   .zoom button { width: 44px; height: 44px; border-radius: 10px; background: var(--color-surface); border: 1px solid var(--color-separator); color: var(--color-text); font-size: 20px; }
   .zoom button:disabled { opacity: 0.3; }
-  .zoom output { min-width: 48px; text-align: center; font-size: 12px; color: var(--color-text-secondary); font-variant-numeric: tabular-nums; }
+  .zoom output { line-height: 44px; min-width: 48px; text-align: center; font-size: 12px; color: var(--color-text-secondary); font-variant-numeric: tabular-nums; }
   .chip { flex: 1 0 96px; min-width: 0; min-height: 44px; display: flex; align-items: center; gap: 8px; padding: 0 10px; border-radius: var(--radius-tile); background: var(--color-surface); border: 1px solid var(--color-separator); color: var(--color-text); font-size: 12px; }
   .chip i { width: 8px; height: 8px; border-radius: 50%; background: var(--cat); flex: none; }
   .chip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
