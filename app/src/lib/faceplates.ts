@@ -28,6 +28,10 @@ export interface Face {
   treadle?: string;
   /** One big semitone knob (Virtual Capo). */
   big?: boolean;
+  /** Amp only: the Dual Amp (`nam2`) drawn as its own plate under this one; absent when the pedal has none. */
+  second?: Face;
+  /** Amp only: the Dual Amp's enable, model and the two pan nodes, which the panel draws between the plates. */
+  dual?: { power: string; model?: string; pans: string[] };
 }
 
 /** Which amp the model name looks like; any other named model gets the generic one, null only when there is no model. */
@@ -74,7 +78,22 @@ export function faceFor(tree: Tree, shown: string, title: string): Face | null {
   if (key === "amp") {
     const family = ampFamily(tree.get(`${shown}\\model`)?.value);
     const knobs = pick(AMP);
-    return family && knobs.length ? { kind: "amp", family, cat, title, tag: "AMP", knobs } : null;
+    if (!family || !knobs.length) return null;
+    const face: Face = { kind: "amp", family, cat, title, tag: "AMP", knobs };
+    const two = tree.get(`${shown}\\nam2`) ? faceFor(tree, `${shown}\\nam2`, "Dual Amp") : null;
+    if (two) {
+      face.second = two;
+      const pans = ["pan1", "pan2"].flatMap((r) => tree.get(`${shown}\\nam2\\${r}`) ? [`${shown}\\nam2\\${r}`] : []);
+      face.dual = { power: `${shown}\\nam2`, model: tree.get(`${shown}\\nam2\\model`)?.path, pans };
+    }
+    return face;
+  }
+  if (key === "nam2") {
+    // The second amp of the Dual Amp: same five controls, but the model is its own, so its own family.
+    // No model chosen yet (a fresh Dual Amp): draw the British one rather than nothing.
+    const family = ampFamily(tree.get(`${shown}\\model`)?.value) ?? "british";
+    const knobs = pick(AMP);
+    return knobs.length ? { kind: "amp", family, cat: blockCategory(shown.slice(0, shown.lastIndexOf("\\"))), title, tag: "AMP 2", knobs } : null;
   }
   if (key === "wfolder") {
     const pos = tree.get(`${shown}\\pos`);
@@ -99,4 +118,11 @@ export function faceFor(tree: Tree, shown: string, title: string): Face | null {
 }
 
 /** Every node path a faceplate draws, so the panel below does not list them twice. */
-export const facePaths = (f: Face): Set<string> => new Set([...f.knobs.map((k) => k.path), ...(f.treadle ? [f.treadle] : []), ...(f.level ? [f.level] : [])]);
+export const facePaths = (f: Face): Set<string> =>
+  new Set([
+    ...f.knobs.map((k) => k.path),
+    ...(f.treadle ? [f.treadle] : []),
+    ...(f.level ? [f.level] : []),
+    ...(f.second ? facePaths(f.second) : []),
+    ...(f.dual ? [`${f.dual.power}\\on_off`, ...(f.dual.model ? [f.dual.model] : []), ...f.dual.pans] : []),
+  ]);

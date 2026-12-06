@@ -84,6 +84,7 @@
   function cancelClose() { clearTimeout(closeTimer); closeTimer = undefined; }
   // A pending close must not outlive the strip (it would close the next session's editor).
   onDestroy(cancelClose);
+  const MASTER = "root\\app\\output";
   function pick(path: string) {
     if (Date.now() - lastLift < 500) return; // the click that follows letting go of a lifted block
     if (closeTimer) { cancelClose(); return; } // the second click of a double-click
@@ -394,7 +395,9 @@
           {/if}
         {/each}
         <div class="io" style="grid-column: 1; grid-row: {rowPlan.start[0]}" data-testid="pill-in" title="Inputs 1 and 2: one stereo pair. With one jack plugged in, the pedal feeds it to both."><small>IN</small><span>1·2</span><span class="jacks" aria-hidden="true"><i class:on={inputs[0]} data-testid="in-dot-1"></i><i class:on={inputs[1]} data-testid="in-dot-2"></i></span></div>
-        <div class="io" style="grid-column: {outCol}; grid-row: {rowPlan.start[lines.length - 1]}" data-testid="pill-out" title="Outputs 1 and 2: one stereo pair."><small>OUT</small><span>1·2</span></div>
+        <div class="io out" class:sel={store.selected === MASTER} role="button" tabindex="0" aria-label="Master: outputs 1 and 2, volume and Global EQ" aria-pressed={store.selected === MASTER}
+          style="grid-column: {outCol}; grid-row: {rowPlan.start[lines.length - 1]}" data-testid="pill-out" title="Outputs 1 and 2 (one stereo pair). Opens Master: volume, tempo and Global EQ."
+          onclick={() => pick(MASTER)} onkeydown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); pick(MASTER); } }}><small>OUT</small><span>1·2</span></div>
         {#each placedItems as p (p.q)}
           {#if p.it.slots.length > 1}
             <!-- a parallel group: the blocks stack, with a bar each side joining their wires -->
@@ -476,6 +479,8 @@
   .group::after { right: 10px; }
   .w.lane { margin-inline: 10px; }
   .io { align-self: start; justify-self: center; margin-top: calc(var(--cy) - 30px); width: 44px; height: 60px; border-radius: 12px; background: var(--color-surface); border: 1px solid var(--color-track); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; font-size: 14px; font-weight: 700; z-index: 1; }
+  .io.out { cursor: pointer; }
+  .io.out.sel { border-color: var(--color-accent); }
   .io small { font-size: 10px; color: var(--muted); font-weight: 600; }
   .jacks { display: flex; gap: 4px; margin-top: 2px; }
   .jacks i { width: 5px; height: 5px; border-radius: 50%; background: var(--color-track); }

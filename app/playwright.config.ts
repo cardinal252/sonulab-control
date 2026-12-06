@@ -33,7 +33,7 @@ export default defineConfig({
     {
       // Touch: tap, double-tap, long-press and drags are sent as real touch input through the DevTools protocol.
       name: "tablet-touch",
-      testMatch: /(touch|workflows|presets-midi|faceplates-models)\.spec\.ts/,
+      testMatch: /(touch|workflows|presets-midi|faceplates-models|library-live)\.spec\.ts/,
       use: { ...devices["Desktop Chrome"], viewport: { width: 1024, height: 768 }, hasTouch: true, isMobile: true, video: { mode: "on", size: { width: 1024, height: 768 } } },
     },
     {

@@ -1,5 +1,6 @@
 import * as api from "./api";
 import { TunerSmoother, type TunerSample } from "./tuner";
+import { GLOBAL_EQ } from "./globalEq";
 import { Tree, chainSlots, footswitchCount, currentPreset, presetList as presetListOf, presetSlots, isBlockOn, isEditable, validateWrite } from "./model";
 import { LOCKED_NOTICE, chainFromValue, inParallel, leftParallel, parallelLane, ROUTER, chainToValue, inserted, insertedAt, moved, parseChain, removed, seriesGroup, swapped, withLink } from "./chain";
 import { availability, effectiveBlock, freeInstance, type PickerEntry } from "./blocks";
@@ -31,9 +32,10 @@ interface Pending {
   timer?: ReturnType<typeof setTimeout>;
 }
 
-/** Device-wide settings and the global Master volume/tempo are not part of the preset being edited. */
+/** Device-wide settings and the global Master volume/tempo/EQ are not part of the preset being edited. */
 export const affectsPreset = (path: string) =>
-  !path.startsWith("root\\settings\\") && path !== "root\\app\\output\\vol" && path !== "root\\app\\output\\tempo_bpm";
+  !path.startsWith("root\\settings\\") && path !== "root\\app\\output\\vol" && path !== "root\\app\\output\\tempo_bpm"
+  && !path.startsWith(GLOBAL_EQ + "\\");
 
 /**
  * The tuner's power and reference pitch are performance controls, like switching presets: they work

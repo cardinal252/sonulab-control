@@ -85,16 +85,24 @@
     <section aria-label="Active preset" class="preset">
       <div class="sub" data-testid="live-sub">{#if sw.banked}Bank {String(sw.bank + 1).padStart(2, "0")}{sw.letter ? ` · Preset ${sw.letter}` : ""}{idx !== undefined ? ` (${presetLabel(idx)})` : ""}{:else}Preset {idx !== undefined ? presetLabel(idx, 1) : ""}{/if}</div>
       <div class="row">
-        <button type="button" class="step" aria-label="Previous preset" data-testid="live-prev" onclick={() => store.stepPreset(-1)}>
+        <button type="button" class="step" aria-label={setlist ? "Previous in setlist" : "Previous preset"} data-testid="live-prev" onclick={() => (setlist ? store.stepSetlist(-1) : store.stepPreset(-1))}>
           <svg width="22" height="32" viewBox="0 0 12 18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 2L2 9l7 7" /></svg>
         </button>
         <h1 data-testid="live-preset">{cur}</h1>
-        <button type="button" class="step" aria-label="Next preset" data-testid="live-next" onclick={() => store.stepPreset(1)}>
+        <button type="button" class="step" aria-label={setlist ? "Next in setlist" : "Next preset"} data-testid="live-next" onclick={() => (setlist ? store.stepSetlist(1) : store.stepPreset(1))}>
           <svg width="22" height="32" viewBox="0 0 12 18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 2l7 7-7 7" /></svg>
         </button>
       </div>
     </section>
 
+    {#if store.setlists.lists.length}
+      <label class="slpick" data-testid="live-sl-pick-wrap"><span>Setlist</span>
+        <select aria-label="Setlist" data-testid="live-sl-pick" value={setlist?.id ?? ""} onchange={(e) => store.setActiveSetlist(e.currentTarget.value || null)}>
+          <option value="">None (step through the presets)</option>
+          {#each store.setlists.lists as l (l.id)}<option value={l.id}>{l.name}</option>{/each}
+        </select>
+      </label>
+    {/if}
     {#if setlist && song}
       <section aria-label="Setlist" class="setlist" data-testid="live-setlist">
         <div class="slhead"><span>{setlist.name}</span><span class="muted" data-testid="live-sl-pos">{song.at >= 0 ? `Song ${song.at + 1} of ${song.total}` : `${song.total} songs`}</span></div>
@@ -106,7 +114,7 @@
           </div>
           <button type="button" class="slbtn" aria-label="Next song" data-testid="live-sl-next" onclick={() => store.stepSetlist(1)}>Song ▶</button>
         </div>
-        {#if song.next}<div class="slnext" data-testid="live-sl-next-up">Next: <b>{songName(song.next)}</b>{song.next.note ? ` · ${song.next.note}` : ""}</div>{:else if song.at >= 0}<div class="slnext">Last song</div>{/if}
+        {#if song.next}<div class="slnext" data-testid="live-sl-next-up">Next: <b>{songName(song.next)}</b></div>{:else if song.at >= 0}<div class="slnext">Last song</div>{/if}
       </section>
     {/if}
 
@@ -174,6 +182,8 @@
   .knob :global(.l) { font-size: 13px; }
   .missing { color: var(--muted); padding: 30px 0; }
   .setlist { flex: none; max-width: 760px; width: 100%; align-self: center; display: flex; flex-direction: column; gap: 8px; padding: 12px 16px; border-radius: 14px; background: var(--color-surface); }
+  .slpick { flex: none; align-self: center; display: flex; align-items: center; gap: 10px; font-size: 14px; color: var(--muted); }
+  .slpick select { min-height: 44px; font-size: 16px; max-width: 60vw; }
   .slhead { display: flex; justify-content: space-between; font-weight: 600; }
   .slhead .muted, .slnext { color: var(--muted); font-size: 14px; font-weight: 500; }
   .slrow { display: flex; align-items: center; gap: 12px; }

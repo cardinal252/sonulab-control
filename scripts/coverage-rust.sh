@@ -49,7 +49,9 @@ for a in "$@"; do
 done
 
 mkdir -p target/llvm-cov
-cargo llvm-cov --workspace --ignore-filename-regex "$IGNORE" --summary-only
+# A floor, so coverage cannot quietly erode: line coverage must stay at or above MIN_LINES (default 85; the
+# measured figure is about 89, the rest being hardware/OS code marked `// coverage:`). Raise it as tests grow.
+cargo llvm-cov --workspace --ignore-filename-regex "$IGNORE" --summary-only --fail-under-lines "${MIN_LINES:-85}"
 if [ ${#extra[@]} -gt 0 ]; then
   cargo llvm-cov report --ignore-filename-regex "$IGNORE" "${extra[@]}" >/dev/null
 fi

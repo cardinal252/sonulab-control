@@ -1,5 +1,5 @@
 //! End-to-end tests of the client against the simulator, using a sanitised capture
-//! of the real unit's tree (tests/fixtures/pro_tree.txt, 612 nodes).
+//! of the real unit's tree (tests/fixtures/pro_tree.txt, 635 nodes).
 
 use serde_json::json;
 use stomp_core::{Chain, Client, Kind, SimDevice, Tree};
@@ -13,12 +13,12 @@ fn client() -> Client<SimDevice> {
 #[test]
 fn fixture_parses_completely() {
     let t = Tree::from_browse(FIXTURE).unwrap();
-    assert_eq!(t.len(), 612);
+    assert_eq!(t.len(), 635);
     assert!(t.get("root\\app\\preset").is_some());
     let kinds = |f: fn(&Kind) -> bool| t.iter().filter(|n| f(&n.kind)).count();
-    assert_eq!(kinds(|k| matches!(k, Kind::Float { .. })), 306);
-    assert_eq!(kinds(|k| matches!(k, Kind::Enum { .. })), 130);
-    assert_eq!(kinds(|k| matches!(k, Kind::Item { .. })), 133);
+    assert_eq!(kinds(|k| matches!(k, Kind::Float { .. })), 318);
+    assert_eq!(kinds(|k| matches!(k, Kind::Enum { .. })), 139);
+    assert_eq!(kinds(|k| matches!(k, Kind::Item { .. })), 135);
 }
 
 #[test]

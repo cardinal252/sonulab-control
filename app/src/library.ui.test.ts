@@ -543,3 +543,68 @@ describe("Settings: appearance and backup controls", () => {
     expect(librarySheet.open).toBe(true);
   });
 });
+
+describe("big note editor and the Live setlist picker", () => {
+  it("opens a song's note full size, edits it, and Esc closes the editor before the sheet", async () => {
+    render(App);
+    await screen.findByTestId("chain");
+    const [a] = names();
+    const id = store.createSetlist("Gig");
+    store.addToSetlist(id, a, "Song");
+    librarySheet.show("setlists");
+    await fireEvent.click(await screen.findByTestId("sl-note-expand"));
+    const ta = (await screen.findByTestId("note-editor-text")) as HTMLTextAreaElement;
+    await fireEvent.input(ta, { target: { value: "Verse 1\nC  G  Am" } });
+    expect(store.setlists.lists[0].items[0].note).toBe("Verse 1\nC  G  Am");
+    await fireEvent.keyDown(window, { key: "Escape" });
+    expect(screen.queryByTestId("note-editor")).toBeNull();
+    expect(librarySheet.open).toBe(true);
+    await fireEvent.click(screen.getByTestId("sl-note-expand"));
+    await fireEvent.click(await screen.findByTestId("note-editor-done"));
+    expect(screen.queryByTestId("note-editor")).toBeNull();
+  });
+  it("Live lists the setlists, switches between them, and can go back to plain presets", async () => {
+    render(App);
+    await screen.findByTestId("chain");
+    const [a, b] = names();
+    const one = store.createSetlist("One");
+    const two = store.createSetlist("Two");
+    store.addToSetlist(one, a, "First");
+    store.addToSetlist(two, b, "Second");
+    store.setActiveSetlist(one);
+    store.enterLive();
+    const pick = (await screen.findByTestId("live-sl-pick")) as HTMLSelectElement;
+    expect(pick.value).toBe(one);
+    await fireEvent.change(pick, { target: { value: two } });
+    expect(store.setlists.active).toBe(two);
+    await fireEvent.change(pick, { target: { value: "" } });
+    expect(store.setlists.active).toBeNull();
+    expect(screen.queryByTestId("live-setlist")).toBeNull();
+    expect(screen.getByTestId("live-sl-pick")).toBeTruthy();
+  });
+});
+
+describe("Live: the big arrows follow the setlist", () => {
+  it("step songs with a setlist in Live, start from the ends when the preset is not in it, and the next song shows no note", async () => {
+    render(App);
+    await screen.findByTestId("chain");
+    const [a, b, c] = names();
+    const id = store.createSetlist("Set");
+    store.addToSetlist(id, b, "Two");
+    store.addToSetlist(id, c, "Three");
+    store.setSetlistNote(id, 1, "secret cue");
+    store.setActiveSetlist(id);
+    await store.selectPreset(a);
+    store.enterLive();
+    await fireEvent.click(await screen.findByTestId("live-next"));
+    await waitFor(() => expect(val("root\\app\\preset")).toBe(b));
+    expect(screen.getByTestId("live-sl-next-up").textContent).not.toContain("secret cue");
+    await fireEvent.click(screen.getByTestId("live-next"));
+    await waitFor(() => expect(val("root\\app\\preset")).toBe(c));
+    await fireEvent.click(screen.getByTestId("live-prev"));
+    await waitFor(() => expect(val("root\\app\\preset")).toBe(b));
+    await store.selectPreset(a);
+    await fireEvent.click(screen.getByTestId("live-prev"));
+    await waitFor(() => expect(val("root\\app\\preset")).toBe(c));
+  });
+});

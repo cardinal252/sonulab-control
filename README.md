@@ -42,6 +42,14 @@ This is the browser build, which only offers the demo; the desktop and iPad apps
 
 Building from source, running the tests and the command-line tool are covered in [docs/development.md](docs/development.md).
 
+## New in 0.7
+
+- **Master and Global EQ:** click the OUT tile at the end of the chain for the Master panel: volume, tempo and a four-band Global EQ you drag on a response curve.
+- **Dual Amp:** a second amp (its own model, tone and pan) beside the first, drawn as a second faceplate.
+- **Setlists in Live:** pick the setlist from Live itself, step songs with the big arrows, read the song's note full screen and edit long notes (lyrics, chords) in a full-screen editor.
+
+Details and screenshots are below; the full list is in the [changelog](CHANGELOG.md).
+
 ## Screenshots
 
 Captured from the built-in demo (`pnpm dev`), which runs against the simulated unit. Most use the default blue accent; some use orange, one of the six accent colours (or any custom colour) you can pick in Settings > Theme.
@@ -65,6 +73,22 @@ Parameters can be shown as dials, as above, as sliders, or on faceplates. Choose
 | ![Faceplate: amp head and cab](docs/screenshots/face-amp.png) | ![Faceplate: compressor pedal](docs/screenshots/face-pedal.png) |
 
 ![Faceplate: graphic EQ](docs/screenshots/face-eq.png)
+
+**Dual Amp.** Under the amp's plate is a Dual Amp switch. While it is off the section is one line. Switch it on and it opens a second model with a pan for each amp, and a second plate stacked below the first, so both amps' knobs stay full size.
+
+![Amp with Dual Amp switched on: Model 2, the two pans and a second plate](docs/screenshots/dual-amp.png)
+
+The second amp's controls are new: they work in the demo, but changing them has not been tried on a real pedal.
+
+### Master and Global EQ
+
+The **OUT** tile at the end of the signal chain opens the Master panel: the pedal's volume and tempo, and below them the **Global EQ**. It has an on/off switch, a curve showing the combined response, a numbered handle for each of the four bands, and a tab per band with gain, frequency, Q and type. Drag a handle (frequency across, gain up and down), or focus it and use the arrow keys (Shift for bigger steps). Low-pass and high-pass cuts move in frequency only and have a slope of 6, 12, 18 or 24 dB per octave. The curve is drawn from standard filter maths, so it is an approximation of what the pedal's filters do. **Flatten** sets every band to 0 dB.
+
+The Global EQ applies to the whole pedal rather than to one preset, so changing it does not mark the preset as edited.
+
+![Master panel with the Global EQ curve](docs/screenshots/master-global-eq.png)
+
+The Global EQ's parameters were read from a real pedal, but changing them from this app has not been tried on one. The Rust simulator does not have them yet; the browser demo does. See [docs/write-policy.md](docs/write-policy.md).
 
 | Tablet / iPad | Phone |
 |---|---|
@@ -139,7 +163,7 @@ The toolbar's undo and redo arrows and **A/B** button sit at the top left, and t
 - **Undo / redo** (Cmd/Ctrl+Z, Shift+Cmd/Ctrl+Z) step back through your edits to the current preset, including chain changes. **A/B** flips the pedal between the preset as saved and your edits without storing anything. Cmd/Ctrl+S saves.
 - **Snapshots** are the sound of a preset (every parameter, the chain and the models), kept on this computer. Keep the current sound, add a note, compare a snapshot with the preset on screen, apply it to the current preset, create a new preset from it, or export it to a `.stomppreset.json` file and import it again. **Settings > Device > Back up whole pedal** saves every preset to one file, which the Library can import.
 - **Changes** lists what differs from the saved preset.
-- **Setlists** put presets in song order, each with an optional song name and a note (capo, tuning, cues). Tick *Use in Live* and Live mode steps through the list with the arrows or Page Up/Down, showing the next song and its note.
+- **Setlists** put presets in song order, each with an optional song name and a note (capo, tuning, cues). Tick *Use in Live* (or choose it in Live mode itself) and Live steps through the list; see Live mode below.
 
 ![Library: snapshots, with a comparison against the current sound](docs/screenshots/library-snapshots.png)
 
@@ -156,6 +180,18 @@ A full-screen view for use on stage, opened from the toolbar. It shows the curre
 The four dials mirror the pedal's F1 to F4 encoders and refresh about five times a second; by default they control the amp's Low, Mid, Treble and Gain. The row at the bottom shows the signal chain with each block's on / off state. Editing is locked while you are in Live mode so nothing can be changed by accident, and the screen is kept awake where the platform allows it. **Done** or Esc returns to the editor with your previous lock setting restored, and **Tuner** opens the tuner from here.
 
 ![Live mode: preset, footswitches, F1 to F4 dials and signal chain](docs/screenshots/live.png)
+
+**Setlists in Live.** Once you have made a setlist (Library > Setlists), Live shows a **Setlist** menu: choose which one is in Live, or *None* to step through the presets instead. The song panel shows "Song n of m", the song's note and what is next. The big arrows, the **Song** buttons, the arrow keys and Page Up/Down all step through the songs. From a preset that is not in the setlist, forward goes to the first song and back to the last.
+
+![Live mode with a setlist: song, note, next song and the setlist menu](docs/screenshots/live-setlist.png)
+
+**Notes view.** The **Notes** button shows the current song's note full screen with line breaks kept, for lyrics or a chord chart. **A−** and **A+** change the text size (it is remembered), and the Song buttons move through the setlist. **Controls** returns to the dials.
+
+![Live Notes view: a chord chart at a readable size](docs/screenshots/live-notes.png)
+
+A song's note can hold up to 20000 characters. In Library > Setlists the expand button beside a note opens it in a full-screen editor, which saves as you type; Done or Esc closes it.
+
+![Full-screen note editor](docs/screenshots/note-editor.png)
 
 ### Tuner
 

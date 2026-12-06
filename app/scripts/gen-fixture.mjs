@@ -14,6 +14,13 @@ const nodes = readFileSync(src, "utf8")
 // assigned to the drive level, so Live mode can show a resolved assignment. The Rust simulator
 // fixture is left exactly as captured.
 const demo = { "root\\app\\output\\pst\\ctl2\\lnk1": "root\\app\\drive\\lvl" };
+// Demo values for the Global EQ (its nodes are in the capture fixture at their defaults, read from a real
+// pedal): switched on with a visible curve, so the browser demo has something to draw.
+const G = "root\\app\\output\\global_eq";
+Object.assign(demo, {
+  [`${G}\\on_off`]: "ON", [`${G}\\eq_par\\type_0`]: "LPS",
+  ...Object.fromEntries([6, 3, 1.5, -2].map((v, k) => [`${G}\\eq_par\\band_${k}`, v])),
+});
 for (const n of nodes) if (n.path in demo) n.meta.value = demo[n.path];
 writeFileSync(new URL("../public/tree.json", import.meta.url), JSON.stringify({ name: "StompStation PRO", version: "2.2.4", nodes }));
 console.log(`tree.json: ${nodes.length} nodes`);

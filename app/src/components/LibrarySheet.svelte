@@ -26,6 +26,9 @@
   let newName = $state("");
   let pick = $state("");
   let fileInput = $state<HTMLInputElement>();
+  // The big note editor: which song of the shown setlist is open in it.
+  let big = $state<number | null>(null);
+  const bigItem = $derived(list && big !== null ? list.items[big] ?? null : null);
 
   async function readFile(e: Event & { currentTarget: HTMLInputElement }) {
     const files = [...(e.currentTarget.files ?? [])];
@@ -56,7 +59,7 @@
   }
 </script>
 
-<svelte:window onkeydown={(e) => { if (sheet.open && e.key === "Escape") { e.preventDefault(); sheet.close(); } }} />
+<svelte:window onkeydown={(e) => { if (sheet.open && e.key === "Escape") { e.preventDefault(); if (big !== null) big = null; else sheet.close(); } }} />
 
 {#if sheet.open && store.tree}
   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
@@ -160,6 +163,7 @@
                     <span class="small pn">{it.preset}{#if !exists} (not on the pedal){/if}</span>
                   </span>
                   <textarea class="snote" rows="2" aria-label="Note for {songName(it)}" placeholder="Notes (capo, tuning, cue, lyrics, chords…)" maxlength={SONG_NOTE_MAX} value={it.note} data-testid="sl-note" onchange={(e) => store.setSetlistNote(list.id, i, e.currentTarget.value)}></textarea>
+                  <button type="button" class="mini" aria-label="Open the note for {songName(it)} large" title="Edit the note full size" data-testid="sl-note-expand" onclick={() => (big = i)}>⤢</button>
                   <button type="button" class="mini" aria-label="Move {songName(it)} up" disabled={i === 0} onclick={() => store.moveInSetlist(list.id, i, i - 1)}>↑</button>
                   <button type="button" class="mini" aria-label="Move {songName(it)} down" disabled={i === list.items.length - 1} onclick={() => store.moveInSetlist(list.id, i, i + 1)}>↓</button>
                   <button type="button" class="mini" aria-label="Remove {songName(it)}" data-testid="sl-remove" onclick={() => store.removeFromSetlist(list.id, i)}>×</button>
@@ -182,6 +186,21 @@
     </div>
   </div>
 {/if}
+  {#if sheet.open && bigItem && list}
+    <div class="bigscrim" data-testid="note-editor">
+      <div class="bigbox" role="dialog" aria-modal="true" aria-label="Note for {songName(bigItem)}">
+        <header>
+          <h2>{songName(bigItem)}</h2>
+          <span class="muted small">{bigItem.preset} · {bigItem.note.length} of {SONG_NOTE_MAX}</span>
+          <span class="grow"></span>
+          <button type="button" class="pill-btn primary" data-testid="note-editor-done" onclick={() => (big = null)}>Done</button>
+        </header>
+        <!-- svelte-ignore a11y_autofocus -->
+        <textarea class="bigta" autofocus aria-label="Note text" placeholder="Lyrics, chords, a chart, cues…" maxlength={SONG_NOTE_MAX} value={bigItem.note} data-testid="note-editor-text" oninput={(e) => store.setSetlistNote(list.id, big!, e.currentTarget.value)}></textarea>
+      </div>
+    </div>
+  {/if}
+
 
 {#snippet diffTable(d: SnapshotDiff | null, aLabel: string, bLabel: string, showChain = false)}
   {@const all = rows(d)}
@@ -239,6 +258,11 @@
   .sn .song { width: 100%; font-weight: 600; }
   .pn { color: var(--muted); font-weight: 400; }
   .sn.gone .pn { color: var(--color-text-tertiary); text-decoration: line-through; }
+  .bigscrim { position: fixed; inset: 0; z-index: 40; background: var(--color-bg); display: flex; }
+  .bigbox { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 10px; padding: 14px 18px; }
+  .bigbox header { display: flex; align-items: center; gap: 12px; }
+  .bigbox h2 { margin: 0; font-size: 18px; }
+  .bigta { flex: 1; min-height: 0; width: 100%; box-sizing: border-box; resize: none; font: inherit; font-size: 20px; line-height: 1.45; padding: 14px; border-radius: 12px; }
   .snote { flex: 2 1 200px; width: auto; resize: vertical; min-height: 36px; max-height: 40vh; font: inherit; }
   .mini { width: 32px; height: 32px; border-radius: 8px; background: var(--fill); }
   .mini:disabled { opacity: 0.35; }

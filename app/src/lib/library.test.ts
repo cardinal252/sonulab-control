@@ -58,7 +58,7 @@ describe("setlists", () => {
     expect(setlistStep(l, "C", 1, has)).toBeNull();
     expect(setlistStep(l, "A", -1, has)).toBeNull();
     expect(setlistStep(l, "Elsewhere", 1, has)).toBe("A");
-    expect(setlistStep(l, "Elsewhere", -1, has)).toBeNull();
+    expect(setlistStep(l, "Elsewhere", -1, has)).toBe("C"); // outside the list: back goes to the last song
   });
 });
 
@@ -110,6 +110,6 @@ describe("stored data that is damaged or odd", () => {
     expect(setlistStep(l, "C", -1, has)).toBe("A");
     expect(setlistStep(l, "C", 1, has)).toBeNull();
     expect(setlistStep(l, "other", 1, has)).toBe("A");
-    expect(setlistStep(l, "other", -1, has)).toBeNull();
+    expect(setlistStep(l, "other", -1, has)).toBe("C");
   });
 });

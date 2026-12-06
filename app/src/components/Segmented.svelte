@@ -1,10 +1,10 @@
 <script lang="ts">
-  let { options, value, label, disabled = false, onpick }: { options: string[]; value: unknown; label: string; disabled?: boolean; onpick: (o: string) => void } = $props();
+  let { options, value, label, disabled = false, onpick, text = (o: string) => o }: { options: string[]; value: unknown; label: string; disabled?: boolean; onpick: (o: string) => void; text?: (o: string) => string } = $props();
 </script>
 
 <div class="seg" role="group" aria-label={label}>
   {#each options as o}
-    <button type="button" class:on={o === value} aria-pressed={o === value} {disabled} onclick={() => onpick(o)}>{o}</button>
+    <button type="button" class:on={o === value} aria-pressed={o === value} {disabled} onclick={() => onpick(o)}>{text(o)}</button>
   {/each}
 </div>
 

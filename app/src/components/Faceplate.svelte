@@ -5,7 +5,7 @@
   import type { Face } from "../lib/faceplates";
   import FaceKnob from "./FaceKnob.svelte";
   import FaceFader from "./FaceFader.svelte";
-  let { face, power, on }: { face: Face; power: string | null; on: boolean | null } = $props();
+  let { face, power, on, testid = "faceplate" }: { face: Face; power: string | null; on: boolean | null; testid?: string } = $props();
   const nodes = $derived.by(() => { void store.rev; return face.knobs.flatMap((k) => { const n = store.tree?.get(k.path); return n ? [{ n, legend: k.legend }] : []; }); });
   const treadle = $derived.by(() => { void store.rev; return face.treadle ? store.tree?.get(face.treadle) ?? null : null; });
   const level = $derived.by(() => { void store.rev; return face.level ? store.tree?.get(face.level) ?? null : null; });
@@ -18,7 +18,7 @@
 </script>
 
 {#if face.kind === "amp"}
-  <div class="rig amp {fam}" data-testid="faceplate" data-face={fam} style="--cat: var(--cat-{face.cat})">
+  <div class="rig amp {fam}" data-testid={testid} data-face={fam} style="--cat: var(--cat-{face.cat})">
     {#if fam !== "american"}<div class="handle"></div>{:else}<div class="strap"></div>{/if}
     <div class="body">
       <div class="plate">

@@ -64,6 +64,23 @@ describe("faceFor", () => {
   });
 });
 
+describe("Dual Amp", () => {
+  it("the amp's face carries the second amp, its pans and its own paths", () => {
+    const f = faceFor(tree(), `${A}amp`, "Amp")!;
+    expect(f.second?.tag).toBe("AMP 2");
+    expect(f.second?.knobs.map((k) => k.path.split("\\").slice(-2).join("\\"))).toEqual(["nam2\\gain", "nam2\\low", "nam2\\mid", "nam2\\treble", "nam2\\lvl"]);
+    expect(f.dual?.pans.map((p) => p.split("\\").pop())).toEqual(["pan1", "pan2"]);
+    const hidden = facePaths(f);
+    for (const r of ["on_off", "model", "pan1", "pan2", "gain"]) expect(hidden.has(`${A}amp\\nam2\\${r}`)).toBe(true);
+  });
+  it("a pedal without a Dual Amp has no second plate", () => {
+    const t = new Tree((fx.nodes as any[]).filter((n) => !n.path.startsWith(`${A}amp\\nam2`)));
+    const f = faceFor(t, `${A}amp`, "Amp")!;
+    expect(f.second).toBeUndefined();
+    expect(f.dual).toBeUndefined();
+  });
+});
+
 describe("the Faceplates control style", () => {
   beforeEach(() => { vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify(fx)))); });
   afterEach(async () => { cleanup(); await store.disconnect(); vi.unstubAllGlobals(); localStorage.clear(); store.controlStyle = "sliders"; });
@@ -114,6 +131,21 @@ describe("the Faceplates control style", () => {
     const paths = screen.getAllByTestId("param").map((p) => p.getAttribute("data-path"));
     expect(paths).not.toContain(`${A}amp\\gain`);
     expect(paths).toContain(`${A}amp\\model`);
+  });
+
+  it("the Dual Amp is one switch while off, and opens its own plate and pans when switched on", async () => {
+    await open(`${A}amp`);
+    await screen.findByTestId("faceplate");
+    const section = screen.getByTestId("dual-amp");
+    expect(screen.queryByTestId("faceplate-2")).toBeNull();
+    const sw = section.querySelector('[role="switch"]') as HTMLButtonElement;
+    if (sw.getAttribute("aria-checked") !== "true") await fireEvent.click(sw);
+    const second = await screen.findByTestId("faceplate-2");
+    expect(second.querySelectorAll('[data-testid="face-knob"]')).toHaveLength(5);
+    expect(screen.getByTestId("dual-pans")).toBeTruthy();
+    expect(screen.getAllByTestId("faceplate")).toHaveLength(1);
+    const paths = screen.getAllByTestId("param").map((p) => p.getAttribute("data-path"));
+    expect(paths).not.toContain(`${A}amp\\nam2\\gain`);
   });
 
   it("a pedal's footswitch turns the block on and off", async () => {

@@ -36,4 +36,19 @@ describe("preferences", () => {
     expect(document.documentElement.dataset.theme).toBe("light");
     expect(document.documentElement.style.getPropertyValue("--color-accent")).toBe("#123456");
   });
+
+  it("keeps only well-formed bridge rules and ignores a bad stored value", () => {
+    localStorage.clear();
+    expect(p.loadBridge()).toEqual({ port: "", rules: [] });
+    localStorage.setItem("stomp.bridge", JSON.stringify({ port: 7, rules: "nope" }));
+    expect(p.loadBridge()).toEqual({ port: "", rules: [] }); // wrong types fall back
+    const good = { channel: null, cc: 1, target: "root\\app\\x", min: 0, max: 100 };
+    localStorage.setItem("stomp.bridge", JSON.stringify({ port: "IAC", rules: [good, { cc: 1.5, target: "a", min: 0, max: 1 }, { cc: 2, target: 5, min: 0, max: 1 }, { cc: 3, target: "a", min: "x", max: 1 }, null] }));
+    expect(p.loadBridge()).toEqual({ port: "IAC", rules: [good] });
+    localStorage.setItem("stomp.bridge", "{not json");
+    expect(p.loadBridge()).toEqual({ port: "", rules: [] });
+    p.saveBridge({ port: "P", rules: [good] });
+    expect(p.loadBridge().port).toBe("P");
+    localStorage.clear();
+  });
 });

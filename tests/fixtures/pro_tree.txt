@@ -265,6 +265,29 @@ root\app\rotary\mix:{"desc":"Dry-Wet","value":100.000000,"type":"float","link":t
 root\app\rotary\level:{"desc":"Level","value":100.000000,"type":"float","link":true,"min":0.000000,"max":100.000000,"def":100.000000,"unit":"%","shape":0.500000,"inv":0,"dec":0}
 root\app\output\tempo_bpm:{"desc":"Global TEMPO","value":184.216797,"type":"float","min":30.000000,"max":240.000000,"def":120.000000,"unit":"BPM","shape":0.500000,"inv":0,"dec":1}
 root\app\output\vol:{"desc":"Volume","value":45.992188,"type":"float","min":0.000000,"max":100.000000,"def":50.000000,"unit":"%","shape":0.500000,"inv":0,"dec":0}
+root\app\output\global_eq:{"desc":"Global EQ","value":"","type":"item","item_type":"vfolder","def":""}
+root\app\output\global_eq\on_off:{"desc":"Enable","value":"OFF","type":"enum","link":true,"def":"OFF","options":["ON","OFF"]}
+root\app\output\global_eq\eq_par:{"desc":"Parametric EQ","value":"eq_par","type":"item","item_type":"module","def":"eq_par"}
+root\app\output\global_eq\eq_par\band_0:{"desc":"Band 1","value":0.000000,"type":"float","link":true,"min":-15.000000,"max":15.000000,"def":0.000000,"unit":"dB","shape":0.500000,"inv":0,"dec":1}
+root\app\output\global_eq\eq_par\band_1:{"desc":"Band 2","value":0.000000,"type":"float","link":true,"min":-15.000000,"max":15.000000,"def":0.000000,"unit":"dB","shape":0.500000,"inv":0,"dec":1}
+root\app\output\global_eq\eq_par\band_2:{"desc":"Band 3","value":0.000000,"type":"float","link":true,"min":-15.000000,"max":15.000000,"def":0.000000,"unit":"dB","shape":0.500000,"inv":0,"dec":1}
+root\app\output\global_eq\eq_par\band_3:{"desc":"Band 4","value":0.000000,"type":"float","link":true,"min":-15.000000,"max":15.000000,"def":0.000000,"unit":"dB","shape":0.500000,"inv":0,"dec":1}
+root\app\output\global_eq\eq_par\freq_0:{"desc":"F1 Frequency","value":100.000000,"type":"float","link":true,"min":50.000000,"max":20000.000000,"def":100.000000,"unit":"Hz","shape":0.050000,"inv":0,"dec":0}
+root\app\output\global_eq\eq_par\freq_1:{"desc":"F2 Frequency","value":400.000000,"type":"float","link":true,"min":50.000000,"max":20000.000000,"def":400.000000,"unit":"Hz","shape":0.050000,"inv":0,"dec":0}
+root\app\output\global_eq\eq_par\freq_2:{"desc":"F3 Frequency","value":1600.000000,"type":"float","link":true,"min":50.000000,"max":20000.000000,"def":1600.000000,"unit":"Hz","shape":0.050000,"inv":0,"dec":0}
+root\app\output\global_eq\eq_par\freq_3:{"desc":"F4 Frequency","value":6400.000000,"type":"float","link":true,"min":50.000000,"max":20000.000000,"def":6400.000000,"unit":"Hz","shape":0.050000,"inv":0,"dec":0}
+root\app\output\global_eq\eq_par\q_0:{"desc":"F1 Q","value":0.700000,"type":"float","link":true,"min":0.100000,"max":10.000000,"def":0.700000,"unit":"","shape":0.200000,"inv":0,"dec":2}
+root\app\output\global_eq\eq_par\q_1:{"desc":"F2 Q","value":0.700000,"type":"float","link":true,"min":0.100000,"max":10.000000,"def":0.700000,"unit":"","shape":0.200000,"inv":0,"dec":2}
+root\app\output\global_eq\eq_par\q_2:{"desc":"F3 Q","value":0.700000,"type":"float","link":true,"min":0.100000,"max":10.000000,"def":0.700000,"unit":"","shape":0.200000,"inv":0,"dec":2}
+root\app\output\global_eq\eq_par\q_3:{"desc":"F4 Q","value":0.700000,"type":"float","link":true,"min":0.100000,"max":10.000000,"def":0.700000,"unit":"","shape":0.200000,"inv":0,"dec":2}
+root\app\output\global_eq\eq_par\type_0:{"desc":"F1 Type","value":"BP","type":"enum","link":true,"def":"BP","options":["LPS","LP","BP","HP","HPS"]}
+root\app\output\global_eq\eq_par\type_1:{"desc":"F2 Type","value":"BP","type":"enum","link":true,"def":"BP","options":["LPS","LP","BP","HP","HPS"]}
+root\app\output\global_eq\eq_par\type_2:{"desc":"F3 Type","value":"BP","type":"enum","link":true,"def":"BP","options":["LPS","LP","BP","HP","HPS"]}
+root\app\output\global_eq\eq_par\type_3:{"desc":"F4 Type","value":"BP","type":"enum","link":true,"def":"BP","options":["LPS","LP","BP","HP","HPS"]}
+root\app\output\global_eq\eq_par\slope_0:{"desc":"F1 Slope","value":"12dB/oct","type":"enum","link":true,"style":"visible:false;","def":"12dB/oct","options":["6dB/oct","12dB/oct","18dB/oct","24dB/oct"]}
+root\app\output\global_eq\eq_par\slope_1:{"desc":"F2 Slope","value":"12dB/oct","type":"enum","link":true,"style":"visible:false;","def":"12dB/oct","options":["6dB/oct","12dB/oct","18dB/oct","24dB/oct"]}
+root\app\output\global_eq\eq_par\slope_2:{"desc":"F3 Slope","value":"12dB/oct","type":"enum","link":true,"style":"visible:false;","def":"12dB/oct","options":["6dB/oct","12dB/oct","18dB/oct","24dB/oct"]}
+root\app\output\global_eq\eq_par\slope_3:{"desc":"F4 Slope","value":"12dB/oct","type":"enum","link":true,"style":"visible:false;","def":"12dB/oct","options":["6dB/oct","12dB/oct","18dB/oct","24dB/oct"]}
 root\app\output\pst:{"desc":"Preset Specific","value":"","type":"item","item_type":"vfolder","def":""}
 root\app\output\c_chain:{"desc":"Clear Chain","value":"idle","type":"action","action_type":"smp_cfm"}
 root\app\output\d_chain:{"desc":"Load Default Chain","value":"idle","type":"action","action_type":"smp_cfm"}

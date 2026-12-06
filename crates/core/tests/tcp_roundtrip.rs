@@ -50,7 +50,7 @@ fn full_session_over_tcp() {
     let mut c = Client::new(TcpTransport::connect(&serve(1000, None)).unwrap());
     assert_eq!(c.info().unwrap().name, "StompStation PRO");
     let tree = c.browse("root").unwrap();
-    assert_eq!(tree.len(), 612);
+    assert_eq!(tree.len(), 635);
 }
 
 #[test]

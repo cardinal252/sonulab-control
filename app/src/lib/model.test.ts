@@ -7,7 +7,7 @@ const tree = () => new Tree(fx.nodes as any);
 describe("tree", () => {
   it("indexes every node and its children", () => {
     const t = tree();
-    expect(t.nodes.size).toBe(612);
+    expect(t.nodes.size).toBe(635);
     expect(t.children("root\\app\\gate").some((n) => n.name === "threshold")).toBe(true);
   });
   it("applies value changes and reports the count", () => {
@@ -76,7 +76,7 @@ describe("slider inversion", () => {
   const floats = () => [...tree().nodes.values()].filter((n) => n.type === "float");
   it("round-trips value -> position -> value for every float in the fixture", () => {
     const fl = floats();
-    expect(fl.length).toBe(306);
+    expect(fl.length).toBe(318);
     let checked = 0, outOfRange = 0;
     for (const n of fl) {
       const { min, max } = n.meta;

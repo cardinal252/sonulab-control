@@ -90,7 +90,7 @@ export const newSetlist = (name: string): Setlist => ({ id: newId(), name: name.
 export function setlistStep(list: Setlist, current: string, dir: -1 | 1, exists: (name: string) => boolean): string | null {
   const names = list.items.map((i) => i.preset);
   const at = names.indexOf(current);
-  if (at < 0) return dir === 1 ? names.find(exists) ?? null : null;
+  if (at < 0) return dir === 1 ? names.find(exists) ?? null : [...names].reverse().find(exists) ?? null;
   for (let i = at + dir; i >= 0 && i < names.length; i += dir) if (exists(names[i])) return names[i];
   return null;
 }
