@@ -86,6 +86,13 @@
       "w": 1700,
       "h": 640,
       "title": "Amp faceplates: American combo, British head, Cali head"
+    },
+    "ChainScroll.dc.html": {
+      "x": 2720,
+      "y": 1000,
+      "w": 1360,
+      "h": 880,
+      "title": "Chain view: scrollable faceplates (alternative to Grid)"
     }
   },
   "order": [
@@ -99,7 +106,8 @@
     "Expression.dc.html",
     "Chain.dc.html",
     "AmpFace.dc.html",
-    "AmpFaces.dc.html"
+    "AmpFaces.dc.html",
+    "ChainScroll.dc.html"
   ],
   "notes": {
     "title": {

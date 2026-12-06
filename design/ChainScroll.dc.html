@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Chain: Faceplates view</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+.chip:focus-visible,.nv:focus-visible,.sg:focus-visible{outline:3px solid {{accent}}66;outline-offset:2px}
+</style>
+</helmet>
+<div style="width:1360px;height:880px;box-sizing:border-box;background:#1C1C1E;color:#F5F5F7;font-family:-apple-system,BlinkMacSystemFont,'SF Pro Text','Helvetica Neue',sans-serif;font-size:13px;display:flex;flex-direction:column;overflow:hidden">
+  <div style="height:52px;flex:none;display:flex;align-items:center;gap:12px;padding:0 16px;background:#2A2A2C;border-bottom:1px solid #3A3A3C">
+    <span style="font-weight:600">Clean Rhythm</span><span style="color:#636366">· 03</span>
+    <span style="flex:1"></span>
+    <div role="group" aria-label="Chain view" style="display:inline-flex;background:rgba(118,118,128,.24);border-radius:9px;padding:2px">
+      <button class="sg" type="button" aria-pressed="false" style="all:unset;cursor:pointer;min-height:36px;padding:0 16px;border-radius:7px;color:#98989D;display:inline-flex;align-items:center">Grid</button>
+      <button class="sg" type="button" aria-pressed="true" style="all:unset;cursor:pointer;min-height:36px;padding:0 16px;border-radius:7px;background:#48484A;color:#F5F5F7;display:inline-flex;align-items:center">Faces</button>
+    </div>
+  </div>
+  <div style="display:flex;align-items:center;gap:6px;padding:20px 24px 0">
+    <div style="{{pill}}">IN<br>1·2</div><span style="width:14px;height:2px;background:#48484A"></span>
+    <sc-for list="{{chips}}" as="c" hint-placeholder-count="7">
+      <button class="chip" type="button" aria-label="{{c.name}}" aria-current="{{c.cur}}" style="{{c.st}}"><i style="{{c.dot}}"></i><span style="{{c.tx}}">{{c.name}}</span></button><span style="width:14px;height:2px;background:#48484A"></span>
+    </sc-for>
+    <div style="{{pill}}">OUT<br>1·2</div>
+  </div>
+  <div style="flex:1;position:relative;display:flex;align-items:center;justify-content:center;gap:0;overflow:hidden">
+    <button class="nv" type="button" aria-label="Previous block" style="{{nav}};left:20px">‹</button>
+    <button class="nv" type="button" aria-label="Next block" style="{{nav}};right:20px">›</button>
+    <sc-for list="{{plates}}" as="p" hint-placeholder-count="5">
+      <div style="{{p.slot}}">
+        <div style="{{p.wire}}"></div>
+        <div style="{{p.col}}">
+          <div style="{{p.face}}">
+            <sc-if value="{{p.isAmp}}" hint-placeholder-val="{{ false }}">
+              <div style="{{p.brass}}"><sc-for list="{{p.knobs}}" as="k" hint-placeholder-count="5"><div style="{{k.col}}"><span style="{{k.lg}}">{{k.label}}</span><div style="{{k.body}}"><i style="{{k.ptr}}"></i></div></div></sc-for></div>
+              <div style="{{p.grille}}"></div><span style="{{p.ampName}}">BRIT PLEXI</span><span style="{{p.jewel}}"></span>
+            </sc-if>
+            <sc-if value="{{p.isPedal}}" hint-placeholder-val="{{ true }}">
+              <div style="{{p.head}}"><span style="{{p.led}}"></span>{{p.tag}}</div>
+              <div style="{{p.grid}}"><sc-for list="{{p.knobs}}" as="k" hint-placeholder-count="4"><div style="{{k.col}}"><span style="{{k.lg}}">{{k.label}}</span><div style="{{k.body}}"><i style="{{k.ptr}}"></i></div></div></sc-for></div>
+              <div style="{{p.foot}}"></div><div style="{{p.title}}">{{p.name}}</div>
+            </sc-if>
+          </div>
+          <div style="{{p.cap}}"><b style="{{p.pos}}">{{p.label}}</b><span>{{p.state}}</span><span style="{{p.laneSt}}">{{p.lane}}</span><span style="color:#0A84FF">Open panel</span></div>
+        </div>
+      </div>
+    </sc-for>
+  </div>
+  <div style="flex:none;padding:0 24px 22px;display:flex;flex-direction:column;align-items:center;gap:10px">
+    <div style="display:flex;gap:6px"><sc-for list="{{dots}}" as="d" hint-placeholder-count="7"><i style="{{d.st}}"></i></sc-for></div>
+    <div style="color:#636366;font-size:12px">Swipe or scroll sideways: the centred plate snaps in. Tap a chip to jump. Arrow keys move one plate. Parallel lanes are just consecutive plates, tagged lane A / lane B: no extra layout, the user keeps scrolling. Grid stays the default.</div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"accent":{"editor":"color","default":"#0A84FF","options":["#0A84FF"]},"$preview":{"width":1360,"height":880}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const accent = this.props.accent ?? '#0A84FF';
+    const P = { tolexHi: '#232327', tolex: '#121214', tolexLo: '#08080A', gold: '#D2AE55', goldHi: '#F0D78F', goldLo: '#9C7A2C', chrome: '#B7BCC3', chromeHi: '#F4F6F8', chromeLo: '#5E646C', ink: '#17140E', cream: '#F4F1E6', jewel: '#E5281E', jewelHi: '#FF8A7A', grille: '#1A1A1C', plate: '#0E0E10', plateHi: '#2A2A2E' };
+    const SANS = "'Helvetica Neue',Helvetica,Arial,sans-serif";
+    const blocks = [
+      { name: 'Gate', col: '#888844', tag: 'GATE', on: 1, k: [['THRESHOLD', .3], ['ATTACK', .1], ['RELEASE', .5], ['HYSTERESIS', .4]] },
+      { name: 'Compressor', col: '#FFFF00', tag: 'COMP', on: 1, k: [['SENSITIVITY', .5], ['THRESHOLD', .4], ['RATIO', .3], ['MAKEUP', .6]] },
+      { name: 'Drive', col: '#FF6600', tag: 'DRIVE', on: 1, k: [['GAIN', .45], ['TREBLE', .6], ['LEVEL', .5]] },
+      { name: 'Amp', amp: 1, col: '#FF0000', on: 1, k: [['GAIN', .55], ['BASS', .4], ['MIDDLE', .6], ['TREBLE', .65], ['VOLUME', .5]] },
+      { name: 'Graphic EQ', lane: 'Parallel · lane A', col: '#FFAA00', tag: 'EQ', on: 0, k: [['LEVEL', .5]] },
+      { name: 'Delay', lane: 'Parallel · lane B', col: '#30D158', tag: 'DELAY', on: 1, k: [['TIME', .35], ['FEEDBACK', .3], ['DRY-WET', .25], ['LEVEL', .5]] },
+      { name: 'Reverb', col: '#FF00FF', tag: 'REVERB', on: 1, k: [['DECAY', .5], ['DRY-WET', .3], ['LEVEL', .5], ['PRE-DELAY', .2]] }
+    ];
+    const cur = 3, shown = [1, 2, 3, 4, 5];
+    const knob = (k, S, ink, chromeKnob) => {
+      const rot = -135 + k[1] * 270, c = S / 2;
+      return { label: k[0],
+        col: 'display:flex;flex-direction:column;align-items:center;gap:4px',
+        lg: 'font:800 8px/1 ' + SANS + ';letter-spacing:.12em;color:' + ink,
+        body: 'position:relative;width:' + S + 'px;height:' + S + 'px;border-radius:50%;border:2px solid ' + P.plate + ';box-sizing:border-box;background:' + (chromeKnob ? 'radial-gradient(circle at 36% 28%,' + P.chromeHi + ',' + P.chrome + ' 55%,' + P.chromeLo + ')' : 'radial-gradient(circle at 36% 28%,' + P.plateHi + ',' + P.tolexLo + ')') + ';box-shadow:0 3px 5px rgba(0,0,0,.5)',
+        ptr: 'position:absolute;left:' + (c - 3) + 'px;top:3px;width:2px;height:' + (c - 6) + 'px;background:' + (chromeKnob ? P.ink : P.cream) + ';transform-origin:1px ' + (c - 3) + 'px;transform:rotate(' + rot + 'deg)' };
+    };
+    const plates = shown.map((i, n) => {
+      const b = blocks[i], isCur = i === cur, amp = !!b.amp, s = isCur ? 1 : .86;
+      return { isAmp: amp, isPedal: !amp, name: b.name.toUpperCase(), tag: b.tag, label: (i + 1) + '. ' + b.name, state: b.on ? 'On' : 'Bypassed', lane: b.lane || '', laneSt: b.lane ? 'padding:2px 8px;border-radius:6px;background:rgba(118,118,128,.24);color:#F5F5F7' : 'display:none',
+        slot: 'flex:none;display:flex;align-items:center;opacity:' + (isCur ? 1 : .55),
+        wire: n ? 'width:40px;height:3px;background:#48484A' : 'display:none',
+        col: 'display:flex;flex-direction:column;align-items:center;gap:12px;zoom:' + s,
+        face: amp ? 'position:relative;width:300px;height:190px;box-sizing:border-box;padding:14px 16px;border-radius:10px;background:linear-gradient(180deg,' + P.tolexHi + ',' + P.tolex + ' 60%,' + P.tolexLo + ');box-shadow:0 14px 28px rgba(0,0,0,.55),inset 0 0 0 1px #000'
+          : 'position:relative;width:220px;height:300px;box-sizing:border-box;padding:16px;border-radius:12px;display:flex;flex-direction:column;align-items:center;gap:14px;background:linear-gradient(180deg,rgba(255,255,255,.3),rgba(255,255,255,0) 28%,rgba(0,0,0,.2)),' + b.col + ';box-shadow:0 14px 28px rgba(0,0,0,.55),inset 0 0 0 2px rgba(0,0,0,.28),inset 0 2px 0 rgba(255,255,255,.4)' + (b.on ? '' : ';filter:saturate(.6)'),
+        brass: 'height:64px;border-radius:6px;display:flex;justify-content:space-around;align-items:center;background:linear-gradient(180deg,' + P.goldHi + ',' + P.gold + ' 55%,' + P.goldLo + ');box-shadow:inset 0 1px 0 rgba(255,255,255,.5),0 2px 4px rgba(0,0,0,.5)',
+        grille: 'height:46px;margin-top:12px;border-radius:6px;background:repeating-linear-gradient(90deg,' + P.grille + ' 0 3px,' + P.tolexLo + ' 3px 5px)',
+        ampName: 'position:absolute;left:16px;bottom:14px;font:800 10px/1 ' + SANS + ';letter-spacing:.14em;color:' + P.cream,
+        jewel: 'position:absolute;right:16px;bottom:14px;width:12px;height:12px;border-radius:50%;background:radial-gradient(circle at 38% 30%,' + P.jewelHi + ',' + P.jewel + ' 55%,' + P.tolexLo + ');box-shadow:' + (b.on ? '0 0 10px 3px rgba(229,40,30,.55)' : 'none'),
+        head: 'align-self:flex-start;display:flex;align-items:center;gap:7px;font:800 10px/1 ' + SANS + ';letter-spacing:.2em;color:' + P.ink,
+        led: 'width:10px;height:10px;border-radius:50%;background:' + (b.on ? P.jewelHi : P.chromeLo) + ';box-shadow:' + (b.on ? '0 0 10px ' + P.jewelHi : 'none'),
+        grid: 'width:100%;display:grid;grid-template-columns:repeat(2,1fr);justify-items:center;gap:12px 6px',
+        foot: 'margin-top:auto;width:62px;height:62px;border-radius:50%;border:3px solid ' + P.plate + ';box-sizing:border-box;background:radial-gradient(circle at 38% 30%,' + P.chromeHi + ',' + P.chrome + ' 60%,' + P.chromeLo + ')',
+        title: 'font:800 12px/1 ' + SANS + ';letter-spacing:.16em;color:' + P.ink,
+        knobs: b.k.map((k) => knob(k, amp ? 44 : 46, amp ? P.ink : P.cream, amp)),
+        cap: 'display:flex;gap:10px;align-items:center;font-size:12px;color:#98989D',
+        pos: 'font-weight:600;color:#F5F5F7' };
+    });
+    const chips = blocks.map((b, i) => ({ name: b.name, cur: i === cur ? 'true' : 'false',
+      st: 'all:unset;cursor:pointer;flex:1;min-width:0;height:44px;box-sizing:border-box;border-radius:10px;display:flex;align-items:center;gap:8px;padding:0 10px;background:' + (i === cur ? 'rgba(10,132,255,.16)' : '#2C2C2E') + ';border:1px solid ' + (i === cur ? accent : '#3A3A3C'),
+      dot: 'width:8px;height:8px;border-radius:50%;flex:none;background:' + (b.on ? b.col : '#48484A'),
+      tx: 'font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:' + (b.on ? '#F5F5F7' : '#636366') }));
+    return { accent, plates, chips,
+      pill: 'flex:none;width:44px;height:44px;box-sizing:border-box;border-radius:10px;background:#2C2C2E;border:1px solid #3A3A3C;display:grid;place-items:center;text-align:center;font-size:10px;line-height:1.1;color:#98989D',
+      nav: 'all:unset;cursor:pointer;position:absolute;top:50%;margin-top:-22px;width:44px;height:44px;border-radius:50%;background:#2A2A2C;border:1px solid #3A3A3C;display:grid;place-items:center;font-size:20px;z-index:2',
+      dots: blocks.map((b, i) => ({ st: 'width:6px;height:6px;border-radius:50%;background:' + (i === cur ? '#F5F5F7' : '#48484A') })) };
+  }
+}
+</script>
+</body>
+</html>
