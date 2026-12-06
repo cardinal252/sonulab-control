@@ -75,6 +75,10 @@ export function applyAppearance(theme: Theme, accent: string) {
   root.style.setProperty("--color-accent", accent);
 }
 
+/** Diagnostics: an in-memory log of the connection and the pedal's replies, kept only while this is on. Off by default. */
+export const loadDiagnostics = (): boolean => get("stomp.diagnostics") === "on";
+export const saveDiagnostics = (v: boolean) => set("stomp.diagnostics", v ? "on" : "off");
+
 /** Development features: unconfirmed or unfinished things stay hidden unless this is on. */
 export const loadDevMode = (): boolean => get("stomp.dev") === "on";
 export const saveDevMode = (v: boolean) => set("stomp.dev", v ? "on" : "off");

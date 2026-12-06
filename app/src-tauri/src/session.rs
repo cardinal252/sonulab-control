@@ -119,7 +119,9 @@ pub(crate) fn connect_in(
     let old = state.0.lock().map_err(err)?.take();
     close_session(old);
 
-    let (session, snapshot) = open_session(source, address)?;
+    let (session, snapshot) = open_session(source, address).inspect_err(|e| {
+        stomp_core::diag::log("conn", format!("connect failed: {e}"));
+    })?;
     *state.0.lock().map_err(err)? = Some(session);
     Ok(snapshot)
 }
@@ -130,6 +132,19 @@ pub(crate) fn open_session(
     source: &str,
     address: Option<&str>,
 ) -> Result<(Session, Snapshot), String> {
+    use stomp_core::diag;
+    diag::log(
+        "conn",
+        format!(
+            "connect over {source}{}",
+            if address.is_some_and(|a| !a.trim().is_empty()) {
+                " (address given)"
+            } else {
+                ""
+            }
+        ),
+    );
+    let opened = std::time::Instant::now();
     let transport: Boxed = match source {
         // coverage: needs a real USB StompStation
         #[cfg(not(any(target_os = "ios", target_os = "android")))]
@@ -148,9 +163,35 @@ pub(crate) fn open_session(
         "sim" => Box::new(SimDevice::from_browse(SIM_TREE).map_err(err)?),
         other => return Err(format!("unknown source: {other}")),
     };
-    let mut client = Client::new(transport);
-    let info = client.info().map_err(err)?;
-    let tree = client.browse("root").map_err(err)?;
+    diag::log(
+        "conn",
+        format!("transport open after {} ms", opened.elapsed().as_millis()),
+    );
+    let label = match source {
+        "usb" => "usb",
+        "ble" => "ble",
+        "wifi" => "wifi",
+        _ => "sim",
+    };
+    let mut client = Client::new(Box::new(diag::Logged::new(transport, label)) as Boxed);
+    let info = client.info().map_err(|e| {
+        diag::log("conn", format!("reading device info failed: {e}"));
+        err(e)
+    })?;
+    let tree = client.browse("root").map_err(|e| {
+        diag::log("conn", format!("reading the tree failed: {e}"));
+        err(e)
+    })?;
+    diag::log(
+        "conn",
+        format!(
+            "connected: firmware {}, {} nodes, {} skipped, {} ms in all",
+            info.version,
+            tree.iter().count(),
+            tree.skipped().len(),
+            opened.elapsed().as_millis()
+        ),
+    );
     let nodes = snapshot_nodes(&tree);
     Ok((
         Session {

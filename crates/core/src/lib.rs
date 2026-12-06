@@ -9,6 +9,7 @@ pub mod ble;
 pub mod bridge;
 pub mod chain;
 pub mod client;
+pub mod diag;
 pub mod error;
 pub mod frame;
 pub mod irfile;

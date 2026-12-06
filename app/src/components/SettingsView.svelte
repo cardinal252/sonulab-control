@@ -1,6 +1,7 @@
 <script lang="ts">
   import { store } from "../lib/store.svelte";
   import { sourceLabel } from "../lib/api";
+  import Diagnostics from "./Diagnostics.svelte";
   import { SECTION_LABELS, maskId, settingsSections, type SettingsGroup } from "../lib/settings";
   import type { Node } from "../lib/model";
   import SettingsRow from "./SettingsRow.svelte";
@@ -181,6 +182,7 @@
             <div class="row"><span class="lbl">Firmware</span><span class="val">{sys("_ver")}</span></div>
             <div class="row"><span class="lbl">Device ID</span><span class="val" data-testid="device-id">{deviceId}</span></div>
           </div></div>
+          <div><h3>Diagnostics</h3><div class="card"><Diagnostics /></div></div>
           <div><h3>Development</h3><div class="card">
             <div class="row" data-testid="dev-row"><span class="lbl">Development features</span><Switch on={store.devMode} label="Development features" testid="dev-switch" onchange={(v) => store.setDevMode(v)} /></div>
           </div><p class="note">Shows features that aren't confirmed on the pedal yet: choosing models, the Settings actions (clear chain, load default, factory reset), the MIDI test, assigning the Live knobs and editing MIDI assignments. They work in the demo and simulator without this switch. The pedal's own protections stay on: writes it hasn't been shown to take are still refused over USB, Bluetooth and Wi-Fi.</p></div>

@@ -35,7 +35,18 @@ pub(crate) fn scan_devices(bluetooth: bool) -> Vec<Discovered> {
         let _ = bluetooth;
         Vec::new()
     };
-    discovered(ports, wifi.join().unwrap_or_default(), ble)
+    let wifi = wifi.join().unwrap_or_default();
+    stomp_core::diag::log(
+        "scan",
+        format!(
+            "bluetooth {}: {} usb port(s), {} on the network, {} over bluetooth",
+            if bluetooth { "on" } else { "off" },
+            ports.len(),
+            wifi.len(),
+            ble.len()
+        ),
+    );
+    discovered(ports, wifi, ble)
 }
 
 /// The start screen's list: USB ports first, then pedals on the network, then Bluetooth ones.
@@ -80,6 +91,27 @@ pub fn bluetooth_default() -> bool {
     bluetooth_default_for(
         std::env::var("STOMPSTATION_BLUETOOTH").ok().as_deref(),
         !cfg!(debug_assertions),
+        cfg!(target_os = "android"),
+    )
+}
+
+/// The `connect` sources this build can open: no USB serial on iOS and Android, no Bluetooth on Android.
+pub(crate) fn available_sources_for(mobile: bool, android: bool) -> Vec<&'static str> {
+    let mut v = Vec::new();
+    if !mobile {
+        v.push("usb");
+    }
+    if !android {
+        v.push("ble");
+    }
+    v.extend(["wifi", "sim"]);
+    v
+}
+
+#[tauri::command]
+pub fn available_sources() -> Vec<&'static str> {
+    available_sources_for(
+        cfg!(any(target_os = "ios", target_os = "android")),
         cfg!(target_os = "android"),
     )
 }

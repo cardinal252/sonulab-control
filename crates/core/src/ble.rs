@@ -7,6 +7,7 @@
 //! [`Transport`] that is safe to call from anywhere (including inside another async runtime).
 
 use crate::client::Transport;
+use crate::diag;
 use crate::error::{Error, Result};
 use crate::frame::{encode, FrameReader};
 use btleplug::api::{Central, Manager as _, Peripheral as _, ScanFilter, WriteType};
@@ -130,6 +131,7 @@ async fn worker(jobs: mpsc::Receiver<Job>, ready: mpsc::Sender<Result<String>>) 
     let (peripheral, name) = match open().await {
         Ok(p) => p,
         Err(e) => {
+            diag::log("ble", format!("open failed: {e}"));
             let _ = ready.send(Err(e));
             return;
         }
@@ -142,6 +144,15 @@ async fn worker(jobs: mpsc::Receiver<Job>, ready: mpsc::Sender<Result<String>>) 
         }
     };
     let chars = peripheral.characteristics();
+    diag::log(
+        "ble",
+        format!(
+            "{} characteristics; uart rx {}, tx {}",
+            chars.len(),
+            chars.iter().any(|c| c.uuid == NUS_RX),
+            chars.iter().any(|c| c.uuid == NUS_TX)
+        ),
+    );
     let (Some(rx_char), Some(tx_char)) = (
         chars.iter().find(|c| c.uuid == NUS_RX).cloned(),
         chars.iter().find(|c| c.uuid == NUS_TX).cloned(),
@@ -156,6 +167,7 @@ async fn worker(jobs: mpsc::Receiver<Job>, ready: mpsc::Sender<Result<String>>) 
         let _ = ready.send(Err(ble_err(e)));
         return;
     }
+    diag::log("ble", "subscribed to notifications; ready");
     let _ = ready.send(Ok(name));
 
     // `recv` blocks this thread, which is fine: it has no other work.
@@ -173,6 +185,7 @@ async fn worker(jobs: mpsc::Receiver<Job>, ready: mpsc::Sender<Result<String>>) 
         .await;
         let _ = job.reply.send(result);
     }
+    diag::log("ble", "closing; disconnecting");
     let _ = peripheral.disconnect().await;
 }
 
@@ -197,11 +210,23 @@ async fn exchange(
             return Err(Error::Timeout);
         }
         match tokio::time::timeout(IDLE_TIMEOUT.min(left), notifications.next()).await {
-            Err(_) => return Err(Error::Timeout),
+            Err(_) => {
+                diag::log("ble", "no notification before the idle timeout");
+                return Err(Error::Timeout);
+            }
             Ok(None) => return Err(Error::Protocol("bluetooth connection lost".into())),
             Ok(Some(n)) if n.uuid == NUS_TX => {
-                if let Some(frame) = reader
-                    .push(&n.value)?
+                diag::log("ble", format!("notification {} bytes", n.value.len()));
+                let frames = reader.push(&n.value)?;
+                for f in &frames {
+                    if is_unsolicited_token(f, &request) {
+                        diag::log(
+                            "ble",
+                            format!("skipped unrequested frame: {}", diag::safe(f)),
+                        );
+                    }
+                }
+                if let Some(frame) = frames
                     .into_iter()
                     .find(|f| !is_unsolicited_token(f, &request))
                 {
@@ -228,6 +253,7 @@ async fn open() -> Result<(Peripheral, String)> {
         .start_scan(ScanFilter::default())
         .await
         .map_err(ble_err)?;
+    diag::log("ble", "scanning for a StompStation (up to 30 s)");
     let deadline = tokio::time::Instant::now() + SCAN_TIMEOUT;
     loop {
         for p in adapter.peripherals().await.map_err(ble_err)? {
@@ -235,12 +261,14 @@ async fn open() -> Result<(Peripheral, String)> {
                 let by_name = props.local_name.as_deref().is_some_and(is_stomp_name);
                 if by_name || props.services.contains(&NUS_SERVICE) {
                     let name = props.local_name.unwrap_or_else(|| "StompStation".into());
+                    diag::log("ble", format!("found {name}; connecting"));
                     let _ = adapter.stop_scan().await;
                     return connect_peripheral(p, name).await;
                 }
             }
         }
         if tokio::time::Instant::now() >= deadline {
+            diag::log("ble", "scan timed out: no StompStation seen");
             let _ = adapter.stop_scan().await;
             return Err(Error::NoDevice);
         }
@@ -279,6 +307,7 @@ async fn scan_names(wait: Duration) -> Result<Vec<String>> {
         .await
         .map_err(ble_err)?;
     tokio::time::sleep(wait).await;
+    diag::log("ble", format!("scan listened {} ms", wait.as_millis()));
     let mut names: Vec<String> = Vec::new();
     for p in adapter.peripherals().await.map_err(ble_err)? {
         if let Ok(Some(props)) = p.properties().await {
@@ -297,7 +326,9 @@ async fn scan_names(wait: Duration) -> Result<Vec<String>> {
 
 async fn connect_peripheral(p: Peripheral, name: String) -> Result<(Peripheral, String)> {
     p.connect().await.map_err(ble_err)?;
+    diag::log("ble", "connected; discovering services");
     p.discover_services().await.map_err(ble_err)?;
+    diag::log("ble", "services discovered");
     Ok((p, name))
 }
 

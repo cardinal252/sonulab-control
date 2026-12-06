@@ -350,6 +350,26 @@ export async function disconnect(): Promise<void> {
   if (inTauri()) await invoke("disconnect");
 }
 
+/** The connection types this build can open (the iPad and Android builds have no USB; Android has no Bluetooth). */
+export async function availableSources(): Promise<string[]> {
+  const all = ["usb", "ble", "wifi", "sim"];
+  return inTauri() ? invoke<string[]>("available_sources").then((s) => (Array.isArray(s) ? s : all)).catch(() => all) : all;
+}
+
+/** Switch the diagnostics log on or off (desktop and mobile app only; the browser build has none). */
+export async function setDiagnostics(on: boolean): Promise<void> {
+  if (inTauri()) await invoke<void>("diagnostics_set", { on });
+}
+
+/** The recorded diagnostics log as text (empty in the browser build). */
+export async function diagnosticsReport(): Promise<string> {
+  return inTauri() ? invoke<string>("diagnostics_report") : "";
+}
+
+export async function clearDiagnostics(): Promise<void> {
+  if (inTauri()) await invoke<void>("diagnostics_clear");
+}
+
 /** Whether the start screen should include Bluetooth in its first scan (release builds). */
 export async function bluetoothDefault(): Promise<boolean> {
   return inTauri() ? invoke<boolean>("bluetooth_default").catch(() => false) : false;

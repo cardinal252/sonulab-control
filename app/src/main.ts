@@ -1,9 +1,13 @@
 import { mount } from "svelte";
 import "./app.css";
 import App from "./App.svelte";
-import { applyAppearance, loadAccent, loadTheme } from "./lib/prefs";
+import { applyAppearance, loadAccent, loadDiagnostics, loadTheme } from "./lib/prefs";
+import { setDiagnostics } from "./lib/api";
 
 applyAppearance(loadTheme(), loadAccent()); // before the first paint, so there is no flash
+
+// Diagnostics stays on across restarts once chosen, so a connection problem at launch is captured too.
+if (loadDiagnostics()) void setDiagnostics(true).catch(() => {});
 
 const app = mount(App, { target: document.getElementById("app")! });
 // The app has mounted: drop the boot screen from index.html.

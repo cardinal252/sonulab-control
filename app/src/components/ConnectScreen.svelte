@@ -1,7 +1,8 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { store } from "../lib/store.svelte";
-  import { bluetoothDefault, inTauri, scan, type Discovered } from "../lib/api";
+  import Diagnostics from "./Diagnostics.svelte";
+  import { availableSources, bluetoothDefault, inTauri, scan, type Discovered } from "../lib/api";
   const desktop = inTauri();
   let address = $state("");
   const busy = $derived(store.status === "connecting");
@@ -29,7 +30,9 @@
     scanned = true;
     scanning = false;
   }
+  let sources = $state<string[]>(["usb", "ble", "wifi", "sim"]);
   onMount(() => {
+    void availableSources().then((s) => (sources = s));
     if (busy) return;
     scanning = true; // show "Looking…" at once, while the build says whether to include Bluetooth
     let gone = false;
@@ -83,12 +86,12 @@
     <details class="more" open={!desktop}>
       <summary>Other ways to connect</summary>
       <div class="row">
-        <button class="primary" data-testid="connect-usb" disabled={!desktop || busy} aria-busy={via("usb")} onclick={() => store.connect("usb")}>
+        {#if sources.includes("usb")}<button class="primary" data-testid="connect-usb" disabled={!desktop || busy} aria-busy={via("usb")} onclick={() => store.connect("usb")}>
           {#if via("usb") && !found.some((d) => d.source === "usb")}{@render spin()}Connecting…{:else}Connect via USB{/if}
-        </button>
-        <button data-testid="connect-ble" disabled={!desktop || busy} aria-busy={via("ble")} onclick={() => store.connect("ble")}>
+        </button>{/if}
+        {#if sources.includes("ble")}<button data-testid="connect-ble" disabled={!desktop || busy} aria-busy={via("ble")} onclick={() => store.connect("ble")}>
           {#if via("ble") && !found.some((d) => d.source === "ble")}{@render spin()}Connecting…{:else}Connect via Bluetooth{/if}
-        </button>
+        </button>{/if}
         <button data-testid="connect-wifi" disabled={!desktop || busy} aria-busy={via("wifi")} onclick={() => store.connect("wifi", address)}>
           {#if via("wifi") && !found.some((d) => d.source === "wifi")}{@render spin()}Connecting…{:else}Connect via Wi-Fi{/if}
         </button>
@@ -100,6 +103,10 @@
         <span class="dim small">Wi-Fi address (optional; leave empty to find the pedal on this network)</span>
         <input data-testid="wifi-address" type="text" inputmode="url" autocapitalize="off" autocomplete="off" spellcheck="false" placeholder="192.168.1.20:5555" bind:value={address} disabled={!desktop || busy} />
       </label>
+    </details>
+    <details class="more">
+      <summary>Having trouble connecting?</summary>
+      <Diagnostics />
     </details>
     <p class="dim small">Quit VoidX-Control first — only one app can talk to the pedal at a time.</p>
   </div>

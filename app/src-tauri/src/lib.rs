@@ -3,6 +3,7 @@
 
 mod bridge;
 mod device;
+mod diagnostics;
 mod discovery;
 mod export;
 mod session;
@@ -10,6 +11,7 @@ mod tone3000;
 mod tuner;
 
 use device::*;
+use diagnostics::*;
 use discovery::*;
 use export::*;
 use session::*;
@@ -34,6 +36,7 @@ use tauri::{AppHandle, Emitter, Manager, Runtime, State, WindowEvent};
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    init_from_env(std::env::var("STOMPSTATION_DIAG").ok().as_deref());
     let builder = tauri::Builder::default();
     #[cfg(desktop)]
     let builder = builder.plugin(tauri_plugin_dialog::init());
@@ -66,8 +69,13 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             connect,
+            diagnostics_set,
+            diagnostics_enabled,
+            diagnostics_report,
+            diagnostics_clear,
             scan,
             bluetooth_default,
+            available_sources,
             save_export,
             refresh,
             refresh_paths,

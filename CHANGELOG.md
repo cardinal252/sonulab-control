@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.7.3 - 2026-12-06
+
+### Added
+- **Diagnostics:** an opt-in, in-memory log of the scan, each connect step with timings, every request with a short preview of its reply, and the Bluetooth steps. Start it from the start screen ("Having trouble connecting?") or Settings > About; Copy log or Save log to send it to us. The licence, `key`, `pwd`, `wifi` values and the device id are never recorded. Not yet checked on iOS, Android or a real pedal.
+- **MIDI bridge on iPad** (CoreMIDI); Android keeps the not-available stub.
+
+### Changed
+- The README is now a short overview, with a user guide under `docs/guide` (MIDI control, limits, troubleshooting, shortcuts).
+
 ## 0.7.2 - 2026-12-06
 
 ### Added

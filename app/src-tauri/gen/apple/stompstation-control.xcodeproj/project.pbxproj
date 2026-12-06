@@ -26,23 +26,37 @@
 /* Begin PBXFileReference section */
 		02924B3B07209191C3070199 /* assets */ = {isa = PBXFileReference; lastKnownFileType = folder; path = assets; sourceTree = SOURCE_ROOT; };
 		0344B0C98377A406CB2F9CC4 /* LaunchScreen.storyboard */ = {isa = PBXFileReference; lastKnownFileType = file.storyboard; path = LaunchScreen.storyboard; sourceTree = "<group>"; };
+		0E6334C912E46FB362134BA7 /* session.rs */ = {isa = PBXFileReference; path = session.rs; sourceTree = "<group>"; };
+		1A81D8F4B67AB77242A9D738 /* http.rs */ = {isa = PBXFileReference; path = http.rs; sourceTree = "<group>"; };
 		1B058643F975F24825A84AAE /* libapp.a */ = {isa = PBXFileReference; lastKnownFileType = archive.ar; path = libapp.a; sourceTree = "<group>"; };
 		1DF6F06E2ECF965ABA906D34 /* QuartzCore.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = QuartzCore.framework; path = System/Library/Frameworks/QuartzCore.framework; sourceTree = SDKROOT; };
+		260E15E9A15C7F7182A5E326 /* callback.rs */ = {isa = PBXFileReference; path = callback.rs; sourceTree = "<group>"; };
+		2B53F2AEB4CC1ED3EA5E4442 /* library.rs */ = {isa = PBXFileReference; path = library.rs; sourceTree = "<group>"; };
 		3673672208DD4975D53745F4 /* CoreGraphics.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = CoreGraphics.framework; path = System/Library/Frameworks/CoreGraphics.framework; sourceTree = SDKROOT; };
+		4BCEDA7A13F9590C14A6E654 /* mod.rs */ = {isa = PBXFileReference; path = mod.rs; sourceTree = "<group>"; };
 		4C6E2BA590E84B5E961E38D9 /* UIKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = UIKit.framework; path = System/Library/Frameworks/UIKit.framework; sourceTree = SDKROOT; };
 		4CBA3992BAB527B690A994B3 /* stompstation-control_iOS.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = "stompstation-control_iOS.app"; sourceTree = BUILT_PRODUCTS_DIR; };
 		511952D65EF837D39BB6FE36 /* stompstation-control_iOS.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = "stompstation-control_iOS.entitlements"; sourceTree = "<group>"; };
 		6C3A32705C0BF3785D68FF96 /* lib.rs */ = {isa = PBXFileReference; path = lib.rs; sourceTree = "<group>"; };
-		8B723196D4D281C998FF7919 /* main.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; path = main.mm; sourceTree = "<group>"; };
-		8F953CB4F6ED5FC735C3DD2D /* MetalKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = MetalKit.framework; path = System/Library/Frameworks/MetalKit.framework; sourceTree = SDKROOT; };
-		9B6139A4D8951E0E2EE423A4 /* bindings.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = bindings.h; sourceTree = "<group>"; };
-		9D40EA3139D67BC9FA7B9151 /* WebKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = WebKit.framework; path = System/Library/Frameworks/WebKit.framework; sourceTree = SDKROOT; };
-		ABC9EEB73A898626A8C968C2 /* Security.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Security.framework; path = System/Library/Frameworks/Security.framework; sourceTree = SDKROOT; };
 		748E6DE4F60F00CF490F181C /* device.rs */ = {isa = PBXFileReference; path = device.rs; sourceTree = "<group>"; };
 		7571221734A2F08D79261A3B /* CoreMIDI.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = CoreMIDI.framework; path = System/Library/Frameworks/CoreMIDI.framework; sourceTree = SDKROOT; };
+		8B723196D4D281C998FF7919 /* main.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; path = main.mm; sourceTree = "<group>"; };
+		8F953CB4F6ED5FC735C3DD2D /* MetalKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = MetalKit.framework; path = System/Library/Frameworks/MetalKit.framework; sourceTree = SDKROOT; };
+		938CEC4163F23345554868A8 /* tests.rs */ = {isa = PBXFileReference; path = tests.rs; sourceTree = "<group>"; };
+		94E00E054E7AF8D6B14E478A /* discovery.rs */ = {isa = PBXFileReference; path = discovery.rs; sourceTree = "<group>"; };
+		95A261639118E3816BA26D69 /* bridge_hw_tests.rs */ = {isa = PBXFileReference; path = bridge_hw_tests.rs; sourceTree = "<group>"; };
+		9B6139A4D8951E0E2EE423A4 /* bindings.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = bindings.h; sourceTree = "<group>"; };
+		9B8BEFE895191C94032DF55B /* diagnostics.rs */ = {isa = PBXFileReference; path = diagnostics.rs; sourceTree = "<group>"; };
+		9D40EA3139D67BC9FA7B9151 /* WebKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = WebKit.framework; path = System/Library/Frameworks/WebKit.framework; sourceTree = SDKROOT; };
+		9DAE09252DAB552276061B61 /* tests.rs */ = {isa = PBXFileReference; path = tests.rs; sourceTree = "<group>"; };
+		ABC9EEB73A898626A8C968C2 /* Security.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Security.framework; path = System/Library/Frameworks/Security.framework; sourceTree = SDKROOT; };
 		AF14D360812F3BBB5A82E649 /* CoreBluetooth.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = CoreBluetooth.framework; path = System/Library/Frameworks/CoreBluetooth.framework; sourceTree = SDKROOT; };
+		AFEA1436523E8C45CD0A2027 /* tuner.rs */ = {isa = PBXFileReference; path = tuner.rs; sourceTree = "<group>"; };
 		B24889239604BF72E04E578A /* Metal.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Metal.framework; path = System/Library/Frameworks/Metal.framework; sourceTree = SDKROOT; };
+		B7BEA1A9204E361EAFE0CB47 /* export.rs */ = {isa = PBXFileReference; path = export.rs; sourceTree = "<group>"; };
 		BB559B16EB24D34C79ABF22A /* main.rs */ = {isa = PBXFileReference; path = main.rs; sourceTree = "<group>"; };
+		BEA74645E2085D1756621C7A /* command_tests.rs */ = {isa = PBXFileReference; path = command_tests.rs; sourceTree = "<group>"; };
+		C939C163A895CC3A474CCDF2 /* bridge.rs */ = {isa = PBXFileReference; path = bridge.rs; sourceTree = "<group>"; };
 		F1FF5A652487A6AED546C8B9 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		FD6896035BD71FCCC2FFDBEB /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 /* End PBXFileReference section */
@@ -55,6 +69,7 @@
 				FF2DDE96EA7B14C43A25D4EC /* libapp.a in Frameworks */,
 				EE6FA69E07497FB6D3997EA4 /* CoreBluetooth.framework in Frameworks */,
 				94F781E14B62D1D6091441C4 /* CoreGraphics.framework in Frameworks */,
+				D068AD185531D578C38148C9 /* CoreMIDI.framework in Frameworks */,
 				22F291FADCE57B8499CD3FF6 /* Metal.framework in Frameworks */,
 				D6D5020A19EA43C641740814 /* MetalKit.framework in Frameworks */,
 				18C43E0CD6ED07462D901C2A /* QuartzCore.framework in Frameworks */,
@@ -69,7 +84,6 @@
 /* Begin PBXGroup section */
 		205CEF9472E98D4918E62D80 /* stompstation-control */ = {
 			isa = PBXGroup;
-				D068AD185531D578C38148C9 /* CoreMIDI.framework in Frameworks */,
 			children = (
 				8B723196D4D281C998FF7919 /* main.mm */,
 				3F32AA9970B7AE97D05D7B6E /* bindings */,
@@ -129,6 +143,7 @@
 			children = (
 				AF14D360812F3BBB5A82E649 /* CoreBluetooth.framework */,
 				3673672208DD4975D53745F4 /* CoreGraphics.framework */,
+				7571221734A2F08D79261A3B /* CoreMIDI.framework */,
 				1B058643F975F24825A84AAE /* libapp.a */,
 				B24889239604BF72E04E578A /* Metal.framework */,
 				8F953CB4F6ED5FC735C3DD2D /* MetalKit.framework */,
@@ -143,12 +158,34 @@
 		C442D1C855493A56338CDD51 /* src */ = {
 			isa = PBXGroup;
 			children = (
-				7571221734A2F08D79261A3B /* CoreMIDI.framework */,
+				95A261639118E3816BA26D69 /* bridge_hw_tests.rs */,
+				C939C163A895CC3A474CCDF2 /* bridge.rs */,
+				BEA74645E2085D1756621C7A /* command_tests.rs */,
+				748E6DE4F60F00CF490F181C /* device.rs */,
+				9B8BEFE895191C94032DF55B /* diagnostics.rs */,
+				94E00E054E7AF8D6B14E478A /* discovery.rs */,
+				B7BEA1A9204E361EAFE0CB47 /* export.rs */,
 				6C3A32705C0BF3785D68FF96 /* lib.rs */,
 				BB559B16EB24D34C79ABF22A /* main.rs */,
+				0E6334C912E46FB362134BA7 /* session.rs */,
+				938CEC4163F23345554868A8 /* tests.rs */,
+				AFEA1436523E8C45CD0A2027 /* tuner.rs */,
+				E292716718C6A35C06057A9C /* tone3000 */,
 			);
 			name = src;
 			path = ../../src;
+			sourceTree = "<group>";
+		};
+		E292716718C6A35C06057A9C /* tone3000 */ = {
+			isa = PBXGroup;
+			children = (
+				260E15E9A15C7F7182A5E326 /* callback.rs */,
+				1A81D8F4B67AB77242A9D738 /* http.rs */,
+				2B53F2AEB4CC1ED3EA5E4442 /* library.rs */,
+				4BCEDA7A13F9590C14A6E654 /* mod.rs */,
+				9DAE09252DAB552276061B61 /* tests.rs */,
+			);
+			path = tone3000;
 			sourceTree = "<group>";
 		};
 		E6DB80B6E4AD375A49D85F89 /* Sources */ = {
@@ -159,18 +196,18 @@
 			path = Sources;
 			sourceTree = "<group>";
 		};
-		"TEMP_4D2CB343-0470-437F-B22A-DB92722998A9" /* x86_64 */ = {
-			isa = PBXGroup;
-			children = (
-			);
-			path = x86_64;
-			sourceTree = "<group>";
-		};
-		"TEMP_F35C6B4E-A815-4E1E-8EEB-A793EC17E314" /* arm64 */ = {
+		"TEMP_431EEA73-76C6-4BBC-BA97-77C8588BC7FE" /* arm64 */ = {
 			isa = PBXGroup;
 			children = (
 			);
 			path = arm64;
+			sourceTree = "<group>";
+		};
+		"TEMP_69D4577F-F4DC-48D5-B6F7-E5DFAD88DC3E" /* x86_64 */ = {
+			isa = PBXGroup;
+			children = (
+			);
+			path = x86_64;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
