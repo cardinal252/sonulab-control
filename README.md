@@ -96,6 +96,12 @@ A block can run alongside the next one instead of after it: right-click it and c
 
 ![Parallel routing: Chorus and Overdrive in two lanes](docs/screenshots/parallel.png)
 
+**Faces view.** The Grid / Faces toggle above the chain swaps the tiles for each block's faceplate in a strip you scroll sideways, in signal order, at 75 % with zoom. Parallel blocks stack in one column and scroll down.
+
+| Faces | Parallel in Faces |
+|---|---|
+| ![Chain Faces view](docs/screenshots/chain-faces.png) | ![Chain Faces view: parallel blocks stacked](docs/screenshots/chain-faces-parallel.png) |
+
 ### Settings
 
 The gear in the toolbar opens the pedal's global settings, grouped by page: Input and output, Controllers, MIDI, Tuner, Chain, Device, Theme and About. They are written to the pedal like any other parameter and need editing unlocked.

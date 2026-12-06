@@ -79,6 +79,11 @@ export function applyAppearance(theme: Theme, accent: string) {
 export const loadDevMode = (): boolean => get("stomp.dev") === "on";
 export const saveDevMode = (v: boolean) => set("stomp.dev", v ? "on" : "off");
 
+/** Chain view: the tile grid, or the faceplates in a sideways-scrolling strip. */
+export type ChainView = "grid" | "faces";
+export const loadChainView = (): ChainView => (get("stomp.chainview") === "faces" ? "faces" : "grid");
+export const saveChainView = (v: ChainView) => set("stomp.chainview", v);
+
 /** MIDI bridge: the rules, port and channel are remembered on this computer (never sent to the pedal). */
 export interface BridgeRule { channel: number | null; cc: number; target: string; min: number; max: number }
 export interface BridgePrefs { port: string; rules: BridgeRule[] }

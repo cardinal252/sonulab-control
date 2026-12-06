@@ -3,7 +3,7 @@ import { TunerSmoother, type TunerSample } from "./tuner";
 import { Tree, chainSlots, footswitchCount, currentPreset, presetList as presetListOf, presetSlots, isBlockOn, isEditable, validateWrite } from "./model";
 import { LOCKED_NOTICE, chainFromValue, inParallel, leftParallel, parallelLane, ROUTER, chainToValue, inserted, insertedAt, moved, parseChain, removed, seriesGroup, swapped, withLink } from "./chain";
 import { availability, effectiveBlock, freeInstance, type PickerEntry } from "./blocks";
-import { applyAppearance, checkedAccent, loadAccent, loadControlStyle, loadBridge, saveBridge, loadDevMode, saveDevMode, type BridgeRule, loadSidebar, loadTheme, loadTunerStyle, saveAccent, saveControlStyle, saveSidebar, saveTheme, saveTunerStyle, type ControlStyle, type Theme, type TunerStyle } from "./prefs";
+import { applyAppearance, checkedAccent, loadAccent, loadControlStyle, loadBridge, saveBridge, loadDevMode, saveDevMode, loadChainView, saveChainView, type ChainView, type BridgeRule, loadSidebar, loadTheme, loadTunerStyle, saveAccent, saveControlStyle, saveSidebar, saveTheme, saveTunerStyle, type ControlStyle, type Theme, type TunerStyle } from "./prefs";
 import { hardwareBlock } from "./policy";
 import { EditHistory } from "./history";
 import { captureSnapshot, diffSnapshots, pathLabel, planApply, serializeSnapshot, snapshotFileName, type ApplyPlan, type Snapshot, type SnapshotDiff } from "./snapshot";
@@ -74,6 +74,10 @@ class AppStore {
   /** Development features (e.g. editing MIDI assignments); off by default and remembered. */
   devMode = $state<boolean>(loadDevMode());
   setDevMode(on: boolean) { this.devMode = on; saveDevMode(on); }
+  /** How the chain is shown: tile grid (default) or scrolling faceplates; remembered. */
+  chainView = $state<ChainView>(loadChainView());
+  setChainView(v: ChainView) { this.chainView = v; saveChainView(v); }
+  get facesView(): boolean { return this.chainView === "faces"; }
 
   /**
    * MIDI bridge (desktop app): CCs arriving on a computer MIDI port move parameters live. Changes are applied to the tree

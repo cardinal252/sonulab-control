@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+### Added
+- **Faces view of the signal chain:** a Grid / Faces toggle above the chain (remembered). Faces shows every block as its faceplate, in signal order, in a sideways-scrolling strip: the centred plate snaps in, a chip rail jumps to a block, and the arrows or arrow keys step along. Plates are drawn at 75 % with zoom buttons (50 % to 125 %, or Ctrl/Cmd and the wheel). Blocks in parallel stack in one column, each with its own connector to a bus on either side. Cab IR is drawn as a speaker. Design: `design/ChainScroll.dc.html`.
+
 ## 0.6.0 - 2026-12-06
 
 ### Added

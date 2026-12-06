@@ -5,7 +5,7 @@
   import ConnectScreen from "./components/ConnectScreen.svelte";
   import Header from "./components/Header.svelte";
   import PresetList from "./components/PresetList.svelte";
-  import ChainStrip from "./components/ChainStrip.svelte";
+  import ChainView from "./components/ChainView.svelte";
   import EditorDock from "./components/EditorDock.svelte";
   import BottomBar from "./components/BottomBar.svelte";
   import TunerView from "./components/TunerView.svelte";
@@ -73,7 +73,7 @@
       <PresetList />
       <main>
         <div class="scroll">
-          <ChainStrip />
+          <ChainView />
           <EditorDock />
         </div>
         <BottomBar />
