@@ -11,9 +11,9 @@ Back to the [guide index](README.md). On macOS use Cmd where this page says Ctrl
 | Ctrl/Cmd+S | Save the current preset on the pedal. |
 | Ctrl/Cmd+Shift+B | Flip between the saved preset (A) and your edits (B). |
 | B, or Shift+Enter, on a focused chain block | Turn the block on or off. Double-clicking a block does the same. |
-| Left / Right on a focused chain block | Select the previous or next block. |
-| Shift + Left / Right on a focused chain block | Move the block to the next slot. Blocks the pedal fixes in place (Amp, Delay, Reverb) do not move. |
-| Delete or Backspace on a focused chain block | Remove the block. |
+| Left / Right on a focused chain block | Move the focus, and the selection, to the previous or next block. |
+| Shift + Left / Right on a focused chain block | Move the block to the next slot (editing must be unlocked). Blocks the pedal fixes in place (Amp, Delay, Reverb) do not move. |
+| Delete or Backspace on a focused chain block | Remove the block (editing must be unlocked). |
 | Arrow keys on a dial, fader or knob | Change the value. Shift gives bigger steps on the Global EQ. |
 | Arrow keys on a Global EQ handle | Move it (left and right for frequency, up and down for gain). |
 
@@ -31,7 +31,7 @@ Back to the [guide index](README.md). On macOS use Cmd where this page says Ctrl
 
 | Keys | What it does |
 |---|---|
-| Left / Right | Step to the previous or next block. |
+| Left / Right (with the strip focused) | Step to the previous or next block. |
 | Ctrl/Cmd and the mouse wheel | Zoom the plates. |
 
 ## Live mode and the Library
@@ -39,6 +39,6 @@ Back to the [guide index](README.md). On macOS use Cmd where this page says Ctrl
 | Keys | What it does |
 |---|---|
 | Left / Right, Page Up / Page Down | With a setlist in Live: previous or next song. Without one: previous or next preset. |
-| Esc | Close the Notes view, then leave Live. In the Library, close the note editor first, then the sheet. |
+| Esc | Close the Notes view, then leave Live. In the Library, close the note editor first, then the sheet. In the tuner, close it. With an EQ band menu open, close only the menu. |
 
-Shortcuts for the main editor are ignored while a sheet (such as the Library) is open.
+Undo, redo, save and A/B work only on the main editing screen: they are ignored in Settings, Live and the tuner, while a dialog is open, and while a sheet (the Library or Models and IRs) is open.

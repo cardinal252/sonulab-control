@@ -8,7 +8,7 @@ Screenshots are from the built-in demo (`pnpm dev`), which runs against the simu
 
 A full-screen view for use on stage, opened from the toolbar. It shows the current preset name in large type with its bank and letter, and the tempo. The previous / next arrows step through presets, and the A / B / C footswitch buttons switch to the presets on the current bank with a tap.
 
-The four dials mirror the pedal's F1 to F4 encoders and refresh about five times a second; by default they control the amp's Low, Mid, Treble and Gain. The row at the bottom shows the signal chain with each block's on / off state. Editing is locked while you are in Live mode so nothing can be changed by accident, and the screen is kept awake where the platform allows it. **Done** or Esc returns to the editor with your previous lock setting restored, and **Tuner** opens the tuner from here.
+The four dials mirror the pedal's F1 to F4 encoders and refresh about five times a second (the four values are read in one message); by default they control the amp's Low, Mid, Treble and Gain. The row at the bottom shows the signal chain with each block's on / off state. Editing is locked while you are in Live mode so nothing can be changed by accident, and the screen is kept awake where the platform allows it. **Done** or Esc returns to the editor with your previous lock setting restored, and **Tuner** opens the tuner from here.
 
 ![Live mode: preset, footswitches, F1 to F4 dials and signal chain](../screenshots/live.png)
 
@@ -34,7 +34,7 @@ A song's note can hold up to 20000 characters. In Library > Setlists the expand 
 
 ## Tuner
 
-The tuner reads the pedal's pitch detector (about 30 readings a second) and shows the note, how many cents sharp or flat it is, the detected frequency and the input level, as a needle or as strobe stripes. The reference pitch (A4) can be changed, and the tuner can be switched on or off on the pedal itself.
+The tuner reads the pedal's pitch detector (about 30 readings a second) and shows the note, how many cents sharp or flat it is, the detected frequency and the input level, as a needle or as strobe stripes. Open it with the tuning-fork icon beside the padlock in the bottom bar, or with **Tuner** in Live. Choose **Needle** or **Strobe** at the top, change the reference pitch (A4) with the minus and plus buttons, and switch the tuner on or off on the pedal itself; **Done** or Esc closes it. The tuner switch and the reference pitch work even while editing is locked. The app skips redrawing when nothing changes, and the main poll of the pedal pauses while the tuner or Live is open. A MIDI bridge rule can also switch the pedal's tuner on and off (see [Settings and MIDI](settings-midi.md)).
 These two were captured from the demo with a simulated A2 reading 12 cents flat, since the demo has no audio input.
 
 | Needle | Strobe |

@@ -2,10 +2,10 @@
 
 `design/` is the source of truth for the UI. The published Design artifact is a view of these files.
 
-- `*.dc.html`, `canvas.json`: the design boards (desktop, tablet, phone, dials view, tuner, strobe tuner).
-- `tokens.json`: colours, radii, sizes, fonts and breakpoints shared with the app.
-- `gen-tokens.mjs`: writes `app/src/tokens.css` from `tokens.json` (`pnpm --dir app design:sync`).
-- `check-tokens.mjs`: fails if a board uses a colour that is not a token (`pnpm --dir app design:check`).
+- `*.dc.html`, `canvas.json`: the design boards (23 files: desktop, tablet and phone layouts, dials view, Live, tuner and strobe tuner, chain views, amp and effect faceplates, EQ, Settings, Theme, unsaved-changes dialog and a few effect boards). `canvas.json` places 12 of them on the canvas with their titles; the rest are files only.
+- `tokens.json`: colours (dark and light), category and amp colours, radii, sizes, fonts and breakpoints shared with the app, plus a list of allowed colour exceptions.
+- `gen-tokens.mjs`: writes `app/src/tokens.css` (generated, do not edit) from `tokens.json`, including the light palette (`pnpm --dir app design:sync`).
+- `check-tokens.mjs`: fails if a `*.dc.html` board uses a hex colour that is not a token or listed exception (alpha variants of a token pass) (`pnpm --dir app design:check`). It checks the boards only, not `tokens.css` or the Svelte source, and `pnpm test` and CI run it.
 
 Workflow: change the design here, run `design:sync`, update the matching Svelte component, then republish `design/` to the artifact.
 Reverse: comments on the artifact become edits to these files first, then a republish.

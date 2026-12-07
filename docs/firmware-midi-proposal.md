@@ -5,8 +5,8 @@ A plan for moving what the app's MIDI bridge does onto the pedal itself, so a MI
 **Scope.** This is about *what the firmware does with MIDI it receives*, not how the bytes reach it. The pedal has a single 3.5 mm MIDI input and output, so the proposal assumes one MIDI byte stream arrives from somewhere and treats the physical side (connector wiring, adapters, USB or Bluetooth MIDI) as out of scope. Every behaviour below is defined on parsed MIDI messages, so it holds whichever way they arrive.
 
 ## Where MIDI stands today
-- **Pedal: six listeners.** The tree has a CC map (`root\_ccN`: block on/off, volume, preset up/down), a per-preset program-change map (`root\cpst`), a clock control (`root\midi_tempo`), a channel (`root\settings\misc\midi_a`) and six controllers (`mctrl`). Each controller listens to one CC (32-127) and moves up to three parameters between a min and a max percent ([protocol.md](protocol.md), "Key facts"; [settings-midi.md](guide/settings-midi.md)).
-- **App bridge: unlimited rules, but only with a computer.** The bridge ([`crates/core/src/bridge.rs`](../crates/core/src/bridge.rs)) holds a list of rules, each `{channel or any, CC, target path, min %, max %}`, listens on the computer's MIDI ports, and writes each match over the editing link. Measured costs and limits ([write-policy.md](write-policy.md)): about 21 ms per checked write over USB (roughly 45 changes a second in total), more over Bluetooth, only while the app is open and connected, live-only (never saved), and two controllers on the same channel cannot be told apart because the app sees no port identity.
+- **Pedal: fixed maps and six controllers.** The tree has a CC map (`root\_ccN`: block on/off, volume, preset up/down), a per-preset program-change map (`root\cpst`), a clock control (`root\midi_tempo`), a channel (`root\settings\misc\midi_a`) and six controllers (`mctrl`). Each controller listens to one CC (32-127) and moves up to three parameters between a min and a max percent ([protocol.md](protocol.md), "Key facts"; [settings-midi.md](guide/settings-midi.md)).
+- **App bridge: unlimited rules, but only with a computer.** The bridge ([`crates/core/src/bridge.rs`](../crates/core/src/bridge.rs)) holds a list of rules, each `{channel or any, CC, target path, min %, max %}`, listens on the computer's MIDI ports, and writes each match over the editing link. Measured costs and limits ([write-policy.md](write-policy.md)): a checked write takes about 21 ms over USB, and the bridge sends what has built up every 40 ms as one frame of up to 16 writes (a frame also took about 21 ms, over USB and Wi-Fi; Bluetooth is untested), but it works only while the app is open and connected, live-only (never saved), and two controllers on the same channel cannot be told apart because the app sees no port identity.
 - **No MIDI out.** Nothing the pedal does comes back as MIDI.
 
 The gap: the bridge is the useful behaviour (any CC to any parameter, ranges, inversion, learn, several controllers), and it is the part that cannot work at a gig without a laptop or iPad attached.
@@ -15,7 +15,7 @@ The gap: the bridge is the useful behaviour (any CC to any parameter, ranges, in
 1. **Run the bridge on the pedal.** Any CC to any mappable parameter, with a range, with no app and no computer.
 2. **Stored with the preset** (and a global table), not live-only. Choosing a preset brings its mappings with it.
 3. **Learn on the pedal**, so setup needs no app-side MIDI port.
-4. **Fast.** MIDI is handled outside the node-tree write path; the 21 ms per write is a tree cost, not an inherent limit.
+4. **Fast.** MIDI is handled outside the node-tree write path; the 21 ms per write or frame is the editing link's round trip, not a known limit of the firmware (hypothesis).
 5. **Everything lives in the existing node tree**, so the app and VoidX need no new protocol: new nodes, same `read` / `write` / `browse`.
 6. **Nothing existing breaks.** Old firmware keeps working, old apps ignore the new nodes, the six `mctrl` controllers keep working as they do now.
 
@@ -47,8 +47,8 @@ Value rules copy the bridge so behaviour on the pedal matches what users already
 - **Out of range data** is clamped; a value is never written outside the node's own min and max.
 
 **Target validity** matches the app's `validate_rule`, enforced by the firmware rather than trusted from the sender:
-- only writable floats and enums under the signal-chain tree, plus the global tuner on/off;
-- never the router, the preset node, a controller's own settings, or anything under `root\sys` (licence, keys, Wi-Fi, firmware);
+- only writable floats and enums under `root\app` (the signal chain), plus the global tuner on/off (the app's bridge turns it on at CC 127 and off at 0);
+- never the router, the preset node, a controller's own settings, or anything under `root\sys` (licence, keys, Wi-Fi, firmware); the app also refuses a CC above 127, a channel outside 1-16 and a range outside 0-100 percent;
 - a link whose target no longer exists (an effect swapped out) is skipped, not an error.
 
 **Size.** No fixed limit of three per CC. Many links may share one CC (one knob to several parameters, each with its own range). A hypothesis for the vendor to check: 64 preset links and 64 global links is enough; at roughly 70 bytes each that is a few KiB per preset (open question 3).
@@ -117,7 +117,7 @@ Each phase is shippable on its own. The app adopts a feature only when `_midi_ca
 Sending MIDI from the pedal (a preset change, a footswitch, a block bypass as messages; per-preset "on load" messages; thru) is a worthwhile second proposal, but it depends on the output wiring and is deliberately left out. If wanted, it reuses the same ideas: a table of events in the node tree, enabled per event, with echo suppression so thru and output can never form a loop.
 
 ## Risks and open questions (for the vendor)
-1. **Real-time budget.** Can MIDI be handled outside the node-tree path and applied to the audio thread within a block? The bridge's 21 ms per write is a tree-path cost.
+1. **Real-time budget.** Can MIDI be handled outside the node-tree path and applied to the audio thread within a block? The 21 ms the bridge sees per write or frame is the editing link's round trip; what the firmware does after receiving it is unknown to us.
 2. **Which nodes can be driven directly.** Is each float and enum safe to change from a non-UI context, or do some need the UI thread (for example a model swap that reloads a file)? We would start with floats and switches and let the vendor mark the rest.
 3. **Where the table lives.** Inside the 32 KiB preset record (is there room, and does it fit the record's layout), or in a separate area?
 4. **Compatibility with older firmware.** Presets with a link table must be ignored, not rejected, by firmware without the feature; and a preset saved from older firmware must load with an empty table.

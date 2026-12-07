@@ -6,7 +6,7 @@ Screenshots are from the built-in demo (`pnpm dev`), which runs against the simu
 
 ## Settings
 
-The gear in the toolbar opens the pedal's global settings, grouped by page: Input and output, Controllers, MIDI, Tuner, Chain, Device, Theme and About. They are written to the pedal like any other parameter and need editing unlocked.
+The gear in the toolbar opens the pedal's global settings, grouped by page: Input and output, Controllers, MIDI, Tuner, Chain, Device, Theme and About, plus a **Models and IRs…** entry that opens the [Models and IRs](models-irs.md) sheet. They are written to the pedal like any other parameter and need editing unlocked. The Chain page (clear chain, load default, factory reset) is shown only in the demo and simulator, or on a real pedal when **Development features** is on, and the pedal's own protections still refuse those actions.
 
 | Input and output | Controllers |
 |---|---|
@@ -14,15 +14,17 @@ The gear in the toolbar opens the pedal's global settings, grouped by page: Inpu
 
 ![Settings: MIDI address and the control changes the pedal receives](../screenshots/settings-midi.png)
 
-*Input and output* has the two input gains and which inputs are connected, plus headphone mode, ground lift and encoder direction. *Controllers* sets the source (control input or MIDI CC), learn mode and address for each global controller, and calibrates the expression pedal. *MIDI* sets the pedal's MIDI address and lists which control changes (CC) it receives and what each one does, such as switching a block on or off. *Device* shows how you are connected and lets you join the pedal to a Wi-Fi network. *Theme* is stored on this computer only and is never sent to the pedal:
+*Input and output* has the two input gains and which inputs are connected, plus headphone mode, ground lift and encoder direction. *Controllers* sets the source (control input or MIDI CC), learn mode and address for each global controller, and calibrates the expression pedal. *MIDI* sets the pedal's MIDI address and lists which control changes (CC) and program changes it receives and what each one does, such as switching a block on or off; the CC and program numbers are read-only on a real pedal until **Development features** is on, and even then the pedal refuses to change them over USB, Bluetooth and Wi-Fi (not confirmed). *Tuner* has the tuner switch, reference pitch and level. *Device* shows how you are connected, lets you join the pedal to a Wi-Fi network, backs up every preset (**Back up whole pedal…**, **Restore from a backup file…**) and opens the Models and IRs sheet; with Development features on it also has **Whole setup**. *Theme* has the light, dark or system theme, the accent colour, the control style (sliders, dials or faceplates) and the **Language**, and is stored on this computer only and never sent to the pedal:
 
 ![Settings: theme, accent colour and control style with a live preview](../screenshots/settings-theme.png)
+
+**Language.** Settings > Theme > Language shows the interface in German, Dutch, Italian, French, Spanish or Czech; *Auto* follows the system language and English is the fallback for any missing text. The translations are machine-made drafts that still need a native speaker's review. Effect, model and parameter names come from the pedal and are not translated, and this guide and some Rust-side messages are English only. The screenshots in this guide are in English.
 
 ## MIDI control
 
 There are two ways to control the pedal with MIDI, and the app helps with both.
 
-**1. MIDI straight into the pedal.** The pedal has its own MIDI input and answers on the MIDI address set on the Settings > MIDI page (the screenshot above). Out of the box it acts on these messages:
+**1. MIDI straight into the pedal.** The pedal has its own MIDI input (a 3.5 mm jack, with a 3.5 mm MIDI output beside it) and answers on the MIDI address set on the Settings > MIDI page (the screenshot above). Out of the box it acts on these messages:
 - a control change (CC) with value 127 on its channel turns a block on or off (CC 1 to 16), or sets the global volume (CC 20); CC 21 and 22 step to the next and previous preset;
 - a program change selects a preset;
 - six *controllers* can each listen to one CC from 32 to 127 and move up to three parameters between a minimum and a maximum.
@@ -31,7 +33,7 @@ The page lists exactly what your pedal does with each number. To set up a contro
 
 ![Assign a CC to a parameter: controller 1 moves Reverb Dry-Wet on CC 40](../screenshots/midi-assign-cc.png)
 
-Writing the controllers was confirmed over USB. What the pedal then does when it receives that CC has not been tested here. The app cannot send MIDI to the pedal's MIDI input itself; use your own MIDI interface or controller for that.
+Writing the controllers was confirmed over USB. What the pedal then does when it receives that CC has not been tested here. The app cannot send MIDI to the pedal's MIDI input itself; use your own MIDI interface or controller, with a cable or adapter that suits the 3.5 mm jack. Nothing here has been tried through that jack, and the pedal's settings have nothing for its MIDI output.
 
 **2. MIDI bridge: a controller plugged into your computer.** In the desktop and iPad apps (not Android or the browser demo), **Settings > MIDI > MIDI bridge (live)** listens on the MIDI input ports of your computer (every port is ticked; untick any you do not want) and writes each CC that matches a rule straight to a parameter on the pedal, over the connection you already use. There is no limit of three parameters.
 
@@ -43,7 +45,7 @@ Writing the controllers was confirmed over USB. What the pedal then does when it
 
 A rule can also target the pedal's global **tuner on/off** switch (CC 127 turns it on, 0 turns it off). It is offered only when the pedal has that node. The tuner's reference pitch and level are not reachable from the bridge. **Export rules…** saves the rules (not the port) as a file, and **Import rules…** on another device adds them after the ones already there, which moves a setup between a desktop, an iPad and an iPhone.
 
-The bridge changes sounds live only. Nothing is saved to the pedal, the preset is not marked as edited, and choosing a preset again brings back what is stored. It works only while the app is open and connected, and editing must be unlocked. Mapping a CC to a block's on/off switch turns the block on at half or more. The rules and the ports you unticked are remembered on this computer, and Disconnect stops the bridge. A checked write over USB takes about 21 ms, so a fast sweep across several parameters is limited to roughly 45 changes a second in total. The screenshot is of the desktop panel with example rules typed in and no port running (the browser demo has no MIDI ports).
+The bridge changes sounds live only. Nothing is saved to the pedal, the preset is not marked as edited, and choosing a preset again brings back what is stored. It works only while the app is open and connected, and editing must be unlocked. Mapping a CC to a block's on/off switch turns the block on at half or more. The rules and the ports you unticked are remembered on this computer, and Disconnect stops the bridge. A checked write over USB takes about 21 ms, but the bridge sends the parameters that moved together as one message of up to 16 writes, which also takes about 21 ms over USB (and over Wi-Fi in the same test), and it writes at most every 40 ms. Batching has not been measured over Bluetooth. The screenshot is of the desktop panel with example rules typed in and no port running (the browser demo has no MIDI ports).
 
 The tuner rule has not been tried through the bridge on a pedal. Tested: a real CC through the macOS IAC loopback port moved the reverb mix on a pedal over USB (127, 0 and 64 gave 1.0, 0.0 and 0.504) in about 41 ms each, and the value was restored. Not tested: a physical MIDI keyboard, two controllers at once, unplugging one controller while another runs, a long run, and Bluetooth or Wi-Fi connections.
 
@@ -53,10 +55,10 @@ The tuner rule has not been tried through the bridge on a pedal. Tested: a real 
 
 ## About: updates and diagnostics
 
-**Settings > About** shows the device, firmware and (masked) device ID, and in the desktop app an **Updates** card. *Check for updates at start* is on by default. **Check now** looks at the project's GitHub releases, and a newer version is only downloaded when you press **Install and restart**; nothing downloads until you ask. An update is accepted only if it is signed with the project's key, and the card needs a published (not draft) release to see. The iPad and Android apps update through TestFlight and the APK. Updates have not yet been tried end to end: the first real update will be from 0.7.5 to a later release.
+**Settings > About** shows the device, firmware and (masked) device ID, and in the desktop app an **Updates** card. *Check for updates at start* is on by default. **Check now** looks at the project's GitHub releases, and a newer version is only downloaded when you press **Install and restart**; nothing downloads until you ask. An update is accepted only if it is signed with the project's key, and the card needs a published (not draft) release to see. The iPad and Android apps update through TestFlight and the APK. An update has not yet been seen to install end to end on a real release.
 
 **Diagnostics** is an opt-in log of the scan, each step of a connection with its timing, and a short preview of each request and reply, kept in memory on this device. Turn it on, try to connect, then **Copy log** or **Save log** and send it to us. It never records the licence, `key`, `pwd`, Wi-Fi details or the device ID. You can also start it from the connect screen under *Having trouble connecting?*. It has not been checked on iOS, Android or every pedal.
 
-**Development features** shows controls that have not been tried on a real pedal, such as choosing models, the Settings actions, the MIDI test and the Whole setup backup. The pedal's own protections stay on, so writes it has not been shown to accept are still refused over USB, Bluetooth and Wi-Fi.
+**Development features** shows controls that have not been tried on a real pedal: choosing models, the Settings actions and Chain page, the MIDI test, assigning the Live knobs, editing the MIDI page's CC and program numbers, effect templates and the Whole setup backup. The pedal's own protections stay on, so writes it has not been shown to accept are still refused over USB, Bluetooth and Wi-Fi.
 
 ![Settings > About: updates, diagnostics and development features](../screenshots/settings-about.png)

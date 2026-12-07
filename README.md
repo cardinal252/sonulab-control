@@ -8,7 +8,7 @@
 
 An open, cross-platform, unofficial companion app for the StompStation PRO pedal (an alternative to VoidX-Control).
 Targets: macOS, Windows, Linux, iPad and Android (see [platform status](docs/guide/limits.md#platforms)). See [PLAN.md](PLAN.md) for the roadmap and
-[docs/protocol.md](docs/protocol.md) for the wire protocol (verified on hardware).
+[docs/protocol.md](docs/protocol.md) for the wire protocol (most of it checked on a real pedal; what is not is marked there).
 
 ## Install
 
@@ -30,10 +30,10 @@ opened, right-click it and choose **Open**; on Windows, choose **More info → R
 
 1. Quit VoidX-Control first if it is talking to the pedal; the pedal accepts one connection at a time.
 2. Connect over **USB** (desktop only), **Bluetooth** (the app asks for Bluetooth permission the first time) or **Wi-Fi**
-   (the pedal and your computer or iPad must be on the same network; the app finds the pedal automatically, or you can
+   (Android has Wi-Fi only; the pedal and your computer, iPad or phone must be on the same network; the app finds the pedal automatically, or you can
    type its address as `host:port`. iPadOS asks for Local Network permission the first time).
    There is also a built-in **demo** that needs no pedal.
-3. Editing starts unlocked; the padlock in the header locks it again. Over USB, Bluetooth or Wi-Fi the app only sends the
+3. Editing starts unlocked; the padlock in the bottom bar locks it again. Over USB, Bluetooth or Wi-Fi the app only sends the
    writes listed in [Known limits](docs/guide/limits.md). See [Development](docs/development.md#writing-parameters-safety-rules).
 
 ![Connect screen: USB, Bluetooth, Wi-Fi or the demo](docs/screenshots/connect.png)
@@ -79,6 +79,8 @@ Building from source, running the tests and the command-line tool are covered in
 - **Setlists in Live** ([Live mode](docs/guide/live-and-tuner.md#live-mode)): pick the setlist from Live itself, step songs with the big arrows, read the song's note full screen and edit long notes (lyrics, chords) in a full-screen editor.
 
 The full list is in the [changelog](CHANGELOG.md).
+
+For developers: [development and tests](docs/development.md), [wire protocol](docs/protocol.md), [write policy](docs/write-policy.md), [UI conventions](docs/ui-conventions.md), [languages](docs/i18n.md), [Android](docs/android.md), and a [proposal for the vendor](docs/firmware-midi-proposal.md) to run the MIDI bridge inside the pedal firmware (an idea only; nothing like it exists today).
 
 ## What it does
 

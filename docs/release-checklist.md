@@ -6,9 +6,9 @@ presets named `ZZ ...`, and check the preset list against a note taken before yo
 assignment and Settings actions are hidden on a pedal; if they show with Development features off, stop and report it.
 
 ## Before
-- [ ] `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`
-- [ ] `pnpm design:check`, `pnpm check`, `pnpm test`, `pnpm build` (in `app/`)
-- [ ] Version is the same in `Cargo.toml`, `app/src-tauri/tauri.conf.json`, `app/package.json`, and the tag
+- [ ] `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`
+- [ ] `pnpm design:check`, `pnpm check`, `pnpm test`, `pnpm build` (in `app/`); the e2e specs (`pnpm e2e`) run in CI (`coverage.yml`), run them locally if UI behaviour changed
+- [ ] Version is the same in `Cargo.toml` (`[workspace.package]`), `app/src-tauri/tauri.conf.json`, `app/package.json`, and the tag `vX.Y.Z` (`release.yml` fails the run if the tag and `tauri.conf.json` differ); `Cargo.lock` is updated; `CHANGELOG.md` has the entry
 
 ## Updates (desktop)
 - [ ] Repo secret `TAURI_SIGNING_PRIVATE_KEY` is set (`..._PASSWORD` only if the key has one; GitHub cannot store an empty secret, and an unset one reads as empty); the public key in `tauri.conf.json` matches it. Losing the key means installed apps can never update
@@ -24,14 +24,16 @@ assignment and Settings actions are hidden on a pedal; if they show with Develop
 - [ ] Turn a block on and off (double-click a tile, or `B`); the pedal follows
 - [ ] Move one dial or slider; the pedal follows and the value sticks after a refresh
 - [ ] Global volume and tempo change; Tap tempo sets a sensible BPM
+- [ ] Undo and redo after a few edits put the values back on the pedal (several values go out as one batched frame; undo, A/B and EQ resets have not been tried on a pedal)
+- [ ] Hide or minimise the window for a minute and bring it back: the values refresh and nothing is lost (the poll pauses while hidden)
 - [ ] Select a preset from the list, with the title-bar arrows and from the Live view footswitch buttons
 
 ## Chain edits
-- [ ] Drag a block, add one with a **+** spot, remove one; the chain is read back and matches the pedal
+- [ ] Drag a block, add one by clicking an empty slot (Add effect), remove one; the chain is read back and matches the pedal
 - [ ] While dragging a block or a preset, only that one item follows the pointer
 
 ## Preset management (throwaway presets only)
-- [ ] Right-click an empty slot's row: it starts a blank preset, asks for a name first, and the new preset has only the fixed amp, delay and reverb
+- [ ] Click an empty preset row (or right-click it, Create a preset here…): it asks for a name first, starts a blank preset, and the new preset has only the fixed amp, delay and reverb
 - [ ] Right-click a preset, Save as...: it lands in the first empty slot and becomes active; the original is unchanged
 - [ ] Drag a preset to a new place and onto an empty slot; the list read back from the pedal matches
 - [ ] Change a parameter on a ZZ preset and Save; select another preset and back: the change is kept
@@ -53,4 +55,4 @@ assignment and Settings actions are hidden on a pedal; if they show with Develop
 - [ ] Connect via Bluetooth, change a parameter, select a preset, open the tuner
 
 ## Platforms not covered by this checklist
-iPad (Bluetooth), Windows and Linux are built in CI but untested on hardware.
+iPad (Bluetooth or Wi-Fi), Windows and Linux are built in CI but untested on hardware. The Android APK is built in CI and has never been run on a device ([android.md](android.md)). Languages other than English are machine-made drafts ([i18n.md](i18n.md)); switch Settings > Theme > Language to one and check the footer and Live for clipped text if the UI changed.
