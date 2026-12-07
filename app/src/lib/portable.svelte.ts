@@ -56,7 +56,7 @@ class Portable {
   async load(file: { name: string; size: number; text: () => Promise<string> }) {
     this.error = "";
     try {
-      if (file.size > BUNDLE_MAX_BYTES) throw new Error(`${file.name} is too large.`);
+      if (file.size > BUNDLE_MAX_BYTES) throw new Error("That file is too large to be a setup file."); // the catch below adds the file name
       this.bundle = parseBundle(await file.text());
       this.fileName = file.name;
       this.chosen = ALL.filter((id) => this.bundle!.manifest.sections.some((s) => s.id === id && s.included) || (id === "presets" && this.bundle!.presets.length > 0));

@@ -106,7 +106,7 @@
     {/if}
     {#if setlist && song}
       <section aria-label="Setlist" class="setlist" data-testid="live-setlist">
-        <div class="slhead"><span>{setlist.name}</span><span class="muted" data-testid="live-sl-pos">{song.at >= 0 ? `Song ${song.at + 1} of ${song.total}` : `${song.total} songs`}</span></div>
+        <div class="slhead"><span>{setlist.name}</span><span class="muted" data-testid="live-sl-pos">{song.at >= 0 ? `Song ${song.at + 1} of ${song.total}` : `${song.total} song${song.total === 1 ? "" : "s"}`}</span></div>
         <div class="slrow">
           <button type="button" class="slbtn" aria-label="Previous song" data-testid="live-sl-prev" onclick={() => store.stepSetlist(-1)}>◀ Song</button>
           <div class="slmid">

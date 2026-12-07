@@ -126,7 +126,7 @@ describe("Live notes view", () => {
     store.setActiveSetlist(id);
     await store.selectPreset(c ?? b);
     render(LiveView);
-    expect(screen.getByTestId("live-sl-pos").textContent).toBe("1 songs");
+    expect(screen.getByTestId("live-sl-pos").textContent).toBe("1 song");
     expect(screen.getByTestId("live-sl-note").textContent).toBe("This preset is not in the setlist");
     await fireEvent.click(screen.getByTestId("live-notes-toggle"));
     expect(screen.getByTestId("live-notes").textContent).toMatch(/not in the setlist/);

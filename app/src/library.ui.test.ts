@@ -636,3 +636,22 @@ describe("Live: the big arrows follow the setlist", () => {
     await waitFor(() => expect(val("root\\app\\preset")).toBe(c));
   });
 });
+
+describe("Live: the setlist position line", () => {
+  it("reads 'N songs' for a preset outside the setlist, and says 'song' for exactly one", async () => {
+    render(App);
+    await screen.findByTestId("chain");
+    const [a, b, c] = names();
+    const id = store.createSetlist("Solo");
+    store.addToSetlist(id, b, "Only");
+    store.setActiveSetlist(id);
+    await store.selectPreset(a); // not in the setlist
+    store.enterLive();
+    await waitFor(() => expect(screen.getByTestId("live-sl-pos").textContent).toBe("1 song"));
+    store.addToSetlist(id, c, "Second");
+    await waitFor(() => expect(screen.getByTestId("live-sl-pos").textContent).toBe("2 songs"));
+    await store.selectPreset(b);
+    await waitFor(() => expect(screen.getByTestId("live-sl-pos").textContent).toBe("Song 1 of 2"));
+  });
+});
+

@@ -93,7 +93,7 @@ describe("portable export", () => {
 describe("portable load and restore", () => {
   it("refuses a file over the size limit and one that is not a bundle", async () => {
     await portable.load(file("{}", "huge.json", BUNDLE_MAX_BYTES + 1));
-    expect(portable.error).toMatch(/too large/);
+    expect(portable.error).toBe("huge.json: That file is too large to be a setup file."); // the name appears once
     expect(portable.bundle).toBeNull();
     await portable.load(file("nope", "bad.json"));
     expect(portable.error).toMatch(/^bad\.json: /);
