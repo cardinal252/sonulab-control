@@ -118,7 +118,7 @@ jobs:
         working-directory: app
         run: pnpm install --frozen-lockfile
       - name: Build (and publish to the draft release on a tag)
-        uses: tauri-apps/tauri-action@v0
+        uses: tauri-apps/tauri-action@v1
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           # TONE3000's publishable key (client id), baked into the desktop build so sign-in works. Not the secret key.
