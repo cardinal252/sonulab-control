@@ -15,13 +15,15 @@
   const stepRef = (d: number) => { const o = refOptions[refIdx + d]; if (refNode && o) store.setValue(refNode.path, o); };
 
   // Drawn every animation frame from the smoother, so the needle glides between ~30 Hz samples.
-  let d = $state<Display>({ active: false, note: null, octave: null, cents: 0, freq: 0, level: -60 });
+  let d = $state.raw<Display>({ active: false, note: null, octave: null, cents: 0, freq: 0, level: -60 });
   /** Strobe stripe phase: advances continuously, faster the further off the note is. */
   let phase = $state(0);
   onMount(() => {
     let raf = 0, last = 0;
     const tick = (t: number) => {
-      d = store.tuner.frame(t);
+      const next = store.tuner.frame(t);
+      // Idle and unchanged: nothing to redraw this frame.
+      if (next.active || d.active || next.cents !== d.cents || next.level !== d.level) d = next;
       if (last) phase += d.cents * 2.4 * ((t - last) / 1000) * (d.active ? 1 : 0);
       last = t;
       raf = requestAnimationFrame(tick);

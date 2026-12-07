@@ -1190,14 +1190,19 @@ class AppStore {
   #startPolling() {
     this.#stopPolling();
     this.#timer = setInterval(() => void this.#poll(), POLL_MS);
+    // Polling pauses while the window is hidden; read at once when it comes back.
+    if (typeof document !== "undefined") document.addEventListener("visibilitychange", this.#onVisible);
   }
   #stopPolling() {
     if (this.#timer) clearInterval(this.#timer);
     this.#timer = undefined;
+    if (typeof document !== "undefined") document.removeEventListener("visibilitychange", this.#onVisible);
   }
+  #onVisible = () => { if (!document.hidden) void this.#poll(); };
   async #poll() {
     // The tuner view polls the pedal itself; skip the big `root\\app` read so it can't delay it.
     if (this.#busy || !this.tree || this.view === "tuner" || this.view === "live") return;
+    if (typeof document !== "undefined" && document.hidden) return; // nobody is looking: leave the link alone
     this.#busy = true;
     const started = Date.now();
     try {

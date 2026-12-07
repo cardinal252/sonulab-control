@@ -1016,6 +1016,23 @@ describe("looking for other transports", () => {
   });
 });
 
+describe("polling while hidden", () => {
+  const hide = (h: boolean) => Object.defineProperty(document, "hidden", { configurable: true, get: () => h });
+  afterEach(() => hide(false));
+  it("does not read the pedal while the window is hidden, and reads at once when it returns", async () => {
+    await connectAs("wifi");
+    const refresh = vi.spyOn(api, "refresh").mockResolvedValue([]);
+    hide(true);
+    document.dispatchEvent(new Event("visibilitychange"));
+    await tick();
+    expect(refresh).not.toHaveBeenCalled();
+    hide(false);
+    document.dispatchEvent(new Event("visibilitychange"));
+    await tick();
+    expect(refresh).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe("switching transport", () => {
   const snap = (source: api.Source) => ({ source, name: "hw", version: "1", nodes: structuredClone(fx.nodes) }) as api.Snapshot;
   it("shows the new transport only once it connected, with no writes", async () => {
