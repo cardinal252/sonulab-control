@@ -1,11 +1,22 @@
 # Changelog
 
-## Unreleased
+## 0.8.0 - 2026-12-07
 
 ### Added
 - **MIDI bridge listens on all inputs.** Every computer MIDI input port is listened on at once (untick any you do not want), so several controllers, a USB hub or a chained or merged port work; rules still match channel and CC, so controllers need different channels. Not tested with two physical controllers. Whether the pedal's own USB port can host a MIDI hub is untested and not claimed.
 - **Per-band EQ resets (#20).** In the Parametric EQ block and the Global EQ, each band has **Reset gain to 0 dB** (gain only; hidden for LP/HP cuts) and **Reset band** (gain, frequency, Q, type and slope back to the pedal's defaults), as buttons and on the right-click or Menu-key menu. The block's reset is one undo step and marks the preset Edited without saving; the Global EQ is device-wide so it is not in undo. Simulator and tests only: writing the Global EQ from this app is unverified on a real pedal.
 - **Whole-setup backup** (Settings > Device > Whole setup, behind Settings > About > Development features until tried on a pedal): one `.stompbundle.json` file with Library snapshots and notes, setlists with song notes and PDFs, MIDI bridge rules, model and IR notes and effect templates, and optionally every pedal preset. A manifest in the file lists what it holds and what it leaves out (F1-F4 and controller mappings, MIDI port names, Wi-Fi and licence details, unsaved edits, the model files themselves). Restoring shows a preview first: what would be added, what is already here, setlist presets and bridge targets the connected pedal lacks, models it does not hold. Nothing is replaced and nothing is written to the pedal; pedal presets come back as Library snapshots. The individual exports still work on their own. Not tried on a real pedal, iPad or Android.
+
+### Changed
+- **Icon-only controls.** The connection types (USB, Wi-Fi, Bluetooth), the Tuner, Save and Disconnect are icons now, with their names and state in the tooltip and accessible name. The connection in use is a solid green disc. The Tuner is a tuning fork the size of the edit lock, here and in Live.
+- Plain arrow keys move the focus between chain blocks; Shift+arrow reorders them.
+- At tablet width the footer no longer overflows: the Tuner and the edit lock stay on screen.
+
+### Fixed
+- Escape with an EQ band menu open closed the whole editor as well; it now closes only the menu.
+- A setup file over the size limit named the file twice in its error.
+- A one-song setlist in Live read "1 songs".
+- Updated serde_json to 1.0.157 (RUSTSEC-2026-0649 and -0650).
 
 ## 0.7.7 - 2026-12-06
 
