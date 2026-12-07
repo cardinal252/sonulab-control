@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from "../lib/i18n.svelte";
   import { store } from "../lib/store.svelte";
   import { formatFloat, isEditable, type Node } from "../lib/model";
   import { defaultOf, externalClockActive, fieldText, limitRise, parseEntry, precision, stepValue, WheelAccumulator } from "../lib/valueedit";
@@ -15,7 +16,7 @@
   const allowed = (what: string) => {
     if (!isEditable(node)) return false;
     if (!store.requireEditing(what)) return false;
-    if (externalClockActive(store.tree, node)) { store.notice = "An external MIDI clock is driving the tempo."; return false; }
+    if (externalClockActive(store.tree, node)) { store.notice = t("editor.ctl.externalClock"); return false; }
     return true;
   };
   /** Send a value, cutting big upward jumps in output level. */
@@ -72,13 +73,13 @@
   <span class="wrap">
     <input class="field" type="text" inputmode="decimal" bind:value={draft} use:focusOnMount onkeydown={onFieldKey}
       onblur={() => (editing = false)} oninput={() => (error = "")}
-      aria-label={`${label} value`} aria-invalid={error ? "true" : undefined} data-testid={`${testid}-input`} />
+      aria-label={t("editor.ctl.valueOf", { label })} aria-invalid={error ? "true" : undefined} data-testid={`${testid}-input`} />
     {#if error}<span class="err" role="alert" data-testid={`${testid}-error`}>{error}</span>{/if}
   </span>
 {:else}
-  <span class="ve" role="spinbutton" tabindex="0" aria-label={`${label} value`} aria-valuetext={text}
+  <span class="ve" role="spinbutton" tabindex="0" aria-label={t("editor.ctl.valueOf", { label })} aria-valuetext={text}
     aria-valuenow={current()} aria-valuemin={Number(node.meta.min ?? 0)} aria-valuemax={Number(node.meta.max ?? 1)}
-    title="Scroll to adjust (Cmd for finer), right-click or Enter to type, double-click to reset"
+    title={t("editor.ctl.valueTip")}
     data-testid={testid} onwheel={onWheel} oncontextmenu={(e) => { e.preventDefault(); begin(); }}
     ondblclick={reset} onkeydown={onKey}>{text}</span>
 {/if}

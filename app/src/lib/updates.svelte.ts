@@ -2,6 +2,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { inTauri } from "./api";
 import { store } from "./store.svelte";
+import { t } from "./i18n.svelte";
 import { loadAutoUpdate, saveAutoUpdate } from "./prefs";
 
 export interface UpdateInfo { version: string; current: string; notes: string | null }
@@ -23,7 +24,7 @@ class Updates {
     if (!silent) this.status = "";
     try {
       this.available = await invoke<UpdateInfo | null>("update_check");
-      if (!silent && !this.available) this.status = "You are on the latest version.";
+      if (!silent && !this.available) this.status = t("prefs.updates.latest");
     } catch (e) {
       if (!silent) this.status = e instanceof Error ? e.message : String(e);
     } finally {

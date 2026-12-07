@@ -1,6 +1,11 @@
 // Nederlands. Concept: moet door een moedertaalspreker worden nagekeken.
-import type { Messages } from "./en";
-export const nl: Messages = {
+import type { BaseKey, Messages } from "./en";
+import { nlChrome } from "./areas/chrome.nl";
+import { nlPrefs } from "./areas/prefs.nl";
+import { nlLibrary } from "./areas/library.nl";
+import { nlEditor } from "./areas/editor.nl";
+
+const base: Record<BaseKey, string> = {
   "lang.name": "Nederlands",
   "lang.auto": "Zoals systeem",
   "lang.pseudo": "Pseudo (om te testen)",
@@ -72,3 +77,5 @@ export const nl: Messages = {
   "connect.trouble": "Problemen met verbinden?",
   "connect.quitVoidx": "Sluit eerst VoidX-Control af — maar één app tegelijk kan met de pedal praten.",
 };
+
+export const nl: Messages = { ...base, ...nlChrome, ...nlPrefs, ...nlLibrary, ...nlEditor };

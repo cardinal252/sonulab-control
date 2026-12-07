@@ -1,6 +1,11 @@
 // Italiano. Bozza: da far rivedere a un madrelingua.
-import type { Messages } from "./en";
-export const it: Messages = {
+import type { BaseKey, Messages } from "./en";
+import { itChrome } from "./areas/chrome.it";
+import { itPrefs } from "./areas/prefs.it";
+import { itLibrary } from "./areas/library.it";
+import { itEditor } from "./areas/editor.it";
+
+const base: Record<BaseKey, string> = {
   "lang.name": "Italiano",
   "lang.auto": "Come il sistema",
   "lang.pseudo": "Pseudo (per i test)",
@@ -72,3 +77,5 @@ export const it: Messages = {
   "connect.trouble": "Problemi di connessione?",
   "connect.quitVoidx": "Chiudi prima VoidX-Control — solo un'app alla volta può comunicare con il pedale.",
 };
+
+export const it: Messages = { ...base, ...itChrome, ...itPrefs, ...itLibrary, ...itEditor };

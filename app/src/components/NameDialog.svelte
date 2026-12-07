@@ -1,6 +1,7 @@
 <script lang="ts">
   import { store } from "../lib/store.svelte";
   import { presetLabel } from "../lib/model";
+  import { t } from "../lib/i18n.svelte";
   const d = $derived(store.nameDialog);
   let value = $state("");
   let box = $state<HTMLDivElement>();
@@ -22,12 +23,12 @@
   <!-- svelte-ignore a11y_no_static_element_interactions -->
   <div class="scrim" onkeydown={key} data-testid="name-scrim">
     <div class="dlg" bind:this={box} role="dialog" aria-modal="true" aria-labelledby="nd-title" data-testid="name-dialog">
-      <div id="nd-title" class="title">{d.copyOf ? `Save “${d.copyOf}” as…` : `New preset in slot ${label}`}</div>
-      <div class="body">{#if d.copyOf}Stores a copy of this sound (with any unsaved edits) in slot {label} and switches to it.{:else}Creates a blank preset in this slot (no effects except the fixed amp, delay and reverb, all at their defaults) and switches to it.{/if}</div>
-      <label><span class="sr-only">Preset name</span><input type="text" maxlength="32" placeholder="Preset name" data-testid="name-input" bind:value /></label>
+      <div id="nd-title" class="title">{d.copyOf ? t("chrome.name.titleCopy", { name: d.copyOf }) : t("chrome.name.titleNew", { slot: label })}</div>
+      <div class="body">{d.copyOf ? t("chrome.name.bodyCopy", { slot: label }) : t("chrome.name.bodyNew")}</div>
+      <label><span class="sr-only">{t("chrome.name.label")}</span><input type="text" maxlength="32" placeholder={t("chrome.name.label")} data-testid="name-input" bind:value /></label>
       <div class="btns">
-        <button type="button" class="b primary" disabled={!ok} data-testid="name-ok" onclick={() => store.confirmStore(value)}>{d.copyOf ? "Save" : "Create"}</button>
-        <button type="button" class="b" data-testid="name-cancel" onclick={() => store.cancelStore()}>Cancel</button>
+        <button type="button" class="b primary" disabled={!ok} data-testid="name-ok" onclick={() => store.confirmStore(value)}>{d.copyOf ? t("chrome.common.save") : t("chrome.name.create")}</button>
+        <button type="button" class="b" data-testid="name-cancel" onclick={() => store.cancelStore()}>{t("chrome.common.cancel")}</button>
       </div>
     </div>
   </div>

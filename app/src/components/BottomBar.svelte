@@ -4,7 +4,9 @@
   import { formatFloat } from "../lib/model";
   import { availableSources } from "../lib/api";
   import { transportInfo, type TransportState } from "../lib/transports";
+  import type { MessageKey } from "../lib/i18n.svelte";
   import { onMount } from "svelte";
+  import { t } from "../lib/i18n.svelte";
   import Slider from "./Slider.svelte";
   import ValueEdit from "./ValueEdit.svelte";
   import EditToggle from "./EditToggle.svelte";
@@ -15,48 +17,48 @@
   const fmt = (n: typeof volume) => { void store.rev; return n ? formatFloat(n) : "–"; };
   const bpm = (n: typeof volume) => { void store.rev; return n ? `${Number(n.value).toFixed(1)} BPM` : "–"; };
   /** Wide screens show the master controls in the title bar; here only preset-scoped ones remain. */
-  const STATE_WORD: Record<TransportState, string> = { active: "in use", available: "available", unavailable: "not found", unsupported: "not supported", unknown: "not checked" };
+  const stateWord = (s: TransportState) => t(`chrome.transport.state.${s}` as MessageKey);
   const infos = $derived(transportInfo(store.source, store.supportedSources, store.looked));
   // Look for the other transports now and again every so often; nothing switches unless one is clicked. Each look
   // listens on the network (and over Bluetooth) for a few seconds, so it is slow and skipped while the window is hidden.
   onMount(() => {
     void availableSources().then((s) => (store.supportedSources = s));
     void store.refreshTransports();
-    const t = setInterval(() => { if (!document.hidden) void store.refreshTransports(); }, TRANSPORT_LOOK_MS);
+    const timer = setInterval(() => { if (!document.hidden) void store.refreshTransports(); }, TRANSPORT_LOOK_MS);
     // Coming back to the window: look at once if the last look is stale.
     const back = () => { if (!document.hidden && Date.now() - store.lastLookAt > TRANSPORT_LOOK_MS) void store.refreshTransports(); };
     document.addEventListener("visibilitychange", back);
-    return () => { clearInterval(t); document.removeEventListener("visibilitychange", back); };
+    return () => { clearInterval(timer); document.removeEventListener("visibilitychange", back); };
   });
   const compact = $derived(!viewport.wide);
 </script>
 
 <footer data-testid="bottom-bar">
   {#if compact && volume}
-    <div class="lvl"><span class="lbl">Global volume</span><div class="ctl"><Slider node={volume} tone="neutral" /></div><span class="val"><ValueEdit node={volume} label="Global volume" testid="global-volume" text={fmt(volume)} /></span></div>
+    <div class="lvl"><span class="lbl">{t("chrome.bar.globalVolume")}</span><div class="ctl"><Slider node={volume} tone="neutral" /></div><span class="val"><ValueEdit node={volume} label={t("chrome.bar.globalVolume")} testid="global-volume" text={fmt(volume)} /></span></div>
   {/if}
   {#if level}
-    <div class="lvl"><span class="lbl">Preset level</span><div class="ctl"><Slider node={level} tone="neutral" /></div><span class="val"><ValueEdit node={level} label="Preset level" testid="preset-level" text={fmt(level)} /></span></div>
+    <div class="lvl"><span class="lbl">{t("chrome.bar.presetLevel")}</span><div class="ctl"><Slider node={level} tone="neutral" /></div><span class="val"><ValueEdit node={level} label={t("chrome.bar.presetLevel")} testid="preset-level" text={fmt(level)} /></span></div>
   {/if}
   {#if compact && gtempo}
-    <div class="tempo"><span class="lbl">Tempo</span><span class="val t"><ValueEdit node={gtempo} label="Global tempo" testid="tempo" text={bpm(gtempo)} /></span><button type="button" class="pill-btn" data-testid="tap" onclick={() => store.tapTempo()}>Tap</button></div>
+    <div class="tempo"><span class="lbl">{t("chrome.bar.tempo")}</span><span class="val t"><ValueEdit node={gtempo} label={t("chrome.bar.globalTempo")} testid="tempo" text={bpm(gtempo)} /></span><button type="button" class="pill-btn" data-testid="tap" onclick={() => store.tapTempo()}>{t("chrome.bar.tap")}</button></div>
   {:else if !compact && ptempo}
-    <div class="tempo"><span class="lbl">Preset tempo</span><span class="val t"><ValueEdit node={ptempo} label="Preset tempo" testid="tempo" text={bpm(ptempo)} /></span></div>
+    <div class="tempo"><span class="lbl">{t("chrome.bar.presetTempo")}</span><span class="val t"><ValueEdit node={ptempo} label={t("chrome.bar.presetTempo")} testid="tempo" text={bpm(ptempo)} /></span></div>
   {/if}
   <span class="grow"></span>
   {#if store.source}
-    <div class="src" role="group" aria-label="Connection" data-testid="conn-icon" data-source={store.source}>
-      {#each infos as t (t.id)}
-        <button type="button" class="tr {t.state}" data-testid={`transport-${t.id}`} data-state={t.state}
-          aria-pressed={t.state === "active"} aria-busy={store.switching === t.id}
-          aria-disabled={t.state === "unsupported" || t.state === "unavailable" || undefined}
-          disabled={store.source === "sim" || t.state === "active" || t.state === "unsupported" || t.state === "unavailable" || store.switching !== null}
-          title={`${t.label}: ${STATE_WORD[t.state]}. ${t.detail}`} aria-label={`${t.label}: ${STATE_WORD[t.state]}. ${t.detail}`}
-          onclick={() => store.switchTo(t.id)}>
+    <div class="src" role="group" aria-label={t("chrome.bar.connection")} data-testid="conn-icon" data-source={store.source}>
+      {#each infos as tr (tr.id)}
+        <button type="button" class="tr {tr.state}" data-testid={`transport-${tr.id}`} data-state={tr.state}
+          aria-pressed={tr.state === "active"} aria-busy={store.switching === tr.id}
+          aria-disabled={tr.state === "unsupported" || tr.state === "unavailable" || undefined}
+          disabled={store.source === "sim" || tr.state === "active" || tr.state === "unsupported" || tr.state === "unavailable" || store.switching !== null}
+          title={t("chrome.bar.transportTip", { label: tr.label, state: stateWord(tr.state), detail: tr.detail })} aria-label={t("chrome.bar.transportTip", { label: tr.label, state: stateWord(tr.state), detail: tr.detail })}
+          onclick={() => store.switchTo(tr.id)}>
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            {#if t.id === "usb"}
+            {#if tr.id === "usb"}
               <circle cx="6" cy="14" r="2.5" /><path d="M8.5 14H20" /><path d="M10 14l3-6h4" /><path d="M13 14l3 5h3" /><path d="M17 6.5v3" /><rect x="19" y="17" width="3" height="3" />
-            {:else if t.id === "ble"}
+            {:else if tr.id === "ble"}
               <path d="M7 7l10 10-5 4V3l5 4L7 17" />
             {:else}
               <path d="M2 9a15 15 0 0 1 20 0" /><path d="M5.5 12.5a10 10 0 0 1 13 0" /><path d="M9 16a5 5 0 0 1 6 0" /><path d="M12 19.5h.01" />
@@ -64,10 +66,10 @@
           </svg>
         </button>
       {/each}
-      {#if store.source === "sim"}<span class="demo" title="Demo (simulator)">Demo</span>{/if}
+      {#if store.source === "sim"}<span class="demo" title={t("chrome.bar.demoTip")}>{t("chrome.bar.demo")}</span>{/if}
     </div>
   {/if}
-  <div class="lock"><button type="button" class="tuner" data-testid="tuner" aria-label="Tuner" title="Tuner" onclick={() => store.openTuner()}><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3v7a4 4 0 0 0 8 0V3" /><path d="M12 14v7" /></svg></button><EditToggle /></div>
+  <div class="lock"><button type="button" class="tuner" data-testid="tuner" aria-label={t("chrome.bar.tuner")} title={t("chrome.bar.tuner")} onclick={() => store.openTuner()}><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3v7a4 4 0 0 0 8 0V3" /><path d="M12 14v7" /></svg></button><EditToggle /></div>
 </footer>
 
 <style>

@@ -2,6 +2,7 @@
   import { clearDiagnostics, diagnosticsReport, inTauri, saveTextFile, setDiagnostics } from "../lib/api";
   import { loadDiagnostics, saveDiagnostics } from "../lib/prefs";
   import Switch from "./Switch.svelte";
+  import { t } from "../lib/i18n.svelte";
 
   let on = $state(loadDiagnostics());
   let note = $state("");
@@ -12,33 +13,33 @@
       await setDiagnostics(next);
       on = next;
       saveDiagnostics(next);
-    } catch (e) { note = `Could not change diagnostics: ${e instanceof Error ? e.message : e}`; }
+    } catch (e) { note = t("chrome.diag.changeFail", { error: e instanceof Error ? e.message : String(e) }); }
   }
   async function copy() {
-    try { await navigator.clipboard.writeText(await diagnosticsReport()); note = "Copied. Paste it into your message."; }
-    catch { note = "Could not copy. Use Save instead."; }
+    try { await navigator.clipboard.writeText(await diagnosticsReport()); note = t("chrome.diag.copied"); }
+    catch { note = t("chrome.diag.copyFail"); }
   }
   async function save() {
     try {
       const where = await saveTextFile("stompstation-diagnostics.txt", await diagnosticsReport());
-      note = where ? `Saved to ${where}` : "";
-    } catch (e) { note = `Could not save: ${e instanceof Error ? e.message : e}`; }
+      note = where ? t("chrome.diag.saved", { where }) : "";
+    } catch (e) { note = t("chrome.diag.saveFail", { error: e instanceof Error ? e.message : String(e) }); }
   }
-  async function clear() { await clearDiagnostics(); note = "Cleared."; }
+  async function clear() { await clearDiagnostics(); note = t("chrome.diag.cleared"); }
 </script>
 
 {#if inTauri()}
   <div class="diag" data-testid="diagnostics">
     <div class="line">
-      <span class="lbl">Diagnostics</span>
-      <Switch {on} label="Diagnostics" testid="diag-switch" onchange={toggle} />
+      <span class="lbl">{t("chrome.diag.label")}</span>
+      <Switch {on} label={t("chrome.diag.label")} testid="diag-switch" onchange={toggle} />
     </div>
-    <p class="dim small">Records what the app and the pedal say while you connect and use it, in memory on this device. Turn it on, try to connect, then Copy or Save and send it to us. It never records the licence, passwords, Wi-Fi details or the device ID.</p>
+    <p class="dim small">{t("chrome.diag.intro")}</p>
     {#if on}
       <div class="btns">
-        <button type="button" data-testid="diag-copy" onclick={copy}>Copy log</button>
-        <button type="button" data-testid="diag-save" onclick={save}>Save log</button>
-        <button type="button" data-testid="diag-clear" onclick={clear}>Clear</button>
+        <button type="button" data-testid="diag-copy" onclick={copy}>{t("chrome.diag.copyLog")}</button>
+        <button type="button" data-testid="diag-save" onclick={save}>{t("chrome.diag.saveLog")}</button>
+        <button type="button" data-testid="diag-clear" onclick={clear}>{t("chrome.common.clear")}</button>
       </div>
     {/if}
     {#if note}<p class="dim small" role="status" data-testid="diag-note">{note}</p>{/if}

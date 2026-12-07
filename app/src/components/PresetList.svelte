@@ -3,6 +3,7 @@
   import { store } from "../lib/store.svelte";
   import { viewport } from "../lib/viewport.svelte";
   import { currentPreset, presetLabel, presetSlots } from "../lib/model";
+  import { t } from "../lib/i18n.svelte";
   // Every slot, empty ones too (like VoidX); rev: the list changes when presets are reordered, created or deleted.
   const all = $derived.by(() => { void store.rev; return store.tree ? presetSlots(store.tree) : []; });
   const current = $derived.by(() => { void store.rev; return store.tree ? currentPreset(store.tree) : ""; });
@@ -96,37 +97,37 @@
   }
 </script>
 
-<aside data-testid="preset-list" aria-label="Presets" class:closed={!open} class:drawer={viewport.narrow}>
+<aside data-testid="preset-list" aria-label={t("chrome.presets.aside")} class:closed={!open} class:drawer={viewport.narrow}>
   <div class="search">
-    <label><span class="sr-only">Search presets</span><input type="search" placeholder="Search" bind:value={query} /></label>
+    <label><span class="sr-only">{t("chrome.presets.searchLabel")}</span><input type="search" placeholder={t("chrome.presets.search")} bind:value={query} /></label>
   </div>
-  <div class="heading"><span>Presets</span>
-    <button type="button" class="imp" data-testid="select-presets" aria-pressed={picking} title="Select presets to export (or Cmd/Ctrl-click, Shift-click a range)" onclick={() => (picking ? clearPick() : (picking = true))}>{picking ? "Done" : "Select"}</button>
-    <button type="button" class="imp" data-testid="import-preset" title="Import a preset file (.stomppreset.json) as a new preset, or a backup into the Library" onclick={() => importInput?.click()}>Import…</button>
+  <div class="heading"><span>{t("chrome.presets.heading")}</span>
+    <button type="button" class="imp" data-testid="select-presets" aria-pressed={picking} title={t("chrome.presets.selectTip")} onclick={() => (picking ? clearPick() : (picking = true))}>{picking ? t("chrome.common.done") : t("chrome.presets.select")}</button>
+    <button type="button" class="imp" data-testid="import-preset" title={t("chrome.presets.importTip")} onclick={() => importInput?.click()}>{t("chrome.presets.import")}</button>
     <input bind:this={importInput} type="file" accept=".json,application/json" multiple hidden data-testid="import-preset-file" onchange={picked} />
   </div>
   <ol>
     {#each shown as p, k (p.index)}
       {#if banked && (k === 0 || bank(p.index) !== bank(shown[k - 1].index))}
-        <li class="bank" aria-hidden="true">Bank {String(bank(p.index) + 1).padStart(2, "0")}</li>
+        <li class="bank" aria-hidden="true">{t("chrome.presets.bank", { n: String(bank(p.index) + 1).padStart(2, "0") })}</li>
       {/if}
       {@const empty = !p.name}
       <li class="item" class:swap={over?.index === p.index && over.mode === "swap" && dragFrom !== p.index} class:before={over?.index === p.index && over.mode === "before"} class:after={over?.index === p.index && over.mode === "after"} data-testid="preset-drop" ondragover={(e) => { if (dragFrom !== null) { e.preventDefault(); over = hit(e, p.index); } }} ondrop={(e) => { e.preventDefault(); drop(hit(e, p.index)); }}>
         <button type="button" class="row" class:current={p.name === current} class:empty aria-current={p.name === current ? "true" : undefined} aria-pressed={picking && !empty ? chosen.includes(p.index) : undefined} class:picked={chosen.includes(p.index)} data-testid={empty ? "preset-empty" : "preset-item"}
-          aria-label={empty ? `Empty slot ${presetLabel(p.index, store.footswitches)}: create a preset here` : undefined}
+          aria-label={empty ? t("chrome.presets.emptySlotAria", { slot: presetLabel(p.index, store.footswitches) }) : undefined}
           draggable={canReorder && !empty} ondragstart={(e) => { if (!canReorder || empty) return; if (e.dataTransfer) { e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", String(p.index)); } setDragGhost(e, e.currentTarget as HTMLElement, "var(--color-surface)"); dragFrom = p.index; }} ondragend={end}
           oncontextmenu={(e) => ctxMenu(e, p.index, p.name)} onpointerdown={(e) => pressStart(e, p.index, p.name)} onpointerup={pressEnd} onpointercancel={pressEnd} onpointerleave={pressEnd}
           onclick={(e) => rowClick(p, e)}>
-          {#if picking && !empty}<input type="checkbox" class="pick" tabindex="-1" aria-label={`Select ${p.name}`} checked={chosen.includes(p.index)} data-testid="preset-check" />{/if}<span class="nm">{empty ? "Empty" : p.name}</span>{#if p.name === current && store.dirty}<i class="dot" data-testid="preset-dirty" title="Unsaved changes"></i>{/if}{#if banked}<span class="lbl">{["A", "B", "C"][p.index % 3]}</span>{/if}<span class="sr-only">{presetLabel(p.index, store.footswitches)}</span>
+          {#if picking && !empty}<input type="checkbox" class="pick" tabindex="-1" aria-label={t("chrome.presets.selectNamed", { name: p.name })} checked={chosen.includes(p.index)} data-testid="preset-check" />{/if}<span class="nm">{empty ? t("chrome.presets.empty") : p.name}</span>{#if p.name === current && store.dirty}<i class="dot" data-testid="preset-dirty" title={t("chrome.presets.unsaved")}></i>{/if}{#if banked}<span class="lbl">{["A", "B", "C"][p.index % 3]}</span>{/if}<span class="sr-only">{presetLabel(p.index, store.footswitches)}</span>
         </button>
       </li>
     {/each}
   </ol>
   {#if picking}
     <div class="selbar" data-testid="select-bar">
-      <span data-testid="select-count">{count} selected</span>
-      <button type="button" class="imp" data-testid="export-selected" disabled={!count || !!store.backup} onclick={exportChosen}>Export…</button>
-      <button type="button" class="imp" data-testid="clear-selected" disabled={!count} onclick={() => { chosen = []; anchor = null; }}>Clear</button>
+      <span data-testid="select-count">{t("chrome.presets.selected", { count })}</span>
+      <button type="button" class="imp" data-testid="export-selected" disabled={!count || !!store.backup} onclick={exportChosen}>{t("chrome.presets.export")}</button>
+      <button type="button" class="imp" data-testid="clear-selected" disabled={!count} onclick={() => { chosen = []; anchor = null; }}>{t("chrome.common.clear")}</button>
     </div>
   {/if}
 </aside>
@@ -134,14 +135,14 @@
 <svelte:window onkeydown={(e) => { if (e.key === "Escape") closeMenu(); }} onscroll={closeMenu} onresize={closeMenu} />
 {#if menu}
   <div class="scrim" role="presentation" onclick={scrimClick} oncontextmenu={(e) => { e.preventDefault(); closeMenu(); }}></div>
-  <div class="menu" role="menu" aria-label={menu.name ? `${menu.name} actions` : "Empty slot actions"} data-testid="preset-menu" style="left: {menu.x}px; top: {menu.y}px">
+  <div class="menu" role="menu" aria-label={menu.name ? t("chrome.presets.menuNamed", { name: menu.name }) : t("chrome.presets.menuEmpty")} data-testid="preset-menu" style="left: {menu.x}px; top: {menu.y}px">
     {#if !menu.name}
-      <button type="button" role="menuitem" data-testid="pmenu-create" onclick={() => menuDo("create")}>Create a preset here…</button>
+      <button type="button" role="menuitem" data-testid="pmenu-create" onclick={() => menuDo("create")}>{t("chrome.presets.createHere")}</button>
     {:else}
-      {#if menu.name !== current}<button type="button" role="menuitem" data-testid="pmenu-switch" onclick={() => menuDo("switch")}>Switch to this preset</button>{/if}
-      <button type="button" role="menuitem" data-testid="pmenu-export" onclick={() => menuDo("export")}>Export…</button>
-      <button type="button" role="menuitem" data-testid="pmenu-saveas" onclick={() => menuDo("saveas")}>Save as…</button>
-      <button type="button" role="menuitem" data-testid="pmenu-delete" class="danger" onclick={() => menuDo("delete")}>Delete…</button>
+      {#if menu.name !== current}<button type="button" role="menuitem" data-testid="pmenu-switch" onclick={() => menuDo("switch")}>{t("chrome.presets.switchTo")}</button>{/if}
+      <button type="button" role="menuitem" data-testid="pmenu-export" onclick={() => menuDo("export")}>{t("chrome.presets.export")}</button>
+      <button type="button" role="menuitem" data-testid="pmenu-saveas" onclick={() => menuDo("saveas")}>{t("chrome.presets.saveAs")}</button>
+      <button type="button" role="menuitem" data-testid="pmenu-delete" class="danger" onclick={() => menuDo("delete")}>{t("chrome.presets.delete")}</button>
     {/if}
   </div>
 {/if}

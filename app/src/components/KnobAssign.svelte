@@ -1,6 +1,7 @@
 <script lang="ts">
   import { store } from "../lib/store.svelte";
   import { assignableParams, liveKnobs } from "../lib/live";
+  import { t } from "../lib/i18n.svelte";
   const knobs = $derived.by(() => { void store.rev; return store.tree ? liveKnobs(store.tree) : []; });
   const params = $derived.by(() => { void store.rev; return store.tree ? assignableParams(store.tree) : []; });
   const canEdit = $derived(store.devMode && store.editing);
@@ -8,20 +9,20 @@
 
 {#if knobs.length}
   <div data-testid="knob-assign" class="wrap">
-    <h3>Live knobs (F1–F4)</h3>
+    <h3>{t("prefs.knobs.title")}</h3>
     <div class="card">
       {#each knobs as k (k.n)}
         <div class="row" data-testid="knob-row">
           <span class="num">F{k.n}</span>
-          <select aria-label="Parameter for F{k.n}" data-testid="knob-select" disabled={!canEdit} value={k.assigned ? k.node?.path : ""}
+          <select aria-label={t("prefs.knobs.aria", { n: k.n })} data-testid="knob-select" disabled={!canEdit} value={k.assigned ? k.node?.path : ""}
             onchange={(e) => store.assignKnob(k.n, e.currentTarget.value)}>
-            <option value="">Default{k.assigned ? "" : k.node ? ` (${k.block} · ${k.node.desc})` : " (none)"}</option>
+            <option value="">{k.assigned ? t("prefs.knobs.default") : k.node ? t("prefs.knobs.defaultNamed", { block: k.block, param: k.node.desc }) : t("prefs.knobs.defaultNone")}</option>
             {#each params as p (p.path)}<option value={p.path}>{p.label}</option>{/each}
           </select>
         </div>
       {/each}
     </div>
-    <p class="note" data-testid="knob-note">{store.devMode ? "Development: assignments are written to the controller links, which is a guess. The pedal refuses it over USB, Bluetooth and Wi-Fi until it is confirmed (unlock editing first)." : "Read-only for now: turn on Development features in Settings > About to change these. Where the pedal stores knob assignments is not confirmed yet."}</p>
+    <p class="note" data-testid="knob-note">{store.devMode ? t("prefs.knobs.noteDev") : t("prefs.knobs.noteReadOnly")}</p>
   </div>
 {/if}
 

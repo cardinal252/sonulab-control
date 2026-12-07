@@ -4,6 +4,7 @@
   import { centsText, tuneState, type Display } from "../lib/tuner";
   import Segmented from "./Segmented.svelte";
   import Switch from "./Switch.svelte";
+  import { t } from "../lib/i18n.svelte";
 
   const node = (n: string) => store.tree?.get(`root\\settings\\tuner\\${n}`);
   const onNode = $derived(node("on_off"));
@@ -33,8 +34,8 @@
   const tune = $derived(d.active ? tuneState(cents) : null);
   const colour = $derived(tune === "in" ? "var(--color-success)" : tune === "close" ? "var(--color-warning)" : tune === "off" ? "var(--color-danger)" : "var(--color-text-tertiary)");
   const levelPct = $derived(Math.max(0, Math.min(100, ((d.level + 60) / 60) * 100)));
-  const idle = $derived(on ? "Play a note" : "Tuner is off");
-  const aria = $derived(d.active ? `Tuner at ${Math.round(cents)} cents` : "No note detected");
+  const idle = $derived(on ? t("chrome.tuner.idleOn") : t("chrome.tuner.idleOff"));
+  const aria = $derived(d.active ? t("chrome.tuner.ariaAt", { cents: Math.round(cents) }) : t("chrome.tuner.ariaNone"));
   const wrap = (v: number, w: number) => ((v % w) + w) % w;
 
   const C = 360;
@@ -54,12 +55,12 @@
 <div class="tuner" data-testid="tuner-view">
   <header>
     <div class="side"></div>
-    <div class="mid"><Segmented options={["Needle", "Strobe"]} value={store.tunerStyle === "strobe" ? "Strobe" : "Needle"} label="Tuner display"
+    <div class="mid"><Segmented options={["Needle", "Strobe"]} value={store.tunerStyle === "strobe" ? "Strobe" : "Needle"} label={t("chrome.tuner.display")} text={(o) => t(o === "Strobe" ? "chrome.tuner.strobe" : "chrome.tuner.needle")}
       onpick={(o) => store.setTunerStyle(o === "Strobe" ? "strobe" : "needle")} /></div>
-    <div class="side end"><button type="button" class="pill-btn primary" data-testid="tuner-done" onclick={() => store.closeTuner()}>Done</button></div>
+    <div class="side end"><button type="button" class="pill-btn primary" data-testid="tuner-done" onclick={() => store.closeTuner()}>{t("chrome.common.done")}</button></div>
   </header>
   <main>
-    <div class="freq"><span>Detected frequency</span><b data-testid="tuner-freq">{d.active ? d.freq.toFixed(1) : "–"} Hz</b></div>
+    <div class="freq"><span>{t("chrome.tuner.freq")}</span><b data-testid="tuner-freq">{d.active ? d.freq.toFixed(1) : "–"} Hz</b></div>
 
     {#if store.tunerStyle === "needle"}
       <div class="stage" data-testid="tuner-needle">
@@ -97,18 +98,18 @@
             <line x1="360" y1="0" x2="360" y2="200" stroke="var(--color-text)" stroke-width="2" stroke-dasharray="6 6" opacity=".7" />
           </svg>
         </div>
-        <div class="legend"><span>&#8592; flat: stripes drift left</span><span>still = in tune</span><span>sharp: stripes drift right &#8594;</span></div>
+        <div class="legend"><span>{t("chrome.tuner.legendFlat")}</span><span>{t("chrome.tuner.legendStill")}</span><span>{t("chrome.tuner.legendSharp")}</span></div>
       </div>
     {/if}
 
     <div class="card">
-      <div class="r"><span class="l">Tuner on pedal</span>
-        <Switch on={on} label="Tuner enabled" disabled={!onNode} onchange={(next) => store.setValue(onNode!.path, next ? "ON" : "OFF")} /></div>
-      <div class="r"><span class="l">Reference pitch (A4)</span>
-        <button type="button" class="step" aria-label="Lower reference pitch" disabled={refIdx <= 0} onclick={() => stepRef(-1)}>&minus;</button>
+      <div class="r"><span class="l">{t("chrome.tuner.onPedal")}</span>
+        <Switch on={on} label={t("chrome.tuner.enabled")} disabled={!onNode} onchange={(next) => store.setValue(onNode!.path, next ? "ON" : "OFF")} /></div>
+      <div class="r"><span class="l">{t("chrome.tuner.reference")}</span>
+        <button type="button" class="step" aria-label={t("chrome.tuner.lower")} disabled={refIdx <= 0} onclick={() => stepRef(-1)}>&minus;</button>
         <span class="refv" data-testid="tuner-ref">{refNode?.value ?? "–"} Hz</span>
-        <button type="button" class="step" aria-label="Raise reference pitch" disabled={refIdx < 0 || refIdx >= refOptions.length - 1} onclick={() => stepRef(1)}>+</button></div>
-      <div class="r"><span class="l lw">Input level</span><div class="meter"><div style:width="{levelPct}%"></div></div><span class="lv">{d.level.toFixed(0)} dB</span></div>
+        <button type="button" class="step" aria-label={t("chrome.tuner.raise")} disabled={refIdx < 0 || refIdx >= refOptions.length - 1} onclick={() => stepRef(1)}>+</button></div>
+      <div class="r"><span class="l lw">{t("chrome.tuner.level")}</span><div class="meter"><div style:width="{levelPct}%"></div></div><span class="lv">{d.level.toFixed(0)} dB</span></div>
     </div>
   </main>
 </div>

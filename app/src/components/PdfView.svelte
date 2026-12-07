@@ -1,7 +1,9 @@
 <script lang="ts">
   // Shows a stored PDF as stacked canvases (pdf.js, so it works in every webview: desktop, iPad, Android).
   // The library is loaded only when a PDF is actually shown.
+  import { untrack } from "svelte";
   import { getPdf } from "../lib/pdfstore";
+  import { t } from "../lib/i18n.svelte";
   // A PDF is untrusted data (it can arrive inside a setlist file), so there are bounds on how many
   // pages are drawn and how big a canvas may get, so a hostile file cannot exhaust memory.
   const MAX_PAGES = 60, MAX_CANVAS_PIXELS = 16_000_000;
@@ -34,7 +36,7 @@
         canvas.width = Math.floor(vp.width); canvas.height = Math.floor(vp.height);
         canvas.style.width = "100%";
         canvas.setAttribute("role", "img");
-        canvas.setAttribute("aria-label", `${name}, page ${n} of ${doc.numPages}`);
+        canvas.setAttribute("aria-label", untrack(() => t("chrome.pdf.page", { name, n, total: doc.numPages })));
         el.appendChild(canvas);
         await page.render({ canvas, viewport: vp }).promise;
         if (n === 1 && !cancelled) status = "ready";
@@ -46,9 +48,9 @@
 </script>
 
 <div class="pdf" data-testid="live-pdf" data-status={status}>
-  {#if status === "loading"}<p class="msg">Loading PDF…</p>{/if}
-  {#if status === "missing"}<p class="msg">This PDF is no longer stored on this device. Attach it again in the Library.</p>{/if}
-  {#if status === "error"}<p class="msg">Could not show this PDF.</p>{/if}
+  {#if status === "loading"}<p class="msg">{t("chrome.pdf.loading")}</p>{/if}
+  {#if status === "missing"}<p class="msg">{t("chrome.pdf.missing")}</p>{/if}
+  {#if status === "error"}<p class="msg">{t("chrome.pdf.error")}</p>{/if}
   <div class="pages" bind:this={host}></div>
 </div>
 

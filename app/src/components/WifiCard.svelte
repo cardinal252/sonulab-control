@@ -3,6 +3,7 @@
   import { store } from "../lib/store.svelte";
   import * as api from "../lib/api";
   import { hardwareBlock } from "../lib/policy";
+  import { t } from "../lib/i18n.svelte";
 
   const WIFI_SSID = "root\\sys\\wifi\\ssid";
   let ssid = $state("");
@@ -12,7 +13,7 @@
   let error = $state("");
   let result = $state("");
   const blocked = $derived(hardwareBlock(store.source, "value", WIFI_SSID));
-  const label = $derived(link === "CONNECTED" ? "Connected" : link === "DISCONNECTED" || link === "" ? "Not connected" : link.charAt(0) + link.slice(1).toLowerCase());
+  const label = $derived(link === "CONNECTED" ? t("chrome.wifi.connected") : link === "DISCONNECTED" || link === "" ? t("chrome.wifi.notConnected") : link.charAt(0) + link.slice(1).toLowerCase());
 
   onMount(() => { void api.wifiState().then((s) => (link = s)).catch(() => {}); });
 
@@ -25,12 +26,12 @@
     try {
       link = await api.joinWifi(ssid, password);
       password = ""; // never kept after sending
-      result = link === "CONNECTED" ? `Joined “${ssid}”.` : "Sent to the pedal. Checking the connection…";
+      result = link === "CONNECTED" ? t("chrome.wifi.joined", { ssid }) : t("chrome.wifi.sent");
       for (let i = 0; i < 5 && link !== "CONNECTED"; i++) {
         await new Promise((r) => setTimeout(r, 1500));
         link = await api.wifiState().catch(() => link);
       }
-      result = link === "CONNECTED" ? `Joined “${ssid}”.` : `Sent, but the pedal reports “${label}”. Check the name and password.`;
+      result = link === "CONNECTED" ? t("chrome.wifi.joined", { ssid }) : t("chrome.wifi.sentBut", { state: label });
     } catch (e) {
       error = e instanceof Error ? e.message : String(e);
     } finally {
@@ -42,21 +43,21 @@
 <div data-testid="wifi-card">
   <h3>Wi-Fi</h3>
   <form class="card" onsubmit={(e) => { e.preventDefault(); void join(); }}>
-    <div class="row"><span class="lbl">Status</span><span class="val" data-testid="wifi-status">{label}</span></div>
-    <label class="row"><span class="lbl">Network name</span>
+    <div class="row"><span class="lbl">{t("chrome.wifi.status")}</span><span class="val" data-testid="wifi-status">{label}</span></div>
+    <label class="row"><span class="lbl">{t("chrome.wifi.ssid")}</span>
       <input data-testid="wifi-ssid" bind:value={ssid} maxlength="32" autocomplete="off" autocapitalize="off" spellcheck="false" />
     </label>
-    <label class="row"><span class="lbl">Password</span>
+    <label class="row"><span class="lbl">{t("chrome.wifi.password")}</span>
       <input data-testid="wifi-password" type="password" bind:value={password} maxlength="63" autocomplete="off" autocapitalize="off" spellcheck="false" />
     </label>
     <div class="row">
       <span class="grow"></span>
-      <button type="submit" class="join" data-testid="wifi-join" disabled={busy || !ssid}>{busy ? "Joining…" : "Join network"}</button>
+      <button type="submit" class="join" data-testid="wifi-join" disabled={busy || !ssid}>{busy ? t("chrome.wifi.joining") : t("chrome.wifi.join")}</button>
     </div>
   </form>
   {#if result}<p class="note ok" role="status" data-testid="wifi-result">{result}</p>{/if}
   {#if error}<p class="note err" role="alert" data-testid="wifi-error">{error}</p>{/if}
-  <p class="note">{blocked ?? "The network name and password go straight to the pedal. They are not saved or shown by this app."}</p>
+  <p class="note">{blocked ?? t("chrome.wifi.note")}</p>
 </div>
 
 <style>

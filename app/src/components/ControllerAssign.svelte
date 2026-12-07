@@ -2,6 +2,7 @@
   import { untrack } from "svelte";
   import { store } from "../lib/store.svelte";
   import { controllers, linkTargets } from "../lib/midimap";
+  import { t } from "../lib/i18n.svelte";
   const list = $derived.by(() => { void store.rev; return store.tree ? controllers(store.tree) : []; });
   const targets = $derived.by(() => { void store.rev; return store.tree ? linkTargets(store.tree) : []; });
   let ctl = $state("");
@@ -32,32 +33,32 @@
 
 {#if list.length}
   <div data-testid="controller-assign" class="wrap">
-    <h3>Assign a CC to a parameter</h3>
+    <h3>{t("prefs.assign.title")}</h3>
     <div class="card">
       <div class="row">
-        <select aria-label="Controller" data-testid="ctl-select" disabled={!canEdit} bind:value={ctl}>
+        <select aria-label={t("prefs.assign.controller")} data-testid="ctl-select" disabled={!canEdit} bind:value={ctl}>
           {#each list as c (c.path)}<option value={c.path}>{c.label}{c.source === "MIDI CC" && c.cc != null ? ` (CC ${c.cc})` : ""}</option>{/each}
         </select>
-        <select aria-label="Link" data-testid="ctl-slot" class="narrow" disabled={!canEdit} bind:value={slot}>
-          {#each [1, 2, 3] as k (k)}<option value={k}>Link {k}</option>{/each}
+        <select aria-label={t("prefs.assign.link")} data-testid="ctl-slot" class="narrow" disabled={!canEdit} bind:value={slot}>
+          {#each [1, 2, 3] as k (k)}<option value={k}>{t("prefs.assign.linkN", { n: k })}</option>{/each}
         </select>
       </div>
       <div class="row">
-        <label class="num ed">CC <input type="number" min="32" max="127" bind:value={cc} aria-label="CC number" data-testid="ctl-cc" disabled={!canEdit} /></label>
-        <select aria-label="Parameter" data-testid="ctl-target" disabled={!canEdit} bind:value={target}>
-          <option value="">None (link cleared)</option>
+        <label class="num ed">CC <input type="number" min="32" max="127" bind:value={cc} aria-label={t("prefs.bridge.ccAria")} data-testid="ctl-cc" disabled={!canEdit} /></label>
+        <select aria-label={t("prefs.bridge.parameter")} data-testid="ctl-target" disabled={!canEdit} bind:value={target}>
+          <option value="">{t("prefs.assign.none")}</option>
           {#each targets as p (p.path)}<option value={p.path}>{p.label}</option>{/each}
         </select>
       </div>
       <div class="row">
-        <label class="num ed">Min <input type="number" min="0" max="100" bind:value={min} aria-label="Minimum percent" data-testid="ctl-min" disabled={!canEdit} />%</label>
-        <label class="num ed">Max <input type="number" min="0" max="100" bind:value={max} aria-label="Maximum percent" data-testid="ctl-max" disabled={!canEdit} />%</label>
+        <label class="num ed">{t("prefs.assign.min")} <input type="number" min="0" max="100" bind:value={min} aria-label={t("prefs.bridge.minAria")} data-testid="ctl-min" disabled={!canEdit} />%</label>
+        <label class="num ed">{t("prefs.assign.max")} <input type="number" min="0" max="100" bind:value={max} aria-label={t("prefs.bridge.maxAria")} data-testid="ctl-max" disabled={!canEdit} />%</label>
         <span class="grow"></span>
         <button type="button" data-testid="ctl-go" disabled={!canEdit || !ready || (target !== "" && !valid)}
-          onclick={() => store.assignController(ctl, { slot, cc, target, min, max })}>{target === "" ? (link ? "Clear link" : "Clear") : "Assign"}</button>
+          onclick={() => store.assignController(ctl, { slot, cc, target, min, max })}>{target === "" ? (link ? t("prefs.assign.clearLink") : t("prefs.assign.clear")) : t("prefs.assign.assign")}</button>
       </div>
     </div>
-    <p class="note" data-testid="ctl-note">{#if !ready && current}{current.label} has not been set up on the pedal (its source reads as leftover bytes): set it up once in VoidX, then it can be assigned here.{:else if !store.editing}Unlock editing to assign CCs. {/if}A controller listens to one CC number from 32 to 127, so all its links share it, and drives up to three parameters over a min to max range. Writing the controllers was confirmed over USB, but what a CC then does on the pedal is not tested yet.</p>
+    <p class="note" data-testid="ctl-note">{#if !ready && current}{t("prefs.assign.notSetUp", { label: current.label })}{:else if !store.editing}{t("prefs.assign.unlock")} {/if}{t("prefs.assign.note")}</p>
   </div>
 {/if}
 

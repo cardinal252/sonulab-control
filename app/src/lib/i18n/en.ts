@@ -2,7 +2,12 @@
 // `{name}` is replaced by a parameter. A plural is a set of keys ending `.one`, `.other` (and any other
 // CLDR category the language needs), chosen by `tn()`. Keep each text a whole sentence or phrase: never
 // build a sentence out of pieces, because word order differs between languages.
-export const en = {
+import { enChrome } from "./areas/chrome.en";
+import { enPrefs } from "./areas/prefs.en";
+import { enLibrary } from "./areas/library.en";
+import { enEditor } from "./areas/editor.en";
+
+const base = {
   "lang.name": "English",
   "lang.auto": "Match system",
   "lang.pseudo": "Pseudo (for testing)",
@@ -75,5 +80,7 @@ export const en = {
   "connect.quitVoidx": "Quit VoidX-Control first — only one app can talk to the pedal at a time.",
 } as const;
 
+export const en = { ...base, ...enChrome, ...enPrefs, ...enLibrary, ...enEditor } as const;
+export type BaseKey = keyof typeof base;
 export type MessageKey = keyof typeof en;
 export type Messages = Record<MessageKey, string>;

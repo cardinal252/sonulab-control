@@ -5,6 +5,7 @@ import * as t3k from "./tone3000";
 import { store } from "./store.svelte";
 import { loadModelNotes, saveModelNotes, type ModelNote } from "./library";
 import type { LibraryItem, ListTab, T3kModel, T3kPage, T3kSelection, T3kStatus, T3kTone } from "./tone3000";
+import { t } from "./i18n.svelte";
 
 export type ManagerTab = "tone3000" | "library" | "pedal";
 const msg = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -43,7 +44,7 @@ class ModelManager {
     const device = store.name;
     if (this.#notesFor !== device) { this.notes = loadModelNotes(device); this.#notesFor = device; }
   }
-  #saveNotes() { if (!saveModelNotes(store.name, this.notes)) this.error = "Could not remember tags (browser storage is full)."; }
+  #saveNotes() { if (!saveModelNotes(store.name, this.notes)) this.error = t("library.mm.tagsFull"); }
   /** Replace all the notes and keep them (a portable-backup restore). */
   restoreNotes(notes: Record<string, ModelNote>) {
     this.#notesFor = store.name;
@@ -252,7 +253,7 @@ class ModelManager {
   async sendNow() {
     const d = this.send;
     if (!d || d.busy) return;
-    if (d.dup && !d.force) { this.error = `This file is already on the pedal as “${d.dup}”. Tick “Send again” if you want a second copy.`; return; }
+    if (d.dup && !d.force) { this.error = t("library.mm.alreadySent", { name: d.dup }); return; }
     d.busy = true;
     this.error = "";
     d.progress = 0;

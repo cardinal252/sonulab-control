@@ -8,6 +8,7 @@
   import { getPref, setPref } from "../lib/prefs";
   import Dial from "./Dial.svelte";
   import PdfView from "./PdfView.svelte";
+  import { t, tn } from "../lib/i18n.svelte";
 
   const cur = $derived.by(() => { void store.rev; return store.tree ? currentPreset(store.tree) : ""; });
   const idx = $derived.by(() => { void store.rev; return store.tree ? presetList(store.tree).find((p) => p.name === cur)?.index : undefined; });
@@ -16,8 +17,8 @@
   const knobs = $derived.by(() => { void store.rev; return store.tree ? liveKnobs(store.tree) : []; });
   const chain = $derived.by(() => {
     void store.rev;
-    const t = store.tree;
-    return t ? chainSlots(t).filter((s) => s.path).map((s) => ({ name: blockName(t, s.path!), on: isBlockOn(t, s.path!) === true })) : [];
+    const tree = store.tree;
+    return tree ? chainSlots(tree).filter((s) => s.path).map((s) => ({ name: blockName(tree, s.path!), on: isBlockOn(tree, s.path!) === true })) : [];
   });
 
   const setlist = $derived.by(() => { void store.rev; return store.activeSetlist; });
@@ -60,92 +61,92 @@
 <svelte:window onkeydown={key} />
 <div class="live" data-testid="live-view">
   <header>
-    <span class="status"><i></i>{store.name} · live</span>
-    <span class="actions">{#if song}<button type="button" class="pill-btn" aria-pressed={notes} data-testid="live-notes-toggle" onclick={() => (notes = !notes)}>{notes ? "Controls" : "Notes"}</button>{/if}<button type="button" class="pill-btn iconbtn" data-testid="live-tuner" aria-label="Tuner" title="Tuner" onclick={() => store.openTuner()}><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3v7a4 4 0 0 0 8 0V3" /><path d="M12 14v7" /></svg></button><button type="button" class="pill-btn primary" data-testid="live-done" onclick={() => store.exitLive()}>Done</button></span>
+    <span class="status"><i></i>{t("editor.live.status", { name: store.name })}</span>
+    <span class="actions">{#if song}<button type="button" class="pill-btn" aria-pressed={notes} data-testid="live-notes-toggle" onclick={() => (notes = !notes)}>{notes ? t("editor.live.controls") : t("editor.live.notes")}</button>{/if}<button type="button" class="pill-btn iconbtn" data-testid="live-tuner" aria-label={t("editor.live.tuner")} title={t("editor.live.tuner")} onclick={() => store.openTuner()}><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3v7a4 4 0 0 0 8 0V3" /><path d="M12 14v7" /></svg></button><button type="button" class="pill-btn primary" data-testid="live-done" onclick={() => store.exitLive()}>{t("editor.live.done")}</button></span>
   </header>
 
   {#if notes && song}
     <main class="notesview" data-testid="live-notes">
       <div class="nhead">
-        <button type="button" class="slbtn" aria-label="Previous song" data-testid="live-notes-prev" onclick={() => store.stepSetlist(-1)}>◀ Song</button>
+        <button type="button" class="slbtn" aria-label={t("editor.live.prevSong")} data-testid="live-notes-prev" onclick={() => store.stepSetlist(-1)}>{t("editor.live.songBack")}</button>
         <div class="slmid">
           <div class="sltitle">{song.title || cur}</div>
-          <div class="slhead muted"><span>{setlist?.name} · {song.at >= 0 ? `Song ${song.at + 1} of ${song.total}` : "not in the setlist"}</span></div>
+          <div class="slhead muted"><span>{setlist?.name} · {song.at >= 0 ? t("editor.live.songPos", { n: song.at + 1, total: song.total }) : t("editor.live.notInSetlist")}</span></div>
         </div>
-        <span class="sizes" role="group" aria-label="Text size">
-          <button type="button" class="mini" aria-label="Smaller text" disabled={size === 0} data-testid="live-notes-smaller" onclick={() => bump(-1)}>A−</button>
-          <button type="button" class="mini" aria-label="Larger text" disabled={size === SIZES.length - 1} data-testid="live-notes-larger" onclick={() => bump(1)}>A+</button>
+        <span class="sizes" role="group" aria-label={t("editor.live.textSize")}>
+          <button type="button" class="mini" aria-label={t("editor.live.smaller")} disabled={size === 0} data-testid="live-notes-smaller" onclick={() => bump(-1)}>A−</button>
+          <button type="button" class="mini" aria-label={t("editor.live.larger")} disabled={size === SIZES.length - 1} data-testid="live-notes-larger" onclick={() => bump(1)}>A+</button>
         </span>
-        <button type="button" class="slbtn" aria-label="Next song" data-testid="live-notes-next" onclick={() => store.stepSetlist(1)}>Song ▶</button>
+        <button type="button" class="slbtn" aria-label={t("editor.live.nextSong")} data-testid="live-notes-next" onclick={() => store.stepSetlist(1)}>{t("editor.live.songForward")}</button>
       </div>
       <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-      <div class="sheet" bind:this={sheet} role="region" tabindex="0" aria-label="Notes" style:font-size="{SIZES[size]}px" data-testid="live-notes-text">{#if song.pdf}<PdfView id={song.pdf.id} name={song.pdf.name} />{#if song.note}<div class="pdfnote">{song.note}</div>{/if}{:else}{song.note || "No notes for this song."}{/if}</div>
+      <div class="sheet" bind:this={sheet} role="region" tabindex="0" aria-label={t("editor.live.notesRegion")} style:font-size="{SIZES[size]}px" data-testid="live-notes-text">{#if song.pdf}<PdfView id={song.pdf.id} name={song.pdf.name} />{#if song.note}<div class="pdfnote">{song.note}</div>{/if}{:else}{song.note || t("editor.live.noNotes")}{/if}</div>
     </main>
   {:else}
   <main>
-    <section aria-label="Active preset" class="preset">
-      <div class="sub" data-testid="live-sub">{#if sw.banked}Bank {String(sw.bank + 1).padStart(2, "0")}{sw.letter ? ` · Preset ${sw.letter}` : ""}{idx !== undefined ? ` (${presetLabel(idx)})` : ""}{:else}Preset {idx !== undefined ? presetLabel(idx, 1) : ""}{/if}</div>
+    <section aria-label={t("editor.live.activePreset")} class="preset">
+      <div class="sub" data-testid="live-sub">{#if sw.banked}{@const bank = String(sw.bank + 1).padStart(2, "0")}{#if idx === undefined}{sw.letter ? t("editor.live.bankPreset", { bank, letter: sw.letter }) : t("editor.live.bank", { bank })}{:else}{sw.letter ? t("editor.live.bankPresetLabel", { bank, letter: sw.letter, label: presetLabel(idx) }) : t("editor.live.bankLabel", { bank, label: presetLabel(idx) })}{/if}{:else}{idx !== undefined ? t("editor.live.presetLabel", { label: presetLabel(idx, 1) }) : t("editor.live.presetBare")}{/if}</div>
       <div class="row">
-        <button type="button" class="step" aria-label={setlist ? "Previous in setlist" : "Previous preset"} data-testid="live-prev" onclick={() => (setlist ? store.stepSetlist(-1) : store.stepPreset(-1))}>
+        <button type="button" class="step" aria-label={setlist ? t("editor.live.prevInSetlist") : t("editor.live.prevPreset")} data-testid="live-prev" onclick={() => (setlist ? store.stepSetlist(-1) : store.stepPreset(-1))}>
           <svg width="22" height="32" viewBox="0 0 12 18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 2L2 9l7 7" /></svg>
         </button>
         <h1 data-testid="live-preset">{cur}</h1>
-        <button type="button" class="step" aria-label={setlist ? "Next in setlist" : "Next preset"} data-testid="live-next" onclick={() => (setlist ? store.stepSetlist(1) : store.stepPreset(1))}>
+        <button type="button" class="step" aria-label={setlist ? t("editor.live.nextInSetlist") : t("editor.live.nextPreset")} data-testid="live-next" onclick={() => (setlist ? store.stepSetlist(1) : store.stepPreset(1))}>
           <svg width="22" height="32" viewBox="0 0 12 18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 2l7 7-7 7" /></svg>
         </button>
       </div>
     </section>
 
     {#if store.setlists.lists.length}
-      <label class="slpick" data-testid="live-sl-pick-wrap"><span>Setlist</span>
-        <select aria-label="Setlist" data-testid="live-sl-pick" value={setlist?.id ?? ""} onchange={(e) => store.setActiveSetlist(e.currentTarget.value || null)}>
-          <option value="">None (step through the presets)</option>
+      <label class="slpick" data-testid="live-sl-pick-wrap"><span>{t("editor.live.setlist")}</span>
+        <select aria-label={t("editor.live.setlist")} data-testid="live-sl-pick" value={setlist?.id ?? ""} onchange={(e) => store.setActiveSetlist(e.currentTarget.value || null)}>
+          <option value="">{t("editor.live.noSetlist")}</option>
           {#each store.setlists.lists as l (l.id)}<option value={l.id}>{l.name}</option>{/each}
         </select>
       </label>
     {/if}
     {#if setlist && song}
-      <section aria-label="Setlist" class="setlist" data-testid="live-setlist">
-        <div class="slhead"><span>{setlist.name}</span><span class="muted" data-testid="live-sl-pos">{song.at >= 0 ? `Song ${song.at + 1} of ${song.total}` : `${song.total} song${song.total === 1 ? "" : "s"}`}</span></div>
+      <section aria-label={t("editor.live.setlist")} class="setlist" data-testid="live-setlist">
+        <div class="slhead"><span>{setlist.name}</span><span class="muted" data-testid="live-sl-pos">{song.at >= 0 ? t("editor.live.songPos", { n: song.at + 1, total: song.total }) : tn("editor.live.songs", song.total)}</span></div>
         <div class="slrow">
-          <button type="button" class="slbtn" aria-label="Previous song" data-testid="live-sl-prev" onclick={() => store.stepSetlist(-1)}>◀ Song</button>
+          <button type="button" class="slbtn" aria-label={t("editor.live.prevSong")} data-testid="live-sl-prev" onclick={() => store.stepSetlist(-1)}>{t("editor.live.songBack")}</button>
           <div class="slmid">
             {#if song.title}<div class="sltitle" data-testid="live-sl-title">{song.title}</div>{/if}
-            <div class="slnote" data-testid="live-sl-note">{song.note || (song.at < 0 ? "This preset is not in the setlist" : "")}</div>
+            <div class="slnote" data-testid="live-sl-note">{song.note || (song.at < 0 ? t("editor.live.notInSetlistNote") : "")}</div>
           </div>
-          <button type="button" class="slbtn" aria-label="Next song" data-testid="live-sl-next" onclick={() => store.stepSetlist(1)}>Song ▶</button>
+          <button type="button" class="slbtn" aria-label={t("editor.live.nextSong")} data-testid="live-sl-next" onclick={() => store.stepSetlist(1)}>{t("editor.live.songForward")}</button>
         </div>
-        {#if song.next}<div class="slnext" data-testid="live-sl-next-up">Next: <b>{songName(song.next)}</b></div>{:else if song.at >= 0}<div class="slnext">Last song</div>{/if}
+        {#if song.next}<div class="slnext" data-testid="live-sl-next-up">{t("editor.live.next")} <b>{songName(song.next)}</b></div>{:else if song.at >= 0}<div class="slnext">{t("editor.live.lastSong")}</div>{/if}
       </section>
     {/if}
 
     {#if bpm}<div class="tempo" data-testid="live-tempo">{bpm}</div>{/if}
 
-    {#if sw.banked}<section aria-label="Footswitches" class="switches">
+    {#if sw.banked}<section aria-label={t("editor.live.footswitches")} class="switches">
       {#each sw.buttons as b (b.key)}
         {@const on = b.preset !== null && b.preset === cur}
-        <button type="button" class="fs" class:on disabled={b.preset === null} aria-pressed={on} aria-label={b.preset ? `${b.key}: ${b.preset}` : `${b.key}: empty`} data-testid="live-fs" onclick={() => b.preset && store.selectPreset(b.preset)}>
+        <button type="button" class="fs" class:on disabled={b.preset === null} aria-pressed={on} aria-label={b.preset ? `${b.key}: ${b.preset}` : t("editor.live.fsEmpty", { key: b.key })} data-testid="live-fs" onclick={() => b.preset && store.selectPreset(b.preset)}>
           <span class="cap"><span class="letter">{b.key}</span></span>
-          <span class="name">{b.preset ?? "Empty"}</span>
-          <span class="hint">{on ? "Active" : b.preset ? "Tap to switch" : ""}</span>
+          <span class="name">{b.preset ?? t("editor.live.empty")}</span>
+          <span class="hint">{on ? t("editor.live.active") : b.preset ? t("editor.live.tapToSwitch") : ""}</span>
         </button>
       {/each}
     </section>{/if}
 
-    <section aria-label="Knobs" class="knobs">
+    <section aria-label={t("editor.live.knobs")} class="knobs">
       {#each knobs as k (k.n)}
         <div class="knob" data-testid="live-knob" data-assigned={k.assigned ? "true" : "false"}>
           {#if k.node}
             <Dial node={k.node} label={`[F${k.n}] ${k.node.desc}`} />
           {:else}
-            <div class="missing">[F{k.n}] n/a</div>
+            <div class="missing">{t("editor.live.na", { n: k.n })}</div>
           {/if}
         </div>
       {/each}
     </section>
-    <p class="caption" data-testid="live-caption">Default mapping: amp Low, Mid, Treble, Gain</p>
+    <p class="caption" data-testid="live-caption">{t("editor.live.caption")}</p>
 
-    <section aria-label="Signal chain" class="chain">
+    <section aria-label={t("editor.live.chain")} class="chain">
       {#each chain as c, i (i)}
         <span class="pill" class:off={!c.on}><i></i>{c.name}</span>
       {/each}

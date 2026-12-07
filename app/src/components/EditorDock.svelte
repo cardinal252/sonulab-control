@@ -2,6 +2,7 @@
   import { tick } from "svelte";
   import { store } from "../lib/store.svelte";
   import BlockPanel from "./BlockPanel.svelte";
+  import { t } from "../lib/i18n.svelte";
 
 
   let dock: HTMLDivElement | undefined = $state();
@@ -55,12 +56,12 @@
 {#if store.selected !== null}
   <div class="dock" bind:this={dock} data-testid="editor-dock" style={store.editorHeight === null ? "" : `flex: none; height: ${store.editorHeight}px`}>
     <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
-    <div class="grab" role="separator" aria-orientation="horizontal" aria-label="Resize the editor" tabindex="0" data-testid="editor-grabber"
+    <div class="grab" role="separator" aria-orientation="horizontal" aria-label={t("chrome.dock.resize")} tabindex="0" data-testid="editor-grabber"
       onpointerdown={down} onpointermove={move} onpointerup={up} onpointercancel={up} onkeydown={keyResize} ondblclick={toggleExpand}><i></i></div>
-    <button type="button" class="x expand" aria-label={expanded ? "Restore editor size" : "Expand editor"} aria-pressed={expanded} data-testid="expand-editor" onclick={toggleExpand}>
+    <button type="button" class="x expand" aria-label={expanded ? t("chrome.dock.restore") : t("chrome.dock.expand")} aria-pressed={expanded} data-testid="expand-editor" onclick={toggleExpand}>
       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">{#if expanded}<path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5" />{:else}<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" />{/if}</svg>
     </button>
-    <button type="button" class="x" aria-label="Close editor" data-testid="close-editor" onclick={() => store.closeEditor()}>
+    <button type="button" class="x" aria-label={t("chrome.dock.close")} data-testid="close-editor" onclick={() => store.closeEditor()}>
       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
     </button>
     <BlockPanel />

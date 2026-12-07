@@ -3,6 +3,7 @@
   // a band's control or its handle, or the Menu key / Shift+F10 on a focused control (the browser sends the same event).
   import { store } from "../lib/store.svelte";
   import { bandHasGain, bandOf } from "../lib/eqBand";
+  import { t } from "../lib/i18n.svelte";
   let { menu = $bindable(null) }: { menu: { x: number; y: number; base: string; index: number } | null } = $props();
   let openedAt = 0;
   $effect(() => { if (menu) { openedAt = Date.now(); queueMicrotask(() => document.querySelector<HTMLElement>('[data-testid="eq-band-menu"] button')?.focus()); } });
@@ -15,9 +16,9 @@
 <svelte:window onkeydowncapture={(e) => { if (menu && e.key === "Escape") { e.preventDefault(); e.stopPropagation(); close(); } /* captured first, so the editor dock does not also close */ }} onscroll={close} onresize={close} />
 {#if menu}
   <div class="scrim" role="presentation" onclick={scrimClick} oncontextmenu={(e) => { e.preventDefault(); close(); }}></div>
-  <div class="menu" role="menu" aria-label="Band {menu.index + 1} actions" data-testid="eq-band-menu" style="left: {menu.x}px; top: {menu.y}px">
-    {#if gain}<button type="button" role="menuitem" data-testid="eqmenu-gain" onclick={() => run("gain")}>Reset gain to 0 dB</button>{/if}
-    <button type="button" role="menuitem" data-testid="eqmenu-band" onclick={() => run("band")}>Reset band</button>
+  <div class="menu" role="menu" aria-label={t("editor.eq.bandActions", { n: menu.index + 1 })} data-testid="eq-band-menu" style="left: {menu.x}px; top: {menu.y}px">
+    {#if gain}<button type="button" role="menuitem" data-testid="eqmenu-gain" onclick={() => run("gain")}>{t("editor.eq.resetGain")}</button>{/if}
+    <button type="button" role="menuitem" data-testid="eqmenu-band" onclick={() => run("band")}>{t("editor.eq.resetBand")}</button>
   </div>
 {/if}
 

@@ -1,6 +1,7 @@
 // Display names and icons for chain blocks. Device paths stay untouched; this only maps
 // what the user sees. Icon paths come from design/Main.dc.html (24x24 line icons).
 import { formatFloat, type Tree } from "./model";
+import { t, tn, type MessageKey } from "./i18n.svelte";
 
 const NAMES: Record<string, string> = {
   gate: "Noise Gate", pitch_time: "Classic Pitch", 
@@ -118,6 +119,14 @@ export const PICKER_GROUPS: { id: string; cat: string; labels: string[] }[] = [
   { id: "Utility", cat: "misc", labels: ["Pickup Sim"] },
 ];
 
+/** The Add effect window's group names, shown in the chosen language (the ids stay English for matching). */
+const GROUP_KEY: Record<string, MessageKey> = {
+  Dynamics: "editor.group.dynamics", Pedals: "editor.group.pedals", Pitch: "editor.group.pitch", Modulation: "editor.group.modulation",
+  Drive: "editor.group.drive", "Amp and cab": "editor.group.ampcab", "EQ and filter": "editor.group.eqfilter", Delay: "editor.group.delay",
+  Reverb: "editor.group.reverb", Utility: "editor.group.utility",
+};
+export const groupLabel = (id: string): string => (GROUP_KEY[id] ? t(GROUP_KEY[id]) : id);
+
 export interface Availability {
   /** Instances of this block type not placed in the chain / total instances. */
   n: number;
@@ -161,14 +170,14 @@ export function blockSub(tree: Tree, path: string): string {
     case "Noise Gate": return fmt("threshold");
     case "Virtual Capo": { const n = Number(val("pitch")?.value); return Number.isFinite(n) ? `${n > 0 ? "+" : ""}${Math.round(n)}` : ""; }
     case "Dual Detune": { const n = Number(val("detune")?.value); return Number.isFinite(n) ? `${n > 0 ? "+" : ""}${Math.round(n)} ct` : ""; }
-    case "Volume": case "Wah": return "Pedal";
+    case "Volume": case "Wah": return t("editor.block.pedal");
     case "Compressor": case "Dynamic Comp": { const n = Number(val("ratio")?.value); return Number.isFinite(n) ? `${n.toFixed(1)}:1` : ""; }
     case "Overdrive": return stripVendor(val("model")?.value);
     case "Amp": return stripVendor(val("model")?.value);
     case "Cab IR": return stripVendor(val("ir")?.value);
     case "EQ": {
       const n = [...tree.nodes.keys()].filter((k) => k.startsWith(`${path}\\eq_nbands\\band_`)).length;
-      return n ? `${n} band` : "";
+      return n ? tn("editor.block.bands", n) : "";
     }
     case "Chorus": case "Flanger": case "Phaser": case "Tremolo": return fmt("rate\\rawdata");
     case "Delay": { const n = Number(val("dlytime\\rawdata")?.value); return Number.isFinite(n) ? `${Math.round(n)} ms` : ""; }

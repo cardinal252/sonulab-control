@@ -1,6 +1,11 @@
 // Deutsch. Entwurf: muss von einer Muttersprachlerin oder einem Muttersprachler geprüft werden.
-import type { Messages } from "./en";
-export const de: Messages = {
+import type { BaseKey, Messages } from "./en";
+import { deChrome } from "./areas/chrome.de";
+import { dePrefs } from "./areas/prefs.de";
+import { deLibrary } from "./areas/library.de";
+import { deEditor } from "./areas/editor.de";
+
+const base: Record<BaseKey, string> = {
   "lang.name": "Deutsch",
   "lang.auto": "Wie System",
   "lang.pseudo": "Pseudo (zum Testen)",
@@ -72,3 +77,5 @@ export const de: Messages = {
   "connect.trouble": "Probleme beim Verbinden?",
   "connect.quitVoidx": "Beende zuerst VoidX-Control — nur eine App kann gleichzeitig mit dem Pedal sprechen.",
 };
+
+export const de: Messages = { ...base, ...deChrome, ...dePrefs, ...deLibrary, ...deEditor };

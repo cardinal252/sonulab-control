@@ -1,6 +1,7 @@
 // Signal chain model: `root\app\router` as 14 slots (mirrors crates/core/src/chain.rs).
 // Operations return a NEW chain; nothing here talks to the device.
 import type { Tree } from "./model";
+import { t } from "./i18n.svelte";
 
 export const ROUTER = "root\\app\\router";
 export const SLOTS = 14;
@@ -206,7 +207,7 @@ export function insertedAt(c: Chain, wire: number, path: string, tree: Tree): Ch
   const links = [...c.links];
   // To the right of the wire: the new block takes slot `wire`.
   if (wire < SLOTS) {
-    if (c.fixed[wire]) fail(LOCKED_NOTICE);
+    if (c.fixed[wire]) fail(lockedNotice());
     const end = slots.findIndex((s, i) => i >= wire && !s && !c.fixed[i]);
     if (end >= 0) {
       const pos: number[] = [];
@@ -227,11 +228,11 @@ export function insertedAt(c: Chain, wire: number, path: string, tree: Tree): Ch
 /** The new block takes the slot just before `wire`; earlier blocks shift left into the nearest free slot, skipping fixed ones. */
 function shiftedLeft(c: Chain, wire: number, path: string, slots: string[], links: string[]): Chain {
   const take = wire - 1;
-  if (take < 0) fail("No free slot to shift into.");
-  if (c.fixed[take]) fail(LOCKED_NOTICE);
+  if (take < 0) fail(t("editor.chain.noFreeSlot"));
+  if (c.fixed[take]) fail(lockedNotice());
   let start = -1;
   for (let i = take; i >= 0; i--) if (!slots[i] && !c.fixed[i]) { start = i; break; }
-  if (start < 0) fail("No free slot to shift into.");
+  if (start < 0) fail(t("editor.chain.noFreeSlot"));
   const pos: number[] = [];
   for (let i = start; i <= take; i++) if (!c.fixed[i]) pos.push(i);
   for (let k = 0; k < pos.length - 1; k++) {
@@ -243,7 +244,7 @@ function shiftedLeft(c: Chain, wire: number, path: string, slots: string[], link
   return breakParallel({ ...c, slots, links }, pos[pos.length - 1]);
 }
 
-export const LOCKED_NOTICE = "This block is locked in place.";
+export const lockedNotice = (): string => t("editor.chain.lockedNotice");
 
 /** Slot indices per line when the chain wraps every `perLine` slots (the last line may be shorter). */
 export function chainLines(perLine: number): number[][] {
@@ -257,7 +258,7 @@ export function swapped(c: Chain, a: number, b: number): Chain {
   slotOk(a); slotOk(b);
   if (a === b) fail("pick a different block");
   if (!c.slots[a] || !c.slots[b]) fail("both slots need a block");
-  if (c.fixed[a] || c.fixed[b]) fail(LOCKED_NOTICE);
+  if (c.fixed[a] || c.fixed[b]) fail(lockedNotice());
   const slots = [...c.slots];
   [slots[a], slots[b]] = [slots[b], slots[a]];
   return { ...c, slots };
@@ -272,14 +273,14 @@ export function parallelLane(c: Chain, from: number, last: number, tree: Tree): 
   slotOk(from); slotOk(last);
   if (from === last) fail("pick a different block");
   if (!c.slots[from] || !c.slots[last]) fail("both slots need a block");
-  if (c.fixed[from]) fail(LOCKED_NOTICE);
+  if (c.fixed[from]) fail(lockedNotice());
   if (nextOccupied(c, last) === from) return withLink(c, last, true); // already right after it
   const path = c.slots[from];
   const base = removed(c, from);
   try {
     const at = insertedAt(base, last + 1, path, tree);
     const lo = prevOccupied(at, at.slots.indexOf(path));
-    if (lo < 0) fail("No room next to that block.");
+    if (lo < 0) fail(t("editor.chain.noRoom"));
     return withLink(at, lo, true);
   } catch (e) {
     // The slot after the block is locked or there is no room there (a locked Delay or Reverb cannot move out of the way):

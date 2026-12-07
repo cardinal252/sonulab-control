@@ -3,10 +3,11 @@ import type { Looked, Transport } from "./transports";
 import type { TunerSample } from "./tuner";
 import { GLOBAL_EQ } from "./globalEq";
 import { Tree, footswitchCount, currentPreset, presetList as presetListOf, presetSlots, isBlockOn, isEditable, validateWrite } from "./model";
-import { LOCKED_NOTICE, inParallel, leftParallel, parallelLane, ROUTER, chainToValue, inserted, insertedAt, moved, parseChain, removed, seriesGroup, swapped, withLink } from "./chain";
+import { lockedNotice, inParallel, leftParallel, parallelLane, ROUTER, chainToValue, inserted, insertedAt, moved, parseChain, removed, seriesGroup, swapped, withLink } from "./chain";
 import { availability, effectiveBlock, freeInstance, type PickerEntry } from "./blocks";
 import { applyAppearance, checkedAccent, loadAccent, loadControlStyle, loadDevMode, saveDevMode, loadChainView, saveChainView, type ChainView, type BridgeRule, loadSidebar, loadTheme, saveAccent, saveControlStyle, saveSidebar, saveTheme, type ControlStyle, type Theme, type TunerStyle } from "./prefs";
 import { hardwareBlock } from "./policy";
+import { t, type MessageKey } from "./i18n.svelte";
 import { bandResetChanges, type BandReset } from "./eqBand";
 import { UndoCompare } from "./undo.svelte";
 import { pathLabel, type Snapshot } from "./snapshot";
@@ -65,6 +66,28 @@ export interface DiscardPrompt {
   /** Whether the Save option is offered (see `canSave`). */
   canSave: boolean;
 }
+
+/** The English phrase a caller gives `requireEditing` ("save presets") mapped to its translated phrase. */
+const EDIT_PHRASE: Record<string, MessageKey> = {
+  "run device actions": "editor.need.deviceActions", "change models": "editor.need.models", "rearrange effects": "editor.need.rearrange",
+  "remove effects": "editor.need.remove", "change the routing": "editor.need.routing", "replace effects": "editor.need.replace",
+  "add effects": "editor.need.add", "turn effects on or off": "editor.need.onOff", "tap the tempo": "editor.need.tap",
+  "save presets": "editor.need.savePresets", "create presets": "editor.need.createPresets", "delete presets": "editor.need.deletePresets",
+  "assign knobs": "editor.need.knobs", "assign controllers": "editor.need.controllers", "reorder presets": "editor.need.reorderPresets",
+  "send MIDI": "editor.need.midi", "reset the band's gain": "editor.need.bandGain", "reset the band": "editor.need.band",
+  undo: "editor.need.undo", redo: "editor.need.redo", save: "editor.need.save", compare: "editor.need.compare",
+  "switch this block": "editor.need.switchBlock", "recall effect templates": "editor.need.recallTemplates",
+  "flatten the Global EQ": "editor.need.flattenGeq", "flatten the EQ": "editor.need.flattenEq",
+  "change the Wi-Fi network": "editor.need.wifi", "apply a preset": "editor.need.applyPreset",
+};
+/** What a user is turning editing on for, in the current language: a known phrase, or "change X" / "reset X" for a control. */
+function editingPhrase(what: string): string {
+  const key = EDIT_PHRASE[what];
+  if (key) return t(key);
+  const m = /^(change|reset) (.+)$/.exec(what);
+  return m ? t(m[1] === "change" ? "editor.need.change" : "editor.need.reset", { name: m[2] }) : what;
+}
+
 
 class AppStore {
   status = $state<"idle" | "connecting" | "connected">("idle");
@@ -326,12 +349,12 @@ class AppStore {
       await this.disconnect();
       await this.connect(target, address);
       if (this.status === "connected") return;
-      const why = this.error || "no reply";
+      const why = this.error || t("editor.msg.noReply");
       await this.connect(prev, before);
       const back = this.status === "connected";
       const is = (t: string) => api.sourceLabel(t as api.Source);
-      if (back) this.notice = `Could not switch to ${is(target)}: ${why} Still on ${is(prev)}.`;
-      else this.error = `Could not switch to ${is(target)}: ${why} Reconnecting over ${is(prev)} also failed: ${this.error}`;
+      if (back) this.notice = t("editor.msg.switchFailBack", { target: is(target), why, prev: is(prev) });
+      else this.error = t("editor.msg.switchFail", { target: is(target), why, prev: is(prev), error: this.error });
     } finally {
       this.switching = null;
     }
@@ -431,7 +454,7 @@ class AppStore {
   runAction(_path: string): boolean {
     if (!this.requireEditing("run device actions")) return false;
     const why = hardwareBlock(this.source, "action");
-    this.notice = why ?? "Not enabled yet.";
+    this.notice = why ?? t("editor.msg.notEnabled");
     return false;
   }
 
@@ -493,7 +516,7 @@ class AppStore {
   /** Tell the user why something is locked; returns true if editing is on. */
   requireEditing(what: string): boolean {
     if (this.editing) return true;
-    this.notice = `Turn on “Enable editing” to ${what}.`;
+    this.notice = t("editor.msg.needEditing", { what: editingPhrase(what) });
     return false;
   }
 
@@ -593,7 +616,7 @@ class AppStore {
         // The backend reads the router back, so what it reports is what the pedal holds.
         const held = changes.find((c) => c.path === ROUTER)?.value;
         if (held !== undefined && JSON.stringify(held) !== JSON.stringify(value)) {
-          this.notice = "Pedal kept this slot fixed.";
+          this.notice = t("editor.msg.pedalKeptFixed");
           if (JSON.stringify(held) !== JSON.stringify(before)) { this.dirty = true; this.#recordChain(before, held); }
           return;
         }
@@ -609,7 +632,7 @@ class AppStore {
 
   #recordChain(before: unknown, after: unknown) {
     if (this.#undo.replaying) return;
-    this.history.recordMany([{ path: ROUTER, before, after }], "Signal chain");
+    this.history.recordMany([{ path: ROUTER, before, after }], t("editor.undo.chain"));
     this.#undo.recorded();
   }
 
@@ -659,7 +682,7 @@ class AppStore {
     const tree = this.tree, chain = tree && parseChain(tree);
     const path = chain?.slots[from];
     if (!tree || !chain || !path) return Promise.resolve(false);
-    if (chain.fixed[from]) { this.notice = LOCKED_NOTICE; return Promise.resolve(false); }
+    if (chain.fixed[from]) { this.notice = lockedNotice(); return Promise.resolve(false); }
     if (wire === from || wire === from + 1) {
       // Already in that place: a block of a parallel group dropped beside its own group leaves the group (it stays here, in series).
       return inParallel(chain, from) ? this.#writeChain((c) => leftParallel(c, from)) : Promise.resolve(false);
@@ -680,7 +703,7 @@ class AppStore {
     const tree = this.tree;
     const chain = tree && parseChain(tree);
     if (!tree || !chain) return false;
-    if (replace && chain.fixed[slot]) { this.notice = LOCKED_NOTICE; return false; }
+    if (replace && chain.fixed[slot]) { this.notice = lockedNotice(); return false; }
     // Replacing swaps in one write: the old block's instance counts as free for the new one.
     const placed = replace ? chain.slots.map((p, i) => (i === slot ? "" : p)) : chain.slots;
     const av = availability(tree, placed, entry);
@@ -694,16 +717,16 @@ class AppStore {
       }
     }
     let path: string | null = null;
-    const ok = await this.#writeChain((c, t) => {
+    const ok = await this.#writeChain((c, tr) => {
       const base = replace ? removed(c, slot) : c;
-      path = freeInstance(t, entry, base.slots);
-      if (!path) throw new Error(`${entry.label} is already in the chain`);
-      return wire === undefined ? inserted(base, slot, path, t) : insertedAt(base, wire, path, t);
+      path = freeInstance(tr, entry, base.slots);
+      if (!path) throw new Error(t("editor.msg.alreadyInChain", { label: entry.label }));
+      return wire === undefined ? inserted(base, slot, path, tr) : insertedAt(base, wire, path, tr);
     });
     if (ok && path) {
       this.selected = path;
       if (entry.simOnly && this.source !== "sim") {
-        this.notice = `${entry.label} was placed; switching its folder on/off is only done in the simulator for now.`;
+        this.notice = t("editor.msg.simOnlyOnOff", { label: entry.label });
         return ok;
       }
       for (const [rel, v] of entry.sets ?? []) this.setValue(`${path}\\${rel}`, v);
@@ -751,7 +774,7 @@ class AppStore {
   async savePreset(): Promise<boolean> {
     if (!this.requireEditing("save presets")) return false;
     if (!this.canSave) {
-      this.notice = hardwareBlock(this.source, "presetSave") ?? "Nothing to save.";
+      this.notice = hardwareBlock(this.source, "presetSave") ?? t("editor.msg.nothingToSave");
       return false;
     }
     if (!(await this.#undo.bringBackEdits())) return false;
@@ -762,7 +785,7 @@ class AppStore {
         this.dirty = false;
         this.#undo.saved();
         ok = true;
-        this.notice = this.source === "sim" ? "Preset saved (simulator)." : "Preset saved on the pedal.";
+        this.notice = this.source === "sim" ? t("editor.msg.savedSim") : t("editor.msg.savedPedal");
       } catch (e) {
         this.writeError = e instanceof Error ? e.message : String(e);
       }
@@ -796,7 +819,7 @@ class AppStore {
     const list = presetSlots(this.tree).map((p) => p.name);
     if (!list.includes(name)) return;
     const slot = list.indexOf("");
-    if (slot < 0) { this.notice = "Every preset slot is in use."; return; }
+    if (slot < 0) { this.notice = t("editor.msg.slotsFull"); return; }
     const blocked = hardwareBlock(this.source, "presetStore");
     if (blocked) { this.notice = blocked; return; }
     this.nameDialog = { slot, value: this.uniquePresetName(name), copyOf: name };
@@ -810,8 +833,8 @@ class AppStore {
     if (!d || !tree) return false;
     const clean = name.trim();
     const taken = presetListOf(tree).some((p) => p.name.toLowerCase() === clean.toLowerCase());
-    if (!clean || clean.length > 32) { this.writeError = "A preset name must be 1 to 32 characters."; return false; }
-    if (taken) { this.writeError = `A preset called “${clean}” already exists.`; return false; }
+    if (!clean || clean.length > 32) { this.writeError = t("editor.msg.nameLength"); return false; }
+    if (taken) { this.writeError = t("editor.msg.nameTaken", { name: clean }); return false; }
     if (d.copyOf) {
       // Save as: the copy is the sound of that preset, so load it first (asking about edits to another one).
       if (currentPreset(tree) !== d.copyOf) {
@@ -830,7 +853,7 @@ class AppStore {
         this.dirty = false;
         this.#resetHistory();
         ok = true;
-        this.notice = d.copyOf ? `Saved “${d.copyOf}” as “${clean}”.` : `Created “${clean}”.`;
+        this.notice = d.copyOf ? t("editor.msg.savedAs", { from: d.copyOf, name: clean }) : t("editor.msg.created", { name: clean });
       } catch (e) {
         this.writeError = e instanceof Error ? e.message : String(e);
       }
@@ -845,7 +868,7 @@ class AppStore {
     if (blocked) { this.notice = blocked; return; }
     const names = presetSlots(this.tree).map((p) => p.name);
     if (!names[slot]) return;
-    if (names.filter(Boolean).length < 2) { this.notice = "The last preset cannot be deleted."; return; }
+    if (names.filter(Boolean).length < 2) { this.notice = t("editor.msg.lastPreset"); return; }
     this.deleteDialog = { slot, name: names[slot] };
   }
   cancelDelete() { this.deleteDialog = null; }
@@ -853,19 +876,19 @@ class AppStore {
   /** Delete it. If it was the active preset, the next one (else the previous one) is selected instead. */
   /** Send a library IR to an empty IR slot (confirmed on a pedal over USB 2026-12-06; see docs/tone3000.md). Resolves to an error message, or null when it worked. */
   async uploadIr(slot: number, name: string, id: string, onProgress?: (done: number, total: number) => void): Promise<string | null> {
-    if (!this.tree) return "Not connected.";
+    if (!this.tree) return t("editor.msg.notConnected");
     const block = hardwareBlock(this.source, "irUpload");
     if (block) return block;
     let err: string | null = null;
     const ran = await this.#exclusive(async () => {
       try {
         this.#applyChanges(await api.uploadIr(slot, name, id, onProgress));
-        this.notice = `Sent “${name}” to the pedal.`;
+        this.notice = t("editor.msg.sentIr", { name });
       } catch (e) {
         err = e instanceof Error ? e.message : String(e);
       }
     });
-    return ran ? err : "The pedal is busy; try again in a moment.";
+    return ran ? err : t("editor.msg.busy");
   }
 
   async confirmDelete(): Promise<boolean> {
@@ -883,7 +906,7 @@ class AppStore {
       try {
         this.#applyChanges(await api.deletePreset(d.slot));
         ok = true;
-        this.notice = `Deleted “${d.name}”.`;
+        this.notice = t("editor.msg.deleted", { name: d.name });
       } catch (e) {
         this.writeError = e instanceof Error ? e.message : String(e);
       }
@@ -1048,10 +1071,10 @@ class AppStore {
     const tree = this.tree;
     if (!tree || !this.requireEditing(what === "gain" ? "reset the band's gain" : "reset the band")) return false;
     const changes = bandResetChanges(tree, base, index, what);
-    if (!changes.length) { this.notice = what === "gain" ? `Band ${index + 1} has no gain to reset or is already at 0 dB.` : `Band ${index + 1} is already at its defaults.`; return true; }
-    const label = `${what === "gain" ? "Reset gain" : "Reset band"} ${index + 1}`;
+    if (!changes.length) { this.notice = what === "gain" ? t("editor.msg.bandNoGain", { n: index + 1 }) : t("editor.msg.bandDefaults", { n: index + 1 }); return true; }
+    const label = what === "gain" ? t("editor.undo.resetGain", { n: index + 1 }) : t("editor.undo.resetBand", { n: index + 1 });
     const ok = await this.#undo.applyGroup(label, changes, affectsPreset(changes[0].path));
-    this.notice = ok ? `${label}.` : `${label} stopped early.`;
+    this.notice = t(ok ? (what === "gain" ? "editor.msg.resetGainOk" : "editor.msg.resetBandOk") : what === "gain" ? "editor.msg.resetGainStopped" : "editor.msg.resetBandStopped", { n: index + 1 });
     return ok;
   }
   recallTemplate(entry: TemplateEntry, target: string) { return this.#undo.recallTemplate(entry, target); }
@@ -1185,7 +1208,7 @@ class AppStore {
       const changes = fetched.filter((c) => !this.#pending.has(c.path) && (this.#lastSent.get(c.path) ?? 0) < started);
       if (this.tree?.apply(changes)) this.rev++;
     } catch (e) {
-      this.error = `Lost connection: ${e instanceof Error ? e.message : e}`;
+      this.error = t("editor.msg.lostConnection", { why: e instanceof Error ? e.message : String(e) });
       await this.disconnect();
     } finally {
       this.#busy = false;

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from "../lib/i18n.svelte";
   // Faceplate control style: the block drawn as an amp (British head and cab, Cali head and cab, American
   // combo) or a stompbox in its chain colour. Fake brands on purpose. Design: design/AmpFace.dc.html, design/EffectFace.dc.html.
   import { store } from "../lib/store.svelte";
@@ -43,7 +44,7 @@
         {#each nodes as k (k.n.path)}<FaceFader node={k.n} legend={k.legend} />{/each}
         {#if level}<div class="lvl"><FaceKnob node={level} legend="LEVEL" look="pedal" wrap={84} body={50} /></div>{/if}
       </div>
-      <button type="button" class="foot" aria-label="{face.title} footswitch" aria-pressed={on === true} disabled={!store.editing || !power} onclick={toggle} data-testid="footswitch"><span class="dome"></span></button>
+      <button type="button" class="foot" aria-label={t("editor.ctl.footswitch", { title: face.title })} aria-pressed={on === true} disabled={!store.editing || !power} onclick={toggle} data-testid="footswitch"><span class="dome"></span></button>
       <div class="plate-name">{face.title.toUpperCase()}</div>
     </div>
   </div>
@@ -62,7 +63,7 @@
       </div>
       {#if treadle}<div class="tread"><FaceKnob node={treadle} legend="POSITION" look="treadle" /></div>
       {:else}
-        <button type="button" class="foot" aria-label="{face.title} footswitch" aria-pressed={on === true} disabled={!store.editing || !power} onclick={toggle} data-testid="footswitch"><span class="dome"></span></button>
+        <button type="button" class="foot" aria-label={t("editor.ctl.footswitch", { title: face.title })} aria-pressed={on === true} disabled={!store.editing || !power} onclick={toggle} data-testid="footswitch"><span class="dome"></span></button>
       {/if}
       <div class="plate-name">{face.title.toUpperCase()}</div>
     </div>

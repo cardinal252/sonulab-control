@@ -4,7 +4,8 @@
   import { parseChain } from "../lib/chain";
   import { viewport } from "../lib/viewport.svelte";
   import type { TemplateEntry } from "../lib/blockTemplate";
-  import { GENERIC_ICON, PICKER, PICKER_GROUPS, availability, blockIcon, type PickerEntry } from "../lib/blocks";
+  import { GENERIC_ICON, PICKER, PICKER_GROUPS, availability, blockIcon, groupLabel, type PickerEntry } from "../lib/blocks";
+  import { t as tr } from "../lib/i18n.svelte";
   let { slot, wire, replace = false, onclose }: { slot: number; wire?: number; replace?: boolean; onclose: () => void } = $props();
 
   const avail = $derived.by(() => {
@@ -37,7 +38,7 @@
       .map((t) => {
         const pe = PICKER.find((p) => p.desc === t.template.kind);
         const av = pe ? availability(tree, placed, pe) : null;
-        return { t, av, why: !pe ? "Cannot be placed" : tplBlocked ?? (av && !av.enabled ? "All in use" : "") };
+        return { t, av, why: !pe ? tr("editor.add.cannotPlace") : tplBlocked ?? (av && !av.enabled ? tr("editor.add.allInUse") : "") };
       });
   });
   async function pickTemplate(t: TemplateEntry, why: string) {
@@ -51,10 +52,10 @@
   let search: HTMLInputElement;
   onMount(() => search.focus());
 
-  const title = $derived(replace ? `Replace effect in slot ${slot + 1}` : wire === undefined ? `Add effect to slot ${slot + 1}` : wire === 0 ? "Add effect at the start of the chain" : wire >= 14 ? "Add effect at the end of the chain" : `Insert effect after slot ${wire}`);
+  const title = $derived(replace ? tr("editor.add.replaceSlot", { n: slot + 1 }) : wire === undefined ? tr("editor.add.toSlot", { n: slot + 1 }) : wire === 0 ? tr("editor.add.atStart") : wire >= 14 ? tr("editor.add.atEnd") : tr("editor.add.after", { n: wire }));
   const blockCategoryOfKind = (kind: string) => PICKER_GROUPS.find((g) => g.labels.some((l) => PICKER.find((p) => p.label === l)?.desc === kind))?.cat ?? "misc";
   const tiles = () => [...dlg.querySelectorAll<HTMLButtonElement>("[data-testid=picker-item],[data-testid=picker-template]")];
-  const line = (n: number, total: number) => (n < 1 ? "All in use" : `Available ${n} of ${total}`);
+  const line = (n: number, total: number) => (n < 1 ? tr("editor.add.allInUse") : tr("editor.add.available", { n, total }));
 
   async function pick(e: PickerEntry, enabled: boolean) {
     if (!enabled) return; // greyed: focusable (it says why) but does nothing
@@ -86,27 +87,27 @@
 <svelte:window onkeydown={keydown} />
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
 <div class="backdrop" onclick={onclose}></div>
-<div class="dlg" class:narrow={viewport.narrow} role="dialog" aria-label={replace ? "Replace effect" : "Add effect"} bind:this={dlg}>
+<div class="dlg" class:narrow={viewport.narrow} role="dialog" aria-label={replace ? tr("editor.add.dialogReplace") : tr("editor.add.dialogAdd")} bind:this={dlg}>
   <div class="h"><h2>{title}</h2>
-    <button type="button" class="x" aria-label="Close" data-testid="picker-close" onclick={onclose}>
+    <button type="button" class="x" aria-label={tr("editor.add.close")} data-testid="picker-close" onclick={onclose}>
       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M5 5l14 14M19 5L5 19" /></svg>
     </button>
   </div>
   <div class="main">
-  <div class="chips" role="group" aria-label="Filter by type">
+  <div class="chips" role="group" aria-label={tr("editor.add.filter")}>
     {#each ["All", ...(replace || !store.devMode || !store.templates.length ? [] : ["Templates"]), ...PICKER_GROUPS.map((g) => g.id)] as c (c)}
-      <button type="button" class="chip" class:on={chip === c} aria-pressed={chip === c} data-testid="picker-chip" onclick={() => (chip = c)}>{c}</button>
+      <button type="button" class="chip" class:on={chip === c} aria-pressed={chip === c} data-testid="picker-chip" onclick={() => (chip = c)}>{c === "All" ? tr("editor.add.all") : c === "Templates" ? tr("editor.add.templates") : groupLabel(c)}</button>
     {/each}
   </div>
   <div class="right">
-  <input class="search" type="search" placeholder="Search effects" aria-label="Search effects" data-testid="picker-search" bind:value={query} bind:this={search} />
+  <input class="search" type="search" placeholder={tr("editor.add.search")} aria-label={tr("editor.add.search")} data-testid="picker-search" bind:value={query} bind:this={search} />
   <div class="body">
     {#if tpls.length}
-      <section class="group" aria-label="Templates" data-testid="picker-templates" style="--cat: var(--color-accent)">
-        <h3><i class="dot"></i>Templates</h3>
+      <section class="group" aria-label={tr("editor.add.templates")} data-testid="picker-templates" style="--cat: var(--color-accent)">
+        <h3><i class="dot"></i>{tr("editor.add.templates")}</h3>
         <div class="grid" style="grid-template-columns: repeat({cols}, 1fr)">
           {#each tpls as { t, why } (t.id)}
-            <button type="button" class="opt" class:used={!!why} aria-disabled={!!why} aria-label={`Template ${t.template.name}, ${why || t.template.label}`} title={why || undefined} onclick={() => pickTemplate(t, why)} data-testid="picker-template" style="--cat: var(--cat-{blockCategoryOfKind(t.template.kind)})">
+            <button type="button" class="opt" class:used={!!why} aria-disabled={!!why} aria-label={tr("editor.add.templateAria", { name: t.template.name, detail: why || t.template.label })} title={why || undefined} onclick={() => pickTemplate(t, why)} data-testid="picker-template" style="--cat: var(--cat-{blockCategoryOfKind(t.template.kind)})">
               <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d={blockIcon(t.template.label) ?? GENERIC_ICON} /></svg>
               <span class="n">{t.template.name}</span>
               <span class="tag">{why || t.template.label}</span>
@@ -116,8 +117,8 @@
       </section>
     {/if}
     {#each sections as g (g.id)}
-      <section class="group" aria-label={g.id} data-testid="picker-group" style="--cat: var(--cat-{g.cat})">
-        <h3><i class="dot"></i>{g.id}</h3>
+      <section class="group" aria-label={groupLabel(g.id)} data-testid="picker-group" style="--cat: var(--cat-{g.cat})">
+        <h3><i class="dot"></i>{groupLabel(g.id)}</h3>
         <div class="grid" style="grid-template-columns: repeat({cols}, 1fr)">
           {#each g.items as { e, av } (e.label)}
             {@const ok = !!av?.enabled}
@@ -130,7 +131,7 @@
         </div>
       </section>
     {:else}
-      {#if !tpls.length}<p class="none" data-testid="picker-empty">No effects match.</p>{/if}
+      {#if !tpls.length}<p class="none" data-testid="picker-empty">{tr("editor.add.noMatch")}</p>{/if}
     {/each}
   </div>
   </div>

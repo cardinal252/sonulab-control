@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from "../lib/i18n.svelte";
   import { formatFloat, type Node } from "../lib/model";
   import { store } from "../lib/store.svelte";
   import Slider from "./Slider.svelte";
@@ -25,7 +26,7 @@
     {:else if node.type === "enum"}
       <EnumControl {node} {label} />
     {:else if node.type === "action"}
-      <button class="pill-btn" disabled>{text === "idle" ? "Run" : text}</button>
+      <button class="pill-btn" disabled>{text === "idle" ? t("editor.ctl.run") : text}</button>
     {:else}
       <span class="val flex">{text}</span>
     {/if}

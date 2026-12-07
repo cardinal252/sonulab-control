@@ -5,10 +5,11 @@
   import ChainStrip from "./ChainStrip.svelte";
   import ChainFaces from "./ChainFaces.svelte";
   import Segmented from "./Segmented.svelte";
+  import { t } from "../lib/i18n.svelte";
 </script>
 
 <div class="pick" class:ongrid={!store.facesView} data-testid="chain-view-pick">
-  <Segmented options={["Grid", "Faces"]} value={store.chainView === "faces" ? "Faces" : "Grid"} label="Chain view" onpick={(o) => store.setChainView(o === "Faces" ? "faces" : "grid")} />
+  <Segmented options={["Grid", "Faces"]} value={store.chainView === "faces" ? "Faces" : "Grid"} label={t("editor.chainView.label")} text={(o) => (o === "Faces" ? t("editor.chainView.faces") : t("editor.chainView.grid"))} onpick={(o) => store.setChainView(o === "Faces" ? "faces" : "grid")} />
 </div>
 {#if store.facesView}<ChainFaces />{:else}<ChainStrip />{/if}
 

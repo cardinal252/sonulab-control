@@ -8,6 +8,7 @@ import { hardwareBlock } from "./policy";
 import { planRecall, type TemplateEntry } from "./blockTemplate";
 import { captureSnapshot, diffSnapshots, pathLabel, planApply, type ApplyPlan, type Snapshot, type SnapshotDiff } from "./snapshot";
 import type { Source } from "./api";
+import { t, tn } from "./i18n.svelte";
 
 type Change = { path: string; value: unknown };
 
@@ -113,7 +114,7 @@ export class UndoCompare {
     const tree = this.#host.tree();
     if (this.compare === "saved" && this.#edited && tree) {
       const plan = this.#allowedPlan(planApply(tree, this.#edited));
-      if (!(await this.#replay(this.#planChanges(plan)))) { this.#host.setNotice("Could not bring your edits back to save them."); return false; }
+      if (!(await this.#replay(this.#planChanges(plan)))) { this.#host.setNotice(t("editor.undo.bringBackFail")); return false; }
       this.compare = "edited";
     }
     return true;
@@ -159,13 +160,13 @@ export class UndoCompare {
     const ok = await this.#replay(e.values.map((v) => ({ path: v.path, value: dir === "undo" ? v.before : v.after })));
     if (ok) {
       h.setDirty(!this.history.atClean);
-      h.setNotice(`${dir === "undo" ? "Undid" : "Redid"}: ${e.label}`);
+      h.setNotice(t(dir === "undo" ? "editor.undo.undid" : "editor.undo.redid", { label: e.label }));
     } else {
       // Half-applied: the steps no longer describe the pedal, so start again from what is there now.
       this.history.reset();
       this.history.markUnrecorded();
       h.setDirty(true);
-      h.setNotice(`Could not ${dir} “${e.label}”; undo history cleared.`);
+      h.setNotice(t(dir === "undo" ? "editor.undo.couldNotUndo" : "editor.undo.couldNotRedo", { label: e.label }));
     }
     this.compare = null;
     this.#edited = null;
@@ -195,20 +196,20 @@ export class UndoCompare {
     if (!tree || !h.requireEditing("compare")) return;
     if (h.busy() || !this.#baseline) return;
     if (this.compare === null) {
-      if (!h.dirty()) { h.setNotice("Nothing to compare: this preset has no unsaved edits."); return; }
+      if (!h.dirty()) { h.setNotice(t("editor.undo.nothingToCompare")); return; }
       const edited = captureSnapshot(tree, { name: currentPreset(tree), firmware: h.version() });
       const plan = this.#allowedPlan(planApply(tree, this.#baseline));
-      if (!(await this.#replay(this.#planChanges(plan)))) { h.setNotice("Could not show the saved sound."); return; }
+      if (!(await this.#replay(this.#planChanges(plan)))) { h.setNotice(t("editor.undo.noSaved")); return; }
       this.#edited = edited;
       this.compare = "saved";
-      h.setNotice("A: the saved preset. Your edits are kept; press A/B again to bring them back.");
+      h.setNotice(t("editor.undo.compareA"));
     } else {
       const target = this.compare === "saved" ? this.#edited : this.#baseline;
       if (!target) { this.compare = null; return; }
       const plan = this.#allowedPlan(planApply(tree, target));
-      if (!(await this.#replay(this.#planChanges(plan)))) { h.setNotice("Could not switch."); return; }
+      if (!(await this.#replay(this.#planChanges(plan)))) { h.setNotice(t("editor.undo.couldNotSwitch")); return; }
       this.compare = this.compare === "saved" ? "edited" : "saved";
-      h.setNotice(this.compare === "saved" ? "A: the saved preset." : "B: your edits.");
+      h.setNotice(this.compare === "saved" ? t("editor.undo.showA") : t("editor.undo.showB"));
     }
     h.setDirty(true);
   }
@@ -251,13 +252,15 @@ export class UndoCompare {
     const before = changes.map((c) => ({ path: c.path, before: structuredClone(tree.get(c.path)?.value) }));
     const ok = await this.#replay(changes);
     const after = before.map((b) => ({ ...b, after: structuredClone(tree.get(b.path)?.value) }));
-    this.history.recordMany(after, `Apply “${snap.name}”`);
+    this.history.recordMany(after, t("editor.undo.apply", { name: snap.name }));
     h.setDirty(true);
     this.recorded();
     this.applyReport = { name: snap.name, applied: plan.writes.length + plan.models.length, chain: plan.router !== null, skipped: plan.skipped.map((k) => ({ label: pathLabel(tree, k.path), why: k.why })) };
+    const chain = plan.router !== null, skipped = plan.skipped.length;
+    const params = { name: snap.name, n: plan.writes.length + plan.models.length, skipped };
     h.setNotice(ok
-      ? `Applied “${snap.name}”: ${plan.writes.length + plan.models.length} values${plan.router !== null ? " and the chain" : ""}${plan.skipped.length ? `, ${plan.skipped.length} skipped` : ""}. Save to keep it.`
-      : `Applying “${snap.name}” stopped early; undo puts back what was changed.`);
+      ? t(chain ? (skipped ? "editor.undo.appliedChainSkipped" : "editor.undo.appliedChain") : skipped ? "editor.undo.appliedSkipped" : "editor.undo.applied", params)
+      : t("editor.undo.applyStopped", { name: snap.name }));
     return ok;
   }
 
@@ -278,12 +281,13 @@ export class UndoCompare {
     const before = changes.map((c) => ({ path: c.path, before: structuredClone(tree.get(c.path)?.value) }));
     const ok = await this.#replay(changes);
     const after = before.map((b) => ({ ...b, after: structuredClone(tree.get(b.path)?.value) }));
-    if (after.length) { this.history.recordMany(after, `Recall “${entry.template.name}”`); h.setDirty(true); this.recorded(); }
+    if (after.length) { this.history.recordMany(after, t("editor.undo.recall", { name: entry.template.name })); h.setDirty(true); this.recorded(); }
     const n = plan.writes.length + plan.models.length;
-    const skipped = plan.skipped.length ? `, ${plan.skipped.length} skipped` : "";
+    const skipped = plan.skipped.length;
+    const name = entry.template.name;
     h.setNotice(ok
-      ? (n ? `Recalled “${entry.template.name}”: ${n} value${n === 1 ? "" : "s"}${skipped}. Save to keep it.` : `“${entry.template.name}” already matches${skipped}.`)
-      : `Recalling “${entry.template.name}” stopped early; undo puts back what was changed.`);
+      ? (n ? tn(skipped ? "editor.undo.recalledSkipped" : "editor.undo.recalled", n, { name, skipped }) : t(skipped ? "editor.undo.alreadyMatchesSkipped" : "editor.undo.alreadyMatches", { name, skipped }))
+      : t("editor.undo.recallStopped", { name }));
     return ok;
   }
 
@@ -316,7 +320,7 @@ export class UndoCompare {
     const blocked = hardwareBlock(src, "presetImport") ?? hardwareBlock(src, "presetNew") ?? hardwareBlock(src, "presetStore");
     if (blocked) { h.setNotice(blocked); return false; }
     const slot = presetSlots(tree).findIndex((p) => !p.name);
-    if (slot < 0) { h.setNotice("Every preset slot is in use."); return false; }
+    if (slot < 0) { h.setNotice(t("editor.msg.slotsFull")); return false; }
     if (!(await h.confirmDiscard("create"))) return false;
     const taken = new Set(presetListOf(tree).map((p) => p.name.toLowerCase()));
     let name = snap.name;
@@ -328,7 +332,7 @@ export class UndoCompare {
     if (!stored) return false;
     const ok = await this.applySnapshot(snap);
     if (ok) await h.savePreset();
-    h.setNotice(ok ? `Created “${name}” from the snapshot${h.dirty() ? "; it is not saved yet." : "."}` : h.notice());
+    h.setNotice(ok ? t(h.dirty() ? "editor.undo.createdFromSnapUnsaved" : "editor.undo.createdFromSnap", { name }) : h.notice());
     return ok;
   }
 }

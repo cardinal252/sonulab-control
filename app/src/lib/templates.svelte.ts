@@ -7,6 +7,7 @@ import { hardwareBlock } from "./policy";
 import * as api from "./api";
 import type { Source } from "./api";
 import type { Tree } from "./model";
+import { t as tr } from "./i18n.svelte";
 
 /** What templates need from the store. */
 export interface TemplateHost {
@@ -29,7 +30,7 @@ export class Templates {
 
   #persist(): boolean {
     const ok = saveTemplates(this.entries);
-    this.error = ok ? "" : "The browser could not store the templates (storage is full). Export some to files and delete them here.";
+    this.error = ok ? "" : tr("library.tplStorageFull");
     return ok;
   }
   /** Keep the settings of the block at `path` (power switch left out unless `includePower`). Resolves to the entry, or null with `error` set. */
@@ -39,13 +40,13 @@ export class Templates {
     if (!tree) return null;
     try {
       const kind = blockKind(tree, path);
-      if (!kind) throw new Error("That is not an effect block.");
+      if (!kind) throw new Error(tr("library.notBlock"));
       const t = captureTemplate(tree, path, { name: uniqueTemplateName(this.entries, kind, name || blockName(tree, path)), includePower, firmware: this.#host.version() });
       const r = addTemplate(this.entries, t);
       const prev = this.entries;
       this.entries = r.items;
       if (!this.#persist()) { this.entries = prev; return null; }
-      this.#host.setNotice(`Saved effect template “${t.name}”.`);
+      this.#host.setNotice(tr("library.tplSaved", { name: t.name }));
       return r.entry;
     } catch (e) {
       this.error = e instanceof Error ? e.message : String(e);
@@ -88,12 +89,12 @@ export class Templates {
   }
   async export(t: BlockTemplate): Promise<string | null> {
     const where = await api.saveTextFile(templateFileName(t.name), serializeTemplate(t));
-    if (where) this.#host.setNotice(`Saved ${where}`);
+    if (where) this.#host.setNotice(tr("library.savedTo", { where }));
     return where;
   }
   /** Why a template cannot be recalled right now (hardware rules, editing lock), or null. */
   blocked(): string | null {
-    return hardwareBlock(this.#host.source(), "blockTemplate") ?? (this.#host.editing() ? null : "Turn editing on (unlock) first.");
+    return hardwareBlock(this.#host.source(), "blockTemplate") ?? (this.#host.editing() ? null : tr("library.needEditing"));
   }
   /**
    * Place a new block of the template's kind in the chain (an empty `slot`, or on `wire` with later blocks shifting) and
@@ -106,7 +107,7 @@ export class Templates {
     const blocked = hardwareBlock(h.source(), "blockTemplate");
     if (blocked) { h.setNotice(blocked); return false; }
     const pe = PICKER.find((p) => p.desc === entry.template.kind);
-    if (!pe) { h.setNotice(`This app cannot place a ${entry.template.label}.`); return false; }
+    if (!pe) { h.setNotice(tr("library.cannotPlace", { label: entry.template.label })); return false; }
     const had = new Set(parseChain(tree)?.slots ?? []);
     // The picker entry's own settings (mode, folder switches) are part of the template, so they are not applied twice.
     if (!(await h.addBlock(slot, { ...pe, sets: undefined, simOnly: false }, wire))) return false;

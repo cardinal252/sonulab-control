@@ -4,10 +4,11 @@
   import { creatorName, fmtBytes, formatLabel, gearLabel, licenseLabel, openLibraryFolder, openUrl, usable, type LibraryItem, type T3kTone } from "../lib/tone3000";
   import type { ListTab } from "../lib/tone3000";
   import { hardwareBlock } from "../lib/policy";
+  import { t } from "../lib/i18n.svelte";
 
-  const TABS = [["tone3000", "TONE3000"], ["library", "My library"], ["pedal", "On the pedal"]] as const;
-  const LISTS: [ListTab, string][] = [["favorites", "Favorites"], ["created", "Created"], ["downloaded", "Downloaded"]];
-  const PEDAL_LISTS = [["root\\nam_amp", "Amp models"], ["root\\nam_drive", "Drive models"], ["root\\ir_list", "IRs"]] as const;
+  const TABS = $derived([["tone3000", t("library.mm.tabTone")], ["library", t("library.mm.tabLibrary")], ["pedal", t("library.mm.tabPedal")]] as const);
+  const LISTS = $derived<[ListTab, string][]>([["favorites", t("library.mm.favorites")], ["created", t("library.mm.created")], ["downloaded", t("library.mm.downloaded")]]);
+  const PEDAL_LISTS = $derived([["root\\nam_amp", t("library.mm.ampModels")], ["root\\nam_drive", t("library.mm.driveModels")], ["root\\ir_list", t("library.mm.irs")]] as const);
 
   const pedal = $derived.by(() => {
     void store.rev;
@@ -18,13 +19,13 @@
     });
   });
   const groups = $derived([
-    ["Models", models.items.filter((i) => i.kind === "models")],
-    ["IRs", models.items.filter((i) => i.kind === "irs")],
-  ] as [string, LibraryItem[]][]);
+    ["models", t("library.mm.models"), models.items.filter((i) => i.kind === "models")],
+    ["irs", t("library.mm.irs"), models.items.filter((i) => i.kind === "irs")],
+  ] as [string, string, LibraryItem[]][]);
   /** Why sending an IR to the pedal is not possible right now, or null. */
   const sendBlock = $derived.by(() => {
     void store.rev;
-    return hardwareBlock(store.source, "irUpload") ?? (store.editing ? null : "Turn editing on (unlock) first.");
+    return hardwareBlock(store.source, "irUpload") ?? (store.editing ? null : t("library.needEditing"));
   });
   const user = $derived(models.status?.user);
   const handle = $derived(user ? user.display_name || user.username || "" : "");
@@ -32,8 +33,8 @@
   const fileInfo = (i: LibraryItem) => {
     const m = i.meta;
     return (m
-      ? [fmtBytes(i.bytes), m.creator ? `by ${m.creator}` : "", licenseLabel(m.license), m.size ?? "", m.architecture ? `A${m.architecture}` : ""]
-      : [fmtBytes(i.bytes), "added by you"]
+      ? [fmtBytes(i.bytes), m.creator ? t("library.mm.byCreator", { name: m.creator }) : "", licenseLabel(m.license), m.size ?? "", m.architecture ? `A${m.architecture}` : ""]
+      : [fmtBytes(i.bytes), t("library.mm.byYou")]
     ).filter(Boolean).join(" · ");
   };
   const cardImg = (t: T3kTone) => t.images?.[0] ?? null;
@@ -47,13 +48,13 @@
   <div class="scrim" data-testid="models-scrim" onclick={(e) => { if (e.target === e.currentTarget) models.close(); }}>
     <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="mm-title" data-testid="models-sheet">
       <header>
-        <h2 id="mm-title">Models and IRs</h2>
+        <h2 id="mm-title">{t("library.mm.title")}</h2>
         <div class="tabs" role="tablist">
           {#each TABS as [k, l] (k)}
             <button type="button" role="tab" aria-selected={models.tab === k} class:on={models.tab === k} data-testid="mm-tab-{k}" onclick={() => models.setTab(k)}>{l}</button>
           {/each}
         </div>
-        <button type="button" class="x" aria-label="Close" data-testid="mm-close" onclick={() => models.close()}>×</button>
+        <button type="button" class="x" aria-label={t("library.close")} data-testid="mm-close" onclick={() => models.close()}>×</button>
       </header>
 
       {#if models.error}<p class="err" role="alert" data-testid="mm-error">{models.error}</p>{/if}
@@ -61,40 +62,40 @@
       <div class="content">
         {#if models.tab === "tone3000"}
           {#if !models.status}
-            <p class="muted">Loading…</p>
+            <p class="muted">{t("library.mm.loading")}</p>
           {:else if !models.status.configured}
             <div class="splash" data-testid="mm-unconfigured">
               <div class="brand">TONE3000</div>
-              <p>This build of StompStation Control has no TONE3000 key, so browsing is switched off. Your library still works, and you can drop <code>.nam</code> and <code>.wav</code> files into its folder.</p>
-              <p class="muted">Builds that include a key (set <code>TONE3000_CLIENT_ID</code>) show the catalog here.</p>
+              <p>{t("library.mm.unconfigured")}</p>
+              <p class="muted">{t("library.mm.unconfiguredHint")}</p>
             </div>
           {:else if !models.status.signedIn}
             <div class="splash" data-testid="mm-splash">
               <div class="brand">TONE3000</div>
-              <p>StompStation Control has partnered with TONE3000 to give you access to a massive library of Neural Amp Modeler (NAM) captures and IRs of real analog gear, created by a global community of musicians.</p>
+              <p>{t("library.mm.splash")}</p>
               {#if models.waiting}
-                <p class="muted" data-testid="mm-waiting">Waiting for you to finish signing in in your browser…</p>
-                <button type="button" class="pill-btn" data-testid="mm-cancel" onclick={() => models.cancelSignIn()}>Cancel</button>
+                <p class="muted" data-testid="mm-waiting">{t("library.mm.waiting")}</p>
+                <button type="button" class="pill-btn" data-testid="mm-cancel" onclick={() => models.cancelSignIn()}>{t("library.mm.cancel")}</button>
               {:else}
-                <button type="button" class="pill-btn primary go" data-testid="mm-continue" onclick={() => models.continueSignIn()}>Continue</button>
-                <p class="muted small">Opens tone3000.com in your browser to sign in with your email.</p>
+                <button type="button" class="pill-btn primary go" data-testid="mm-continue" onclick={() => models.continueSignIn()}>{t("library.mm.continue")}</button>
+                <p class="muted small">{t("library.mm.signInHint")}</p>
               {/if}
             </div>
           {:else if models.detail}
             {@const d = models.detail}
             <div class="detail" data-testid="mm-detail">
-              <button type="button" class="pill-btn" data-testid="mm-back" onclick={() => models.back()}>← Back</button>
+              <button type="button" class="pill-btn" data-testid="mm-back" onclick={() => models.back()}>{t("library.mm.back")}</button>
               <div class="dhead">
                 {#if cardImg(d.tone)}<img class="dimg" src={cardImg(d.tone)} alt="" />{:else}<div class="dimg ph" aria-hidden="true"></div>{/if}
                 <div class="dinfo">
                   <h3 data-testid="mm-title">{d.tone.title}</h3>
                   <p class="tags"><span>{gearLabel(d.tone.gear, d.tone.format)}</span><span>{formatLabel(d.tone.format)}</span>{#if licenseLabel(d.tone.license)}<span data-testid="mm-license">{licenseLabel(d.tone.license)}</span>{/if}</p>
-                  <p class="muted">by <button type="button" class="link" data-testid="mm-creator" onclick={() => openUrl(d.tone.user.url).catch(fail)}>@{creatorName(d.tone.user)}</button> · <button type="button" class="link" onclick={() => openUrl(d.tone.url).catch(fail)}>View on TONE3000</button></p>
+                  <p class="muted">{t("library.mm.by")} <button type="button" class="link" data-testid="mm-creator" onclick={() => openUrl(d.tone.user.url).catch(fail)}>@{creatorName(d.tone.user)}</button> · <button type="button" class="link" onclick={() => openUrl(d.tone.url).catch(fail)}>{t("library.mm.viewOn")}</button></p>
                   {#if d.tone.description}<p class="desc">{d.tone.description}</p>{/if}
                 </div>
               </div>
               {#if !usable(d.tone.format)}
-                <p class="note">The pedal only uses NAM models and IRs, so this {formatLabel(d.tone.format)} tone cannot be saved.</p>
+                <p class="note">{t("library.mm.cannotSave", { format: formatLabel(d.tone.format) })}</p>
               {/if}
               <ul class="mlist" data-testid="mm-models">
                 {#each d.models as m (m.id)}
@@ -102,13 +103,13 @@
                     <span class="mn">{m.name}</span>
                     <span class="muted small">{m.size}{m.architecture ? ` · A${m.architecture}` : ""}</span>
                     {#if models.inLibrary(m) || models.dl[m.id] === "done"}
-                      <span class="saved" data-testid="mm-saved">Saved</span>
+                      <span class="saved" data-testid="mm-saved">{t("library.mm.saved")}</span>
                     {:else}
-                      <button type="button" class="pill-btn primary" disabled={!usable(d.tone.format) || models.dl[m.id] === "busy"} data-testid="mm-download" onclick={() => models.download(m)}>{models.dl[m.id] === "busy" ? "Downloading…" : "Download"}</button>
+                      <button type="button" class="pill-btn primary" disabled={!usable(d.tone.format) || models.dl[m.id] === "busy"} data-testid="mm-download" onclick={() => models.download(m)}>{models.dl[m.id] === "busy" ? t("library.mm.downloading") : t("library.mm.download")}</button>
                     {/if}
                   </li>
                 {:else}
-                  <li class="muted">This tone has no models you can download.</li>
+                  <li class="muted">{t("library.mm.noModels")}</li>
                 {/each}
               </ul>
             </div>
@@ -116,56 +117,56 @@
             <div class="bar">
               <span class="who" data-testid="mm-user">{#if user?.avatar_url}<img src={user.avatar_url} alt="" />{/if}@{handle}</span>
               <span class="grow"></span>
-              <button type="button" class="pill-btn" data-testid="mm-signout" onclick={() => models.signOut()}>Sign out</button>
+              <button type="button" class="pill-btn" data-testid="mm-signout" onclick={() => models.signOut()}>{t("library.mm.signOut")}</button>
             </div>
             <div class="browse">
-              <button type="button" class="pill-btn primary" disabled={models.waiting} data-testid="mm-browse" onclick={() => models.browse()}>{models.waiting ? "Waiting for your browser…" : "Browse TONE3000"}</button>
-              <label class="f"><span>Show</span>
-                <select bind:value={models.format} data-testid="mm-format" aria-label="Format">
-                  <option value="">NAM and IRs</option><option value="nam">NAM models</option><option value="ir">IRs</option>
+              <button type="button" class="pill-btn primary" disabled={models.waiting} data-testid="mm-browse" onclick={() => models.browse()}>{models.waiting ? t("library.mm.waitingBrowser") : t("library.mm.browse")}</button>
+              <label class="f"><span>{t("library.mm.show")}</span>
+                <select bind:value={models.format} data-testid="mm-format" aria-label={t("library.mm.format")}>
+                  <option value="">{t("library.mm.namAndIrs")}</option><option value="nam">{t("library.mm.namModels")}</option><option value="ir">{t("library.mm.irs")}</option>
                 </select></label>
-              <label class="f"><span>NAM architecture</span>
-                <select bind:value={models.architecture} data-testid="mm-arch" aria-label="NAM architecture">
-                  <option value="1">A1</option><option value="2">A2</option><option value="custom">Custom</option>
+              <label class="f"><span>{t("library.mm.arch")}</span>
+                <select bind:value={models.architecture} data-testid="mm-arch" aria-label={t("library.mm.arch")}>
+                  <option value="1">A1</option><option value="2">A2</option><option value="custom">{t("library.mm.custom")}</option>
                 </select></label>
-              {#if models.waiting}<button type="button" class="pill-btn" data-testid="mm-cancel" onclick={() => models.cancelSignIn()}>Cancel</button>{/if}
+              {#if models.waiting}<button type="button" class="pill-btn" data-testid="mm-cancel" onclick={() => models.cancelSignIn()}>{t("library.mm.cancel")}</button>{/if}
             </div>
-            <p class="muted small">Which NAM architecture the pedal runs has not been confirmed; A1 is the usual one. Try a model before relying on it.</p>
+            <p class="muted small">{t("library.mm.archHint")}</p>
             <div class="lists" role="tablist">
               {#each LISTS as [k, l] (k)}
                 <button type="button" role="tab" aria-selected={models.list === k} class:on={models.list === k} data-testid="mm-list-{k}" onclick={() => models.setList(k)}>{l}</button>
               {/each}
-              <input type="search" placeholder="Search your tones" aria-label="Search your tones" data-testid="mm-search" value={models.query} onchange={(e) => models.search(e.currentTarget.value)} />
+              <input type="search" placeholder={t("library.mm.searchTones")} aria-label={t("library.mm.searchTones")} data-testid="mm-search" value={models.query} onchange={(e) => models.search(e.currentTarget.value)} />
             </div>
             <div class="grid" data-testid="mm-grid">
-              {#each models.tones as t (t.id)}
-                <button type="button" class="card" data-testid="mm-tone" onclick={() => models.openTone(t.id)}>
-                  {#if cardImg(t)}<img src={cardImg(t)} alt="" loading="lazy" />{:else}<div class="ph" aria-hidden="true"></div>{/if}
-                  <span class="ct">{t.title}</span>
-                  <span class="tags"><span>{gearLabel(t.gear, t.format)}</span><span>{formatLabel(t.format)}</span></span>
-                  <span class="muted small">@{creatorName(t.user)}</span>
+              {#each models.tones as tone (tone.id)}
+                <button type="button" class="card" data-testid="mm-tone" onclick={() => models.openTone(tone.id)}>
+                  {#if cardImg(tone)}<img src={cardImg(tone)} alt="" loading="lazy" />{:else}<div class="ph" aria-hidden="true"></div>{/if}
+                  <span class="ct">{tone.title}</span>
+                  <span class="tags"><span>{gearLabel(tone.gear, tone.format)}</span><span>{formatLabel(tone.format)}</span></span>
+                  <span class="muted small">@{creatorName(tone.user)}</span>
                 </button>
               {:else}
-                {#if !models.loading}<p class="muted">Nothing here yet. Use Browse TONE3000 to find tones.</p>{/if}
+                {#if !models.loading}<p class="muted">{t("library.mm.empty")}</p>{/if}
               {/each}
             </div>
             {#if models.page < models.totalPages}
-              <button type="button" class="pill-btn more" disabled={models.loading} data-testid="mm-more" onclick={() => models.load(false)}>{models.loading ? "Loading…" : "Show more"}</button>
+              <button type="button" class="pill-btn more" disabled={models.loading} data-testid="mm-more" onclick={() => models.load(false)}>{models.loading ? t("library.mm.loading") : t("library.mm.more")}</button>
             {/if}
           {/if}
-          {#if models.status?.configured}<p class="foot">Powered by <b>TONE3000</b>. Models and IRs belong to their creators; check each licence before using them.</p>{/if}
+          {#if models.status?.configured}<p class="foot">{t("library.mm.poweredBy")} <b>TONE3000</b>. {t("library.mm.licenceNote")}</p>{/if}
 
         {:else if models.tab === "library"}
           <div class="bar">
             <span class="muted small" data-testid="mm-libdir">{models.status?.libraryDir ?? ""}</span>
             <span class="grow"></span>
-            <button type="button" class="pill-btn" data-testid="mm-openfolder" onclick={() => openLibraryFolder().catch(fail)}>Open folder</button>
+            <button type="button" class="pill-btn" data-testid="mm-openfolder" onclick={() => openLibraryFolder().catch(fail)}>{t("library.mm.openFolder")}</button>
           </div>
-          <input type="search" class="libfilter" placeholder="Filter by name, tag or note" aria-label="Filter library" data-testid="mm-filter" bind:value={models.filter} />
-          {#each groups as [title, all] (title)}
+          <input type="search" class="libfilter" placeholder={t("library.mm.filterPlaceholder")} aria-label={t("library.mm.filterLabel")} data-testid="mm-filter" bind:value={models.filter} />
+          {#each groups as [id, title, all] (id)}
             {@const rows = all.filter((i) => models.matches(i))}
-            <h3>{title} <span class="muted small">{rows.length === all.length ? rows.length : `${rows.length} of ${all.length}`}</span></h3>
-            <ul class="files" data-testid="mm-files-{title.toLowerCase()}">
+            <h3>{title} <span class="muted small">{rows.length === all.length ? rows.length : t("library.ofTotal", { n: rows.length, total: all.length })}</span></h3>
+            <ul class="files" data-testid="mm-files-{id}">
               {#each rows as i (i.id)}
                 {@const n = models.noteOf(i.id)}
                 {@const onPedal = models.onPedalAs(i.id)}
@@ -173,51 +174,51 @@
                   <div class="fn">
                     <span class="name">{i.meta ? (i.meta.model_name && i.meta.model_name !== i.meta.title ? `${i.meta.title} – ${i.meta.model_name}` : i.meta.title) : i.file}</span>
                     <span class="muted small" data-testid="mm-file-info">{fileInfo(i)}</span>
-                    {#if onPedal}<span class="onpedal" data-testid="mm-onpedal">On the pedal as “{onPedal}”</span>{/if}
+                    {#if onPedal}<span class="onpedal" data-testid="mm-onpedal">{t("library.mm.onPedalAs", { name: onPedal })}</span>{/if}
                     <span class="tagrow">
-                      {#each n.tags as t (t)}<button type="button" class="tag" aria-label="Filter by {t}" onclick={() => { models.filter = t; }}>{t}</button>{/each}
-                      <input class="tagin" aria-label="Tags for {i.file} (comma separated)" placeholder="Add tags: clean, crunch, 4x12" data-testid="mm-tags" value={n.tags.join(", ")} onchange={(e) => models.setTags(i.id, e.currentTarget.value)} />
-                      <input class="tagin note" aria-label="Note for {i.file}" placeholder="Note" data-testid="mm-note" value={n.note} maxlength="300" onchange={(e) => models.setNote(i.id, e.currentTarget.value)} />
+                      {#each n.tags as tag (tag)}<button type="button" class="tag" aria-label={t("library.mm.filterBy", { tag })} onclick={() => { models.filter = tag; }}>{tag}</button>{/each}
+                      <input class="tagin" aria-label={t("library.mm.tagsFor", { file: i.file })} placeholder={t("library.mm.tagsPlaceholder")} data-testid="mm-tags" value={n.tags.join(", ")} onchange={(e) => models.setTags(i.id, e.currentTarget.value)} />
+                      <input class="tagin note" aria-label={t("library.noteFor", { name: i.file })} placeholder={t("library.note")} data-testid="mm-note" value={n.note} maxlength="300" onchange={(e) => models.setNote(i.id, e.currentTarget.value)} />
                     </span>
                   </div>
                   {#if i.kind === "irs" && store.tree}
-                    <button type="button" class="pill-btn" disabled={!!sendBlock} title={sendBlock ?? undefined} data-testid="mm-send" onclick={() => models.startSend(i)}>Send to pedal…</button>
+                    <button type="button" class="pill-btn" disabled={!!sendBlock} title={sendBlock ?? undefined} data-testid="mm-send" onclick={() => models.startSend(i)}>{t("library.mm.sendToPedal")}</button>
                   {/if}
                   {#if models.confirmDelete === i.id}
-                    <button type="button" class="pill-btn danger" data-testid="mm-delete-yes" onclick={() => models.remove(i.id)}>Delete</button>
-                    <button type="button" class="pill-btn" data-testid="mm-delete-no" onclick={() => { models.confirmDelete = null; }}>Keep</button>
+                    <button type="button" class="pill-btn danger" data-testid="mm-delete-yes" onclick={() => models.remove(i.id)}>{t("library.delete")}</button>
+                    <button type="button" class="pill-btn" data-testid="mm-delete-no" onclick={() => { models.confirmDelete = null; }}>{t("library.keep")}</button>
                   {:else}
-                    <button type="button" class="pill-btn" data-testid="mm-delete" aria-label="Delete {i.file}" onclick={() => { models.confirmDelete = i.id; }}>Delete</button>
+                    <button type="button" class="pill-btn" data-testid="mm-delete" aria-label={t("library.deleteName", { name: i.file })} onclick={() => { models.confirmDelete = i.id; }}>{t("library.delete")}</button>
                   {/if}
                   {#if models.send && models.send.id === i.id}
                     {@const d = models.send}
                     {@const slots = models.emptyIrSlots()}
                     <div class="sendform" data-testid="mm-sendform">
                       {#if !slots.length}
-                        <p class="muted">The pedal has no empty IR slots. Delete one on the pedal first.</p>
+                        <p class="muted">{t("library.mm.noSlots")}</p>
                       {:else}
-                        <label class="f"><span>Slot</span><select bind:value={d.slot} data-testid="mm-send-slot" aria-label="IR slot">{#each slots as n (n)}<option value={n}>{n + 1}</option>{/each}</select></label>
-                        <label class="f grow"><span>Name on the pedal</span><input type="text" maxlength="32" bind:value={d.name} data-testid="mm-send-name" aria-label="Name on the pedal" /></label>
-                        {#if d.dup}<label class="f dup" data-testid="mm-dup"><span>Already on the pedal as “{d.dup}”</span><span class="chk"><input type="checkbox" bind:checked={d.force} data-testid="mm-send-again" /> Send again</span></label>{/if}
-                        <button type="button" class="pill-btn primary" disabled={d.busy || !d.name.trim() || d.slot < 0 || (!!d.dup && !d.force)} data-testid="mm-send-go" onclick={() => models.sendNow()}>{d.busy ? `Sending… ${Math.round(d.progress * 100)}%` : "Send"}</button>
+                        <label class="f"><span>{t("library.mm.slot")}</span><select bind:value={d.slot} data-testid="mm-send-slot" aria-label={t("library.mm.irSlot")}>{#each slots as n (n)}<option value={n}>{n + 1}</option>{/each}</select></label>
+                        <label class="f grow"><span>{t("library.mm.nameOnPedal")}</span><input type="text" maxlength="32" bind:value={d.name} data-testid="mm-send-name" aria-label={t("library.mm.nameOnPedal")} /></label>
+                        {#if d.dup}<label class="f dup" data-testid="mm-dup"><span>{t("library.mm.alreadyOn", { name: d.dup })}</span><span class="chk"><input type="checkbox" bind:checked={d.force} data-testid="mm-send-again" /> {t("library.mm.sendAgain")}</span></label>{/if}
+                        <button type="button" class="pill-btn primary" disabled={d.busy || !d.name.trim() || d.slot < 0 || (!!d.dup && !d.force)} data-testid="mm-send-go" onclick={() => models.sendNow()}>{d.busy ? t("library.mm.sending", { percent: Math.round(d.progress * 100) }) : t("library.mm.send")}</button>
                       {/if}
-                      <button type="button" class="pill-btn" data-testid="mm-send-cancel" onclick={() => { models.send = null; }}>Cancel</button>
+                      <button type="button" class="pill-btn" data-testid="mm-send-cancel" onclick={() => { models.send = null; }}>{t("library.mm.cancel")}</button>
                     </div>
                   {/if}
                 </li>
               {:else}
-                <li class="muted">None yet.</li>
+                <li class="muted">{t("library.mm.none")}</li>
               {/each}
             </ul>
           {/each}
-          <p class="foot" data-testid="mm-libfoot">These files are on this computer. An IR can be sent to an empty IR slot on the pedal (tried over USB only); sending models is not built yet. Only 48 kHz mono IRs are supported; the first 2048 samples are used, level-matched, as VoidX does.</p>
+          <p class="foot" data-testid="mm-libfoot">{t("library.mm.libFoot")}</p>
 
         {:else}
-          <p class="muted" data-testid="mm-pedal-note">What the pedal holds now (read only). Sending an IR works; models, renaming and deleting are not built yet.</p>
+          <p class="muted" data-testid="mm-pedal-note">{t("library.mm.pedalNote")}</p>
           {#each pedal as p (p.label)}
-            <h3>{p.label} <span class="muted small" data-testid="mm-slots">{p.used.length} of {p.slots.length} slots used</span></h3>
+            <h3>{p.label} <span class="muted small" data-testid="mm-slots">{t("library.mm.slotsUsed", { used: p.used.length, total: p.slots.length })}</span></h3>
             <ul class="slots">
-              {#each p.used as n, k (k + n)}<li>{n}</li>{:else}<li class="muted">{store.tree ? "Empty" : "Not connected"}</li>{/each}
+              {#each p.used as n, k (k + n)}<li>{n}</li>{:else}<li class="muted">{store.tree ? t("library.mm.emptySlot") : t("library.mm.notConnected")}</li>{/each}
             </ul>
           {/each}
         {/if}
@@ -292,5 +293,4 @@
   .tagin.note { flex: 2 1 200px; }
   .dup .chk { display: flex; align-items: center; gap: 6px; color: var(--color-text); }
   .foot { margin-top: 22px; color: var(--muted); font-size: 12px; }
-  code { background: var(--fill); padding: 0 4px; border-radius: 4px; }
 </style>

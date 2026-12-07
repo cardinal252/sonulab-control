@@ -2,6 +2,7 @@
 // what it would do before it does it. The work is in bundle.ts; this holds the dialog state and talks to the store.
 // Reading the pedal for the presets is read-only (the same as Settings > Device > Backup); a restore never writes to it.
 import * as api from "./api";
+import { t, tn } from "./i18n.svelte";
 import { store } from "./store.svelte";
 import { models } from "./models.svelte";
 import { loadModelNotes } from "./library";
@@ -42,9 +43,9 @@ class Portable {
         device: store.name, firmware: store.version, presets, library: store.library, setlists: store.setlists.lists, pdfs,
         bridgeRules: store.bridgeRules, modelNotes: loadModelNotes(store.name), templates: store.templates,
       });
-      if (text.length > BUNDLE_MAX_BYTES) throw new Error("This setup is too large for one file. Leave the pedal presets out, or export them on their own.");
+      if (text.length > BUNDLE_MAX_BYTES) throw new Error(t("prefs.portable.exportTooLarge"));
       const where = await api.saveTextFile(bundleFileName(), text);
-      if (where) store.notice = `Saved your setup: ${where}` + (left ? ` (${left} PDF${left === 1 ? " was" : "s were"} left out: missing or too large for one file)` : "");
+      if (where) store.notice = left ? tn("prefs.portable.savedLeft", left, { where }) : t("prefs.portable.saved", { where });
       return where;
     } catch (e) {
       this.error = e instanceof Error ? e.message : String(e);
@@ -56,13 +57,13 @@ class Portable {
   async load(file: { name: string; size: number; text: () => Promise<string> }) {
     this.error = "";
     try {
-      if (file.size > BUNDLE_MAX_BYTES) throw new Error("That file is too large to be a setup file."); // the catch below adds the file name
+      if (file.size > BUNDLE_MAX_BYTES) throw new Error(t("prefs.portable.fileTooLarge")); // the catch below adds the file name
       this.bundle = parseBundle(await file.text());
       this.fileName = file.name;
       this.chosen = ALL.filter((id) => this.bundle!.manifest.sections.some((s) => s.id === id && s.included) || (id === "presets" && this.bundle!.presets.length > 0));
     } catch (e) {
       this.bundle = null;
-      this.error = `${file.name}: ${e instanceof Error ? e.message : String(e)}`;
+      this.error = t("prefs.portable.loadError", { name: file.name, message: e instanceof Error ? e.message : String(e) });
     }
   }
   toggle(id: SectionId) { this.chosen = this.chosen.includes(id) ? this.chosen.filter((x) => x !== id) : [...this.chosen, id]; }
@@ -75,14 +76,14 @@ class Portable {
     const done: string[] = [];
     const add = (id: SectionId) => r.report.find((x) => x.id === id)?.add ?? 0;
     if (add("presets") + add("library")) {
-      if (!store.replaceLibrary(r.state.library)) { this.error = store.libraryError || "The browser could not store the library (storage is full)."; return false; }
-      done.push(`${add("presets") + add("library")} snapshot${add("presets") + add("library") === 1 ? "" : "s"}`);
+      if (!store.replaceLibrary(r.state.library)) { this.error = store.libraryError || t("prefs.portable.storageFull"); return false; }
+      done.push(tn("prefs.portable.n.snapshot", add("presets") + add("library")));
     }
-    if (add("setlists")) { store.restoreSetlists(r.state.setlists, r.pdfs); done.push(`${add("setlists")} setlist${add("setlists") === 1 ? "" : "s"}`); }
-    if (add("bridge")) { void store.setBridgeRules(r.state.bridgeRules); done.push(`${add("bridge")} MIDI rule${add("bridge") === 1 ? "" : "s"}`); }
-    if (add("modelNotes")) { models.restoreNotes(r.state.modelNotes); done.push(`${add("modelNotes")} model note${add("modelNotes") === 1 ? "" : "s"}`); }
-    if (add("templates")) { store.replaceTemplates(r.state.templates); done.push(`${add("templates")} template${add("templates") === 1 ? "" : "s"}`); }
-    store.notice = done.length ? `Restored ${done.join(", ")}. Nothing was written to the pedal.` : "Nothing new to restore: it is all here already.";
+    if (add("setlists")) { store.restoreSetlists(r.state.setlists, r.pdfs); done.push(tn("prefs.portable.n.setlist", add("setlists"))); }
+    if (add("bridge")) { void store.setBridgeRules(r.state.bridgeRules); done.push(tn("prefs.portable.n.rule", add("bridge"))); }
+    if (add("modelNotes")) { models.restoreNotes(r.state.modelNotes); done.push(tn("prefs.portable.n.note", add("modelNotes"))); }
+    if (add("templates")) { store.replaceTemplates(r.state.templates); done.push(tn("prefs.portable.n.template", add("templates"))); }
+    store.notice = done.length ? t("prefs.portable.restored", { list: done.join(", ") }) : t("prefs.portable.nothingToRestore");
     this.close();
     return true;
   }

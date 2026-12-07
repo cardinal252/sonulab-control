@@ -1,6 +1,7 @@
 // Smoothing for the tuner display. The note and cents are worked out in the Rust core
 // (`stomp_core::tuner`); this only makes the readout calm: it eases the needle between
 // samples, holds the last note when the signal drops, and ignores noise and one-off octave errors.
+import { t } from "./i18n.svelte";
 
 export interface TunerSample {
   freq: number;
@@ -82,5 +83,6 @@ export const tuneState = (cents: number): TuneState => (Math.abs(cents) <= 5 ? "
 
 export const centsText = (c: number) => {
   const r = Math.round(c);
-  return `${r > 0 ? "+" : r < 0 ? "−" : ""}${Math.abs(r)} cents${Math.abs(r) <= 5 ? " • in tune" : r < 0 ? " • flat" : " • sharp"}`;
+  const value = `${r > 0 ? "+" : r < 0 ? "−" : ""}${Math.abs(r)}`;
+  return t(Math.abs(r) <= 5 ? "chrome.tuner.centsIn" : r < 0 ? "chrome.tuner.centsFlat" : "chrome.tuner.centsSharp", { value });
 };

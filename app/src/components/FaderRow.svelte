@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from "../lib/i18n.svelte";
   import { store } from "../lib/store.svelte";
   import type { Node } from "../lib/model";
   let { title, bands, extras = [] }: { title: string; bands: Node[]; extras?: Node[] } = $props();
@@ -7,7 +8,7 @@
 </script>
 
 <section class="sec" data-testid="fader-row">
-  <div class="head"><h3>{title}</h3><button type="button" class="pill-btn" data-testid="flatten" onclick={flatten}>Flatten</button></div>
+  <div class="head"><h3>{title}</h3><button type="button" class="pill-btn" data-testid="flatten" onclick={flatten}>{t("editor.ctl.flatten")}</button></div>
   <div class="card">
     <div class="scale" aria-hidden="true"><span>+12</span><span>0</span><span>−12</span></div>
     {#each bands as n (n.path)}<Fader_ node={n} />{/each}
