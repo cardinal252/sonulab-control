@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/svelte";
 import fx from "../public/tree.json";
 import BottomBar from "./components/BottomBar.svelte";
+import Dial from "./components/Dial.svelte";
 import MasterCluster from "./components/MasterCluster.svelte";
 import { store } from "./lib/store.svelte";
 import { limitRise, parseEntry, stepValue, WheelAccumulator } from "./lib/valueedit";
@@ -20,11 +21,17 @@ describe("valueedit helpers", () => {
   });
   it("rejects junk and out-of-range values, and rounds to the supported precision", () => {
     for (const bad of ["", "abc", "1e2", "12.3.4", "1,2,3", "300"]) expect("error" in parseEntry(T, bad)).toBe(true);
-    expect(parseEntry(T, "120.26")).toEqual({ value: 120.3 });
+    expect(parseEntry(T, "120.26")).toEqual({ value: 120.26 });
+    expect(parseEntry(T, "120.267")).toEqual({ value: 120.27 });
   });
   it("steps one whole unit or a tenth of one, clamped", () => {
-    expect(stepValue(T, 120, 1, false)).toBe(121);
-    expect(stepValue(T, 120, 1, true)).toBe(120.1);
+    expect(stepValue(T, 120, 1, false)).toBe(120.1);
+    expect(stepValue(T, 120, 1, true)).toBe(120.01);
+    const hz = { meta: { min: 20, max: 20000, decimals: 0 } }, q = { meta: { min: 0.1, max: 10, decimals: 2 } };
+    expect(stepValue(hz, 375, 1, false)).toBe(376);
+    expect(stepValue(hz, 375, -1, true)).toBe(374.9);
+    expect(stepValue(q, 0.7, 1, false)).toBe(0.71);
+    expect(stepValue(q, 0.7, 1, true)).toBe(0.701);
     expect(stepValue(V, 50, -1, false)).toBe(49);
     expect(stepValue(V, 50, 1, true)).toBe(50.1);
     expect(stepValue(V, 100, 1, false)).toBe(100);
@@ -62,13 +69,13 @@ describe("editing the values in place", () => {
     const input = screen.getByTestId("master-tempo-input") as HTMLInputElement;
     await fireEvent.input(input, { target: { value: "100,0" } });
     await fireEvent.keyDown(input, { key: "ArrowUp" });
-    expect(input.value).toBe("101.0");
+    expect(input.value).toBe("100.1");
     await fireEvent.keyDown(input, { key: "ArrowUp", metaKey: true });
-    expect(input.value).toBe("101.1");
-    expect(tempo()).not.toBe(101.1); // nothing sent while typing
+    expect(input.value).toBe("100.11");
+    expect(tempo()).not.toBe(100.11); // nothing sent while typing
     await fireEvent.keyDown(input, { key: "Enter" });
     expect(screen.queryByTestId("master-tempo-input")).toBeNull();
-    await vi.waitFor(() => expect(tempo()).toBeCloseTo(101.1, 5));
+    await vi.waitFor(() => expect(tempo()).toBeCloseTo(100.11, 5));
     expect(vol()).toBe(before.vol);
     expect(level()).toBe(before.level);
   });
@@ -95,9 +102,9 @@ describe("editing the values in place", () => {
     await fireEvent.doubleClick(screen.getByTestId("master-tempo"));
     await vi.waitFor(() => expect(tempo()).toBe(120));
     await fireEvent.wheel(screen.getByTestId("master-tempo"), { deltaY: -40 });
-    await vi.waitFor(() => expect(tempo()).toBe(121));
+    await vi.waitFor(() => expect(tempo()).toBe(120.1));
     await fireEvent.wheel(screen.getByTestId("master-tempo"), { deltaY: 40, metaKey: true });
-    await vi.waitFor(() => expect(tempo()).toBe(120.9));
+    await vi.waitFor(() => expect(tempo()).toBe(120.09));
   });
 
   it("does nothing while editing is locked", async () => {
@@ -124,5 +131,30 @@ describe("editing the values in place", () => {
     await fireEvent.input(i2, { target: { value: "20" } });
     await fireEvent.keyDown(i2, { key: "Enter" });
     await vi.waitFor(() => expect(level()).toBe(6));
+  });
+});
+
+describe("values under dials, sliders and faders", () => {
+  beforeEach(async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify(fx))));
+    await store.connect("sim");
+    store.editing = true;
+  });
+  afterEach(async () => { cleanup(); await store.disconnect(); vi.unstubAllGlobals(); });
+
+  it("a dial's value takes typed entry and reset, and changes only that parameter", async () => {
+    const node = [...store.tree!.nodes.values()].find((n) => n.type === "float" && n.path.startsWith("root\\app\\") && typeof n.meta.def === "number" && n.meta.max > 1 && n.meta.decimals !== 0)!;
+    const other = [...store.tree!.nodes.values()].find((n) => n.type === "float" && n.path !== node.path)!;
+    const o0 = other.value;
+    render(Dial, { node });
+    await fireEvent.contextMenu(screen.getByTestId("dial-value"));
+    const input = screen.getByTestId("dial-value-input") as HTMLInputElement;
+    const target = Math.min(Number(node.meta.max), Number(node.meta.min ?? 0) + 1);
+    await fireEvent.input(input, { target: { value: String(target).replace(".", ",") } });
+    await fireEvent.keyDown(input, { key: "Enter" });
+    await vi.waitFor(() => expect(Number(store.tree!.get(node.path)!.value)).toBeCloseTo(target, 2));
+    await fireEvent.doubleClick(screen.getByTestId("dial-value"));
+    await vi.waitFor(() => expect(Number(store.tree!.get(node.path)!.value)).toBeCloseTo(Number(node.meta.def), 2));
+    expect(store.tree!.get(other.path)!.value).toBe(o0);
   });
 });

@@ -12,7 +12,7 @@
   const scrimClick = () => { if (Date.now() - openedAt > 400) close(); };
 </script>
 
-<svelte:window onkeydown={(e) => { if (menu && e.key === "Escape") { e.stopPropagation(); close(); } }} onscroll={close} onresize={close} />
+<svelte:window onkeydowncapture={(e) => { if (menu && e.key === "Escape") { e.preventDefault(); e.stopPropagation(); close(); } /* captured first, so the editor dock does not also close */ }} onscroll={close} onresize={close} />
 {#if menu}
   <div class="scrim" role="presentation" onclick={scrimClick} oncontextmenu={(e) => { e.preventDefault(); close(); }}></div>
   <div class="menu" role="menu" aria-label="Band {menu.index + 1} actions" data-testid="eq-band-menu" style="left: {menu.x}px; top: {menu.y}px">

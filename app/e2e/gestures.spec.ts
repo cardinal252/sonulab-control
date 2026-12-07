@@ -33,7 +33,7 @@ test.describe("chain tiles", () => {
     await expect(page.getByTestId("editor-dock")).toBeHidden();
   });
 
-  test("keyboard: B toggles, arrows move, Delete removes", async ({ page }) => {
+  test("keyboard: B toggles, arrows move focus, Shift+arrows reorder, Delete removes", async ({ page }) => {
     const t = tiles(page).first();
     await t.focus();
     const led = await t.locator(".led").getAttribute("class");
@@ -43,7 +43,12 @@ test.describe("chain tiles", () => {
     await expect(t.locator(".led")).toHaveClass(led!);
 
     const before = await names(page);
-    await page.keyboard.press("ArrowRight");
+    await page.keyboard.press("ArrowRight"); // plain arrows only move the focus to the next block
+    await expect(tiles(page).nth(1)).toBeFocused();
+    expect(await names(page)).toEqual(before);
+    await page.keyboard.press("ArrowLeft");
+    await expect(tiles(page).first()).toBeFocused();
+    await page.keyboard.press("Shift+ArrowRight"); // Shift+arrow reorders
     await expect.poll(() => names(page)).not.toEqual(before);
     const moved = await names(page);
     await page.keyboard.press("Delete");

@@ -5,7 +5,7 @@
   import { store } from "../lib/store.svelte";
   import { chainSlots, isBlockOn } from "../lib/model";
   import { viewport } from "../lib/viewport.svelte";
-  import { DEFAULT_LINK, LOCKED_NOTICE, PARALLEL_LINK, chainItems, hasSpecialRouting, neighbourSlot, nextOccupied, parseChain } from "../lib/chain";
+  import { DEFAULT_LINK, LOCKED_NOTICE, PARALLEL_LINK, chainItems, hasSpecialRouting, neighbourSlot, nextOccupied, parseChain, prevOccupied } from "../lib/chain";
   import { GENERIC_ICON, blockCategory, blockIcon, blockName, effectiveBlock } from "../lib/blocks";
   import AddEffect from "./AddEffect.svelte";
   const slots = $derived.by(() => { void store.rev; return store.tree ? chainSlots(store.tree) : []; });
@@ -202,9 +202,21 @@
       toggleTile(i);
       return;
     }
-    if (!store.editing || !chain) return;
     const dir = e.key === "ArrowLeft" ? -1 : e.key === "ArrowRight" ? 1 : 0;
-    if (dir) {
+    if (dir && !e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      // Plain arrows move the focus (and the selection) to the neighbouring block; Shift+arrow reorders.
+      e.preventDefault();
+      if (!chain) return;
+      const j = dir > 0 ? nextOccupied(chain, i) : prevOccupied(chain, i);
+      const target = j >= 0 ? slots[j]?.path : undefined;
+      if (!target) return;
+      store.select(target);
+      await tick();
+      document.querySelector<HTMLElement>(`[data-slot="${j}"]`)?.focus();
+      return;
+    }
+    if (!store.editing || !chain) return;
+    if (dir && e.shiftKey) {
       e.preventDefault();
       if (locked(i)) { store.notice = LOCKED_NOTICE; return; }
       const to = neighbourSlot(chain, i, dir);
@@ -336,7 +348,16 @@
     else if (act === "toggle") store.toggleBlock(path);
     else if (act === "remove") void store.removeBlock(m.slot);
   }
-  function menuKey(e: KeyboardEvent) { if (e.key === "Escape") closeMenu(); }
+  // WebKit does not focus a button when it is clicked, so after a click the arrow keys arrive at the page, not at a
+  // tile. With nothing else focused (or focus inside the chain), they act on the selected block as if it had focus.
+  function menuKey(e: KeyboardEvent) {
+    if (e.key === "Escape") closeMenu();
+    if ((e.key !== "ArrowLeft" && e.key !== "ArrowRight") || e.defaultPrevented || menu || picker !== null) return;
+    const t = e.target as HTMLElement | null;
+    if (t && t !== document.body && !t.closest?.(".chain")) return;
+    const i = store.selected ? slots.findIndex((s) => s.path === store.selected) : -1;
+    if (i >= 0) void key(e, i);
+  }
   function openPicker(i: number) {
     if (store.requireEditing("add effects")) picker = i;
   }
@@ -361,7 +382,7 @@
         {@const n = name(path)}
         <button class="blk" class:sel={store.selected === path} class:off={state !== true} class:drag={armed && dragFrom === i} data-testid="chain-slot" data-slot={i} data-cat={blockCategory(path)}
           style="--cat: var(--cat-{blockCategory(path)})"
-          aria-pressed={store.selected === path} aria-label={n} aria-keyshortcuts="ArrowLeft ArrowRight Delete B Shift+Enter" title="Double-click to turn on or off (keyboard: B or Shift+Enter)"
+          aria-pressed={store.selected === path} aria-label={n} aria-keyshortcuts="ArrowLeft ArrowRight Shift+ArrowLeft Shift+ArrowRight Delete B Shift+Enter" title="Double-click to turn on or off (keyboard: B or Shift+Enter)"
           draggable={store.editing && !locked(i)} ondragstart={(e) => dragStart(e, i)} ondragend={endDrag}
           oncontextmenu={(e) => ctxMenu(e, i)} onpointerdown={(e) => pressStart(e, i)} onpointercancel={pressEnd} onpointerleave={() => { if (!touch) pressEnd(); }}
           onkeydown={(e) => key(e, i)} ondblclick={() => tileDblClick(i)} onpointerup={(e) => { pressEnd(); tilePointerUp(e, i); }} onclick={() => pick(path)}>

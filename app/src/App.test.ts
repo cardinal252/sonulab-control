@@ -850,13 +850,27 @@ describe("chain editing (phase 2)", () => {
     const params = screen.getAllByTestId("param").map((p) => p.textContent ?? "");
     expect(params.filter((t) => t.startsWith("Detune"))).toHaveLength(2);
   });
-  it("keyboard: arrows move the focused tile, skipping locked slots; Delete removes it", async () => {
+  it("keyboard: plain arrows move the focus and selection to the neighbour block, even while editing is locked", async () => {
     await editing();
     tileAt(8)!.focus();
     await fireEvent.keyDown(tileAt(8)!, { key: "ArrowLeft" });
+    await waitFor(() => expect(document.activeElement).toBe(tileAt(7)));
+    expect(label(8)).toBe("EQ"); // nothing was reordered
+    await fireEvent.keyDown(tileAt(7)!, { key: "ArrowLeft" }); // slot 6 is the locked amp: focus can still go there
+    await waitFor(() => expect(document.activeElement).toBe(tileAt(6)));
+    await fireEvent.keyDown(tileAt(6)!, { key: "ArrowRight" });
+    await waitFor(() => expect(document.activeElement).toBe(tileAt(7)));
+    store.setEditing(false);
+    await fireEvent.keyDown(tileAt(7)!, { key: "ArrowRight" });
+    await waitFor(() => expect(document.activeElement).toBe(tileAt(8)));
+  });
+  it("keyboard: Shift+arrows move the focused tile, skipping locked slots; Delete removes it", async () => {
+    await editing();
+    tileAt(8)!.focus();
+    await fireEvent.keyDown(tileAt(8)!, { key: "ArrowLeft", shiftKey: true });
     await waitFor(() => expect(label(7)).toBe("EQ"));
     await waitFor(() => expect(document.activeElement).toBe(tileAt(7)));
-    await fireEvent.keyDown(tileAt(7)!, { key: "ArrowLeft" }); // slot 6 is the locked amp: jump to 5
+    await fireEvent.keyDown(tileAt(7)!, { key: "ArrowLeft", shiftKey: true }); // slot 6 is the locked amp: jump to 5
     await waitFor(() => expect(label(5)).toBe("EQ"));
     expect(label(6)).toBe("Amp");
     await fireEvent.keyDown(tileAt(5)!, { key: "Delete" });
@@ -1487,18 +1501,18 @@ describe("layout: master vs preset controls", () => {
   });
 });
 
-describe("settings keyboard shortcuts", () => {
-  it("Cmd+, opens Settings and Escape returns focus to the control that had it", async () => {
+describe("editor keyboard shortcuts", () => {
+  it("Cmd+, opens the focused block's parameters and Escape closes them, returning focus to the tile", async () => {
     await openDemo();
     const tile = tileAt(2)!;
     tile.focus();
-    await fireEvent.keyDown(window, { key: ",", metaKey: true });
-    await screen.findByTestId("settings");
-    await fireEvent.keyDown(window, { key: ",", metaKey: true }); // already open: stays open
-    expect(screen.getByTestId("settings")).toBeTruthy();
+    await fireEvent.keyDown(tile, { key: ",", metaKey: true });
+    await screen.findByTestId("editor-dock");
+    expect(screen.queryByTestId("settings")).toBeNull();
+    expect(screen.getByTestId("editor-dock").contains(document.activeElement)).toBe(true);
     await fireEvent.keyDown(window, { key: "Escape" });
-    await waitFor(() => expect(screen.queryByTestId("settings")).toBeNull());
-    await waitFor(() => expect((document.activeElement as HTMLElement).getAttribute("data-slot")).toBe("2"));
+    await waitFor(() => expect(screen.queryByTestId("editor-dock")).toBeNull());
+    expect(document.activeElement).toBe(tileAt(2));
   });
 });
 

@@ -120,6 +120,20 @@ test("layout adapts: the chain never scrolls the page sideways", async ({ page }
   expect(overflow).toBeLessThanOrEqual(1);
 });
 
+test("the footer keeps the Tuner button and the edit lock on screen and tappable", async ({ page, viewport }) => {
+  // regression: at tablet width the connection chips pushed the lock out of the footer
+  for (const id of ["tuner", "edit-toggle"]) {
+    const b = await page.getByTestId(id).first().boundingBox();
+    expect(b, `${id} has a box`).not.toBeNull();
+    expect(b!.x).toBeGreaterThanOrEqual(0);
+    expect(b!.x + b!.width).toBeLessThanOrEqual(viewport!.width);
+  }
+  const lock = page.getByTestId("edit-toggle");
+  const was = await lock.getAttribute("aria-pressed");
+  await lock.tap();
+  await expect(lock).not.toHaveAttribute("aria-pressed", was!);
+});
+
 test("hold a block, then drag it onto a Parallel slot (including under a locked Delay) with a finger", async ({ page }, info) => {
   test.skip(info.project.name === "phone-touch", "the phone scrolls the chain sideways, so the blocks are not all on screen");
   const t = await Touch.on(page);

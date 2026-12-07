@@ -10,6 +10,10 @@ Presets are listed on the left (search at the top) and the signal chain fills th
 
 Nothing is sent to the pedal until editing is unlocked with the padlock at the bottom right. While it is locked you can browse and look, but not change anything. Changes are written as you drag a control, and **Save** stores them in the preset on the pedal.
 
+The bar at the bottom shows the preset level and tempo and the connection. The volume, level and tempo numbers (including the master volume at the top) can each be edited in place: scroll the mouse wheel over it (hold Cmd or Ctrl for finer steps), or right-click it or press Enter to type a value (Up and Down step it, Cmd/Ctrl+Up and Down by a tenth, Enter keeps it, Esc cancels), and double-click it to reset it to its default. A big upward jump in output level is cut short and the app says so, and the tempo cannot be edited while an external MIDI clock drives it. The **USB**, **Wi-Fi** and **Bluetooth** icons show which connection is in use and whether the others were found, and clicking one switches to it. The demo shows them as "not checked".
+
+![Bottom bar: preset level, tempo and the connection icons](../screenshots/bottom-bar.png)
+
 ![Desktop with dial controls: the Amp block](../screenshots/dials.png)
 
 Parameters can be shown as dials, as above, as sliders, or on faceplates. Choose the control style on the Theme page in [Settings](settings-midi.md); it is kept on this computer only. Sliders:
@@ -39,6 +43,12 @@ The Global EQ applies to the whole pedal rather than to one preset, so changing 
 ![Master panel with the Global EQ curve](../screenshots/master-global-eq.png)
 
 The Global EQ's parameters were read from a real pedal (firmware 2.2.4), and the project author has tried it on one (see the [changelog](../../CHANGELOG.md)); other firmware versions and platforms are untested. The Rust simulator does not have them yet; the browser demo does. See [docs/write-policy.md](../write-policy.md).
+
+**Resetting a band.** Right-click a band's handle or tab (or press the Menu key on it) for **Reset gain to 0 dB** or **Reset band**, or use the same two buttons under the band's controls. *Reset gain* sets only the gain and is not offered for low-pass and high-pass cuts, which have none. *Reset band* puts gain, frequency, Q, type and slope back to the pedal's defaults. The Parametric EQ block has the same two resets on each of its bands; there a reset is one undo step and marks the preset as edited without saving it. The Global EQ belongs to the whole pedal, so its resets are not in undo.
+
+![Right-click menu on a Global EQ band: reset gain or reset the band](../screenshots/eq-band-menu.png)
+
+The band resets have only been tried in the demo, the simulator and automated tests, not on a real pedal.
 
 | Tablet / iPad | Phone |
 |---|---|

@@ -18,7 +18,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant};
 use stomp_core::{parse_cc, rule_value, validate_rule, BridgeRule};
-use tauri::{AppHandle, Emitter, Manager};
+use tauri::{AppHandle, Emitter, Manager, Runtime};
 
 /// The shortest gap between two rounds of writes (the sliders send at most one write per 40 ms): a fast knob sweep
 /// sends many CCs, only the latest per parameter matters, and a slower link is not flooded.
@@ -308,8 +308,12 @@ fn forward(o: Out, last_error: &mut Option<Instant>, emit: &mut dyn FnMut(&'stat
     }
 }
 
-fn spawn_worker(app: AppHandle, shared: Arc<Shared>, generation: Arc<AtomicU64>, mine: u64) {
-    // coverage: the thread needs a live AppHandle; `Shared::flush` and `forward` are tested.
+fn spawn_worker<R: Runtime>(
+    app: AppHandle<R>,
+    shared: Arc<Shared>,
+    generation: Arc<AtomicU64>,
+    mine: u64,
+) {
     std::thread::spawn(move || {
         let mut last_error: Option<Instant> = None;
         while generation.load(Ordering::SeqCst) == mine {
@@ -407,12 +411,11 @@ pub async fn bridge_ports() -> Result<Vec<String>, String> {
 /// Start listening on every MIDI input except those named in `exclude`, with these rules (replacing any running
 /// bridge). Returns the names of ports that could not be opened.
 #[tauri::command]
-pub async fn bridge_start(
+pub async fn bridge_start<R: Runtime>(
     exclude: Vec<String>,
     rules: Vec<RuleDto>,
-    app: AppHandle,
+    app: AppHandle<R>,
 ) -> Result<Vec<String>, String> {
-    // coverage: needs an AppHandle and a real MIDI port; `start_in` is tested.
     tauri::async_runtime::spawn_blocking(move || {
         let rules: Vec<BridgeRule> = rules.into_iter().map(Into::into).collect();
         let b = app.state::<BridgeState>();
@@ -438,8 +441,10 @@ pub async fn bridge_start(
 
 /// Replace the rules of a running (or stopped) bridge.
 #[tauri::command]
-pub async fn bridge_set_rules(rules: Vec<RuleDto>, app: AppHandle) -> Result<(), String> {
-    // coverage: needs an AppHandle; `set_rules_in` is tested.
+pub async fn bridge_set_rules<R: Runtime>(
+    rules: Vec<RuleDto>,
+    app: AppHandle<R>,
+) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || {
         let rules: Vec<BridgeRule> = rules.into_iter().map(Into::into).collect();
         set_rules_in(&app.state::<AppState>(), &app.state::<BridgeState>(), rules)
@@ -449,8 +454,7 @@ pub async fn bridge_set_rules(rules: Vec<RuleDto>, app: AppHandle) -> Result<(),
 }
 
 #[tauri::command]
-pub async fn bridge_stop(app: AppHandle) -> Result<(), String> {
-    // coverage: needs an AppHandle; `stop_in` is tested.
+pub async fn bridge_stop<R: Runtime>(app: AppHandle<R>) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || stop_in(&app.state::<BridgeState>()))
         .await
         .map_err(|e| e.to_string())?
@@ -601,6 +605,127 @@ mod tests {
         shared.on_message(&[0xB0, 40, 127]);
         assert!(run(&shared, &st).iter().any(|o| matches!(o, Out::Error(_))));
         assert!(AppState(Mutex::new(None)).0.lock().unwrap().is_none());
+    }
+
+    // ---- the worker thread and the commands, on Tauri's mock runtime ----
+
+    use crate::command_tests::{mock_app, run as block_on};
+    use std::sync::mpsc;
+    use std::time::Duration;
+    use tauri::Listener;
+
+    /// Start a worker for a fresh generation and report the events it emits as `(name, payload)`.
+    fn watch_worker(
+        app: &tauri::App<tauri::test::MockRuntime>,
+        rules: Vec<BridgeRule>,
+    ) -> (mpsc::Receiver<(&'static str, String)>, u64) {
+        let (tx, rx) = mpsc::channel();
+        for name in ["bridge-change", "bridge-error", "bridge-midi"] {
+            let tx = tx.clone();
+            app.listen(name, move |e| {
+                let _ = tx.send((name, e.payload().to_string()));
+            });
+        }
+        let b = app.state::<BridgeState>();
+        b.shared.set_rules(rules);
+        let mine = b.generation.fetch_add(1, Ordering::SeqCst) + 1;
+        spawn_worker(
+            app.handle().clone(),
+            b.shared.clone(),
+            b.generation.clone(),
+            mine,
+        );
+        (rx, mine)
+    }
+
+    /// The payload of the next `want` event; `bridge-midi` (what the monitor shows) comes along with the others.
+    fn next(rx: &mpsc::Receiver<(&'static str, String)>, want: &str) -> String {
+        loop {
+            let (name, payload) = rx.recv_timeout(Duration::from_secs(5)).unwrap();
+            if name == want {
+                return payload;
+            }
+        }
+    }
+
+    #[test]
+    fn the_worker_turns_a_cc_into_a_write_and_tells_the_screen() {
+        let app = mock_app();
+        block_on(crate::connect("sim".into(), None, app.handle().clone())).unwrap();
+        let (rx, _) = watch_worker(&app, vec![rule(40, "root\\app\\delay\\fdbk", 0.0, 100.0)]);
+        let b = app.state::<BridgeState>();
+        b.shared.on_message(&[0xB0, 40, 127]);
+        let payload = next(&rx, "bridge-change");
+        assert!(payload.contains("delay"), "{payload}");
+        // the write reached the session's tree
+        let st = app.state::<AppState>();
+        assert_eq!(value(&st, "root\\app\\delay\\fdbk"), json!(100.0));
+        // stopping bumps the generation: the worker leaves and a later CC is not written by it
+        stop_in(&b).unwrap();
+    }
+
+    #[test]
+    fn the_worker_reports_a_missing_pedal_once_per_second_not_per_message() {
+        let app = mock_app();
+        let (rx, _) = watch_worker(&app, vec![rule(40, "root\\app\\delay\\fdbk", 0.0, 100.0)]);
+        let b = app.state::<BridgeState>();
+        b.shared.on_message(&[0xB0, 40, 10]);
+        let payload = next(&rx, "bridge-error");
+        assert!(payload.contains("not connected"), "{payload}");
+        b.shared.on_message(&[0xB0, 40, 20]);
+        b.shared.on_message(&[0xB0, 40, 30]);
+        std::thread::sleep(Duration::from_millis(400));
+        assert!(
+            !rx.try_iter().any(|(n, _)| n == "bridge-error"),
+            "a repeat inside ERROR_EVERY is held back"
+        );
+        stop_in(&b).unwrap();
+    }
+
+    #[test]
+    fn a_stopped_worker_leaves_without_writing() {
+        let app = mock_app();
+        block_on(crate::connect("sim".into(), None, app.handle().clone())).unwrap();
+        let (rx, _) = watch_worker(&app, vec![rule(40, "root\\app\\delay\\fdbk", 0.0, 100.0)]);
+        let b = app.state::<BridgeState>();
+        let before = value(&app.state::<AppState>(), "root\\app\\delay\\fdbk");
+        b.generation.fetch_add(1, Ordering::SeqCst); // another start took over
+        b.shared.wake_up();
+        b.shared.on_message(&[0xB0, 40, 127]);
+        std::thread::sleep(Duration::from_millis(600));
+        assert!(!rx.try_iter().any(|(n, _)| n == "bridge-change"));
+        assert_eq!(
+            value(&app.state::<AppState>(), "root\\app\\delay\\fdbk"),
+            before
+        );
+    }
+
+    #[test]
+    fn the_commands_check_rules_first_and_report_what_cannot_be_listened_to() {
+        let app = mock_app();
+        let h = || app.handle().clone();
+        let dto = |target: &str| RuleDto {
+            channel: None,
+            cc: 40,
+            target: target.into(),
+            min: 0.0,
+            max: 100.0,
+        };
+        // no pedal yet: rules are accepted, and stopping a bridge that never ran is harmless
+        block_on(bridge_set_rules(vec![dto("root\\app\\delay\\fdbk")], h())).unwrap();
+        block_on(bridge_stop(h())).unwrap();
+        // with a pedal, a rule aimed at something the bridge must never write is refused, running or not
+        block_on(crate::connect("sim".into(), None, h())).unwrap();
+        let e = block_on(bridge_set_rules(vec![dto("root\\sys\\key")], h())).unwrap_err();
+        assert!(!e.is_empty());
+        block_on(bridge_set_rules(vec![dto("root\\app\\delay\\fdbk")], h())).unwrap();
+        assert!(block_on(bridge_start(vec![], vec![dto("root\\sys\\key")], h())).is_err());
+        // excluding every port that exists leaves nothing to listen on, whatever MIDI this machine has
+        if let Ok(all) = block_on(bridge_ports()) {
+            let e = block_on(bridge_start(all.clone(), vec![], h())).unwrap_err();
+            assert_eq!(e, "No MIDI input to listen on");
+        }
+        block_on(bridge_stop(h())).unwrap();
     }
 
     // ---- the pure parts of the commands, and the rest of the flush paths ----

@@ -142,6 +142,24 @@ test.describe("Master and Global EQ", () => {
     expect(await val()).not.toBe(before);
   });
 
+  test("right-click on a band opens its menu: Reset gain returns it to 0 dB and Escape closes the menu", async ({ page }) => {
+    await unlock(page);
+    await page.getByTestId("pill-out").click();
+    const h = page.getByTestId("geq-handle").first();
+    await h.scrollIntoViewIfNeeded();
+    await h.focus();
+    await page.keyboard.press("ArrowUp");
+    await expect(h).not.toHaveAttribute("aria-valuenow", "0");
+    await h.click({ button: "right" });
+    await expect(page.getByTestId("eq-band-menu")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.getByTestId("eq-band-menu")).toBeHidden();
+    await h.click({ button: "right" });
+    await page.getByTestId("eqmenu-gain").click();
+    await expect(h).toHaveAttribute("aria-valuenow", "0");
+    await expect(page.getByTestId("eq-band-menu")).toBeHidden();
+  });
+
   test("band tabs switch the controls; nothing moves while editing is locked", async ({ page }) => {
     await page.getByTestId("pill-out").click();
     await page.getByTestId("geq-band").nth(2).click();

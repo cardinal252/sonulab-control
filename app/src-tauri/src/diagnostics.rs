@@ -54,6 +54,9 @@ pub fn diagnostics_clear() {
 mod tests {
     use super::*;
 
+    /// The log is process-wide, so tests that switch it must not overlap.
+    static LOG_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
     #[test]
     fn the_header_names_the_app_and_nothing_about_the_pedal() {
         let h = report_header();
@@ -63,6 +66,7 @@ mod tests {
 
     #[test]
     fn only_one_turns_it_on_from_the_environment() {
+        let _g = LOG_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         init_from_env(Some("0"));
         init_from_env(None);
         assert!(!diag::enabled());
@@ -70,6 +74,25 @@ mod tests {
         assert!(diag::enabled());
         diagnostics_clear();
         diag::set_enabled(false);
+    }
+
+    #[test]
+    fn the_commands_switch_the_log_and_hand_it_over_with_the_header() {
+        let _g = LOG_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        diagnostics_set(true);
+        assert!(diagnostics_enabled());
+        let on = diagnostics_report();
+        assert!(on.contains("StompStation Control "), "{on}");
+        assert!(on.contains("bluetooth scan on open"), "{on}");
+        // the header goes in as one line of the log, not several
+        assert!(on.contains("; bluetooth scan on open"), "{on}");
+        diagnostics_clear();
+        diagnostics_set(false);
+        assert!(!diagnostics_enabled());
+        // what was recorded can still be saved after switching off, and clearing empties it
+        let off = diagnostics_report();
+        assert!(off.starts_with("StompStation Control "), "{off}");
+        assert!(!off.contains("; bluetooth scan on open"), "{off}");
     }
 }
 

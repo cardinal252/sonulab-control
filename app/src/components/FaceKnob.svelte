@@ -2,6 +2,7 @@
   // One drawn control on a faceplate: a knob, or (look "treadle") the wah pedal. Same behaviour as Dial:
   // drag up or down, arrow keys, Home/End; display only while editing is off.
   import { store } from "../lib/store.svelte";
+  import ValueEdit from "./ValueEdit.svelte";
   import { formatFloat, isEditable, sliderPos, valueFromPos, type Node } from "../lib/model";
   type Look = "gold" | "gloss" | "dome" | "pedal" | "treadle";
   let { node, legend, look, nums = "none", wrap = 88, body = 60 }: {
@@ -53,7 +54,7 @@
       <div class="knob"><div class="cap"></div><i class="ptr"></i></div>
     {/if}
   </div>
-  {#if look !== "treadle"}<span class="val">{text}</span>{/if}
+  {#if look !== "treadle"}<span class="val"><ValueEdit {node} label={node.desc} testid="face-knob-value" {text} /></span>{/if}
 </div>
 
 <style>

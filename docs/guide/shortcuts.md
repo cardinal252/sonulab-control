@@ -11,10 +11,21 @@ Back to the [guide index](README.md). On macOS use Cmd where this page says Ctrl
 | Ctrl/Cmd+S | Save the current preset on the pedal. |
 | Ctrl/Cmd+Shift+B | Flip between the saved preset (A) and your edits (B). |
 | B, or Shift+Enter, on a focused chain block | Turn the block on or off. Double-clicking a block does the same. |
-| Left / Right on a focused chain block | Move the block to the next slot. Blocks the pedal fixes in place (Amp, Delay, Reverb) do not move. |
+| Left / Right on a focused chain block | Select the previous or next block. |
+| Shift + Left / Right on a focused chain block | Move the block to the next slot. Blocks the pedal fixes in place (Amp, Delay, Reverb) do not move. |
 | Delete or Backspace on a focused chain block | Remove the block. |
 | Arrow keys on a dial, fader or knob | Change the value. Shift gives bigger steps on the Global EQ. |
 | Arrow keys on a Global EQ handle | Move it (left and right for frequency, up and down for gain). |
+
+## Preset list and values
+
+| Keys | What it does |
+|---|---|
+| Cmd/Ctrl-click, or Shift-click a range, on a preset | Start selecting presets to export (or press **Select** above the list). |
+| Mouse wheel over a volume, level or tempo number | Change it. Hold Cmd/Ctrl for finer steps. |
+| Enter (or right-click) on one of those numbers | Type a value. Up/Down step it, Cmd/Ctrl+Up/Down by a tenth, Enter keeps it, Esc cancels. |
+| Double-click one of those numbers | Reset it to its default. |
+| Right-click, or the Menu key, on a Global EQ or Parametric EQ band | Reset the band's gain, or the whole band. |
 
 ## Faces view
 

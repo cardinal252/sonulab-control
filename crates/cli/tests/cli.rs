@@ -472,3 +472,83 @@ fn new_preset_stores_a_blank_one_and_send_ir_uploads_a_wav() {
     );
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn read_sizes_reports_sizes_and_paths_but_never_values() {
+    let addr = serve();
+    let o = ctl(&["--wifi", &addr, "read-sizes", "root\\app\\gate"]);
+    assert!(o.status.success(), "{}", text(&o.stderr));
+    let out = text(&o.stdout);
+    assert!(out.contains("root\\app\\gate #1: "), "{out}");
+    assert!(out.contains("root\\app\\gate #2: "), "{out}");
+    assert!(out.contains("bytes,") && out.contains("lines ["), "{out}");
+    // two attempts per path, one line each: a value never needs printing
+    assert_eq!(out.lines().count(), 2, "{out}");
+    // without a path it is a usage error
+    assert_eq!(ctl(&["--wifi", &addr, "read-sizes"]).status.code(), Some(2));
+}
+
+#[test]
+fn timing_compares_browse_with_read_and_lists_each_block() {
+    let addr = serve();
+    let o = ctl(&["--wifi", &addr, "timing"]);
+    assert!(o.status.success(), "{}", text(&o.stderr));
+    let out = text(&o.stdout);
+    assert!(out.contains("browse root: "), "{out}");
+    assert!(out.contains("read root:   "), "{out}");
+    assert!(out.contains("nodes browsed, "), "{out}");
+    assert!(out.contains("per-block browses of root\\app: "), "{out}");
+    assert!(out.contains("per-branch reads: "), "{out}");
+    assert!(out.contains("  browse root\\app\\"), "{out}");
+    assert!(out.contains("  read root\\"), "{out}");
+}
+
+#[test]
+fn watch_polls_read_only_and_prints_paths_not_values() {
+    let addr = serve();
+    // 0 seconds: the loop body never runs but the summary still prints
+    let o = ctl(&["--wifi", &addr, "watch", "root\\app\\gate", "0"]);
+    assert!(o.status.success(), "{}", text(&o.stderr));
+    assert_eq!(text(&o.stdout).trim(), "done: 0 blank polls");
+    // one second: at least one poll happens, and an answer is shown by its paths
+    let o = ctl(&["--wifi", &addr, "watch", "root\\app\\gate", "1"]);
+    assert!(o.status.success(), "{}", text(&o.stderr));
+    let out = text(&o.stdout);
+    assert!(
+        out.contains("root\\app\\gate") || out.contains("blank polls"),
+        "{out}"
+    );
+    assert!(out.trim_end().ends_with("blank polls"), "{out}");
+    // a watch without a node is a usage error
+    assert_eq!(ctl(&["--wifi", &addr, "watch"]).status.code(), Some(2));
+}
+
+#[test]
+fn probe_list_prints_reply_sizes_and_paths_only() {
+    let addr = serve();
+    let o = ctl(&["--wifi", &addr, "probe-list"]);
+    assert!(o.status.success(), "{}", text(&o.stderr));
+    let out = text(&o.stdout);
+    assert!(out.starts_with("poll 1: "), "{out}");
+    assert!(out.contains(" bytes in "), "{out}");
+    // with a number argument it still polls once
+    let o = ctl(&["--wifi", &addr, "probe-list", "5"]);
+    assert!(o.status.success(), "{}", text(&o.stderr));
+    assert!(text(&o.stdout).starts_with("poll 1: "));
+}
+
+#[test]
+fn a_node_the_pedal_does_not_have_is_an_error_not_a_crash() {
+    let addr = serve();
+    let o = ctl(&["--wifi", &addr, "read", "root\\nope\\nothing"]);
+    assert_eq!(o.status.code(), Some(1));
+    assert!(
+        text(&o.stderr).starts_with("error: "),
+        "{}",
+        text(&o.stderr)
+    );
+    // a connection that cannot be made is reported the same way
+    let o = ctl(&["--wifi", "127.0.0.1:1", "info"]);
+    assert_eq!(o.status.code(), Some(1));
+    assert!(text(&o.stderr).starts_with("error: "));
+}

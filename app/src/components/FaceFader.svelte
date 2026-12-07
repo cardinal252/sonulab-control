@@ -2,6 +2,7 @@
   // One band of a graphic EQ on a faceplate: a vertical fader. Drag the cap or the slot, arrow keys, Home/End;
   // display only while editing is off.
   import { store } from "../lib/store.svelte";
+  import ValueEdit from "./ValueEdit.svelte";
   import { formatFloat, isEditable, sliderPos, valueFromPos, type Node } from "../lib/model";
   let { node, legend }: { node: Node; legend: string } = $props();
   const pos = $derived.by(() => { void store.rev; return sliderPos(node); });
@@ -33,7 +34,7 @@
 </script>
 
 <div class="fader">
-  <span class="val">{short}</span>
+  <span class="val"><ValueEdit {node} label={node.desc} testid="face-fader-value" text={short} /></span>
   <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
   <div class="slot" bind:this={slot} role="slider" tabindex={live ? 0 : -1} aria-label={node.desc} aria-orientation="vertical" aria-valuemin={0} aria-valuemax={1}
     aria-valuenow={Number(pos.toFixed(3))} aria-valuetext={text} aria-disabled={!live} data-testid="face-fader" style="--p:{pos}"

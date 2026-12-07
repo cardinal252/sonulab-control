@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tick } from "svelte";
   import { store } from "../lib/store.svelte";
   import BlockPanel from "./BlockPanel.svelte";
 
@@ -27,15 +28,29 @@
     e.preventDefault();
     store.editorHeight = clamp((store.editorHeight ?? dock?.offsetHeight ?? 400) + step);
   }
-  // Esc closes the editor, unless a dialog or list that owns Esc is open.
+  const TILE = '[data-testid="chain-slot"], [data-testid="pill-out"]';
+  const selectedTile = () => document.querySelector<HTMLElement>(`:is(${TILE})[aria-pressed="true"]`);
+  const dialogOpen = () => !!document.querySelector('[role="dialog"], [role="alertdialog"], [role="listbox"]');
+  // Esc closes the editor, unless a dialog or list that owns Esc is open, and hands focus back to the block's tile.
   function esc(e: KeyboardEvent) {
-    if (e.key !== "Escape" || store.selected === null || e.defaultPrevented) return;
-    if (document.querySelector('[role="dialog"], [role="alertdialog"], [role="listbox"]')) return;
+    if (e.key !== "Escape" || store.selected === null || e.defaultPrevented || dialogOpen()) return;
+    const tile = selectedTile();
     store.closeEditor();
+    tile?.focus();
+  }
+  // Cmd/Ctrl+, opens the editor (the block's parameters) for the focused tile; with it already open, moves focus into it.
+  async function open(e: KeyboardEvent) {
+    if (e.key !== "," || !(e.metaKey || e.ctrlKey) || e.altKey || e.shiftKey || e.defaultPrevented || dialogOpen()) return;
+    const tile = (document.activeElement as HTMLElement | null)?.closest<HTMLElement>(TILE) ?? null;
+    if (tile && tile.getAttribute("aria-pressed") !== "true") tile.click(); // selecting opens the editor
+    else if (store.selected === null) return;
+    e.preventDefault();
+    await tick();
+    dock?.querySelector<HTMLElement>('[role="slider"], input, select, button:not(.x)')?.focus();
   }
 </script>
 
-<svelte:window onkeydown={esc} />
+<svelte:window onkeydown={(e) => { esc(e); void open(e); }} />
 
 {#if store.selected !== null}
   <div class="dock" bind:this={dock} data-testid="editor-dock" style={store.editorHeight === null ? "" : `flex: none; height: ${store.editorHeight}px`}>

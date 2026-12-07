@@ -1,9 +1,11 @@
 import type { Node, Tree } from "./model";
 
-/** Digits the editor works in: tenths at least (the pedal rounds to what it supports and the field then shows its answer). */
-export function precision(node: Pick<Node, "meta">): number {
+/** Digits the pedal displays for this value (whole, tenths, hundredths…), as `formatFloat` chooses them. */
+export function precision(node: Pick<Node, "meta"> & { value?: unknown }): number {
   const d = node.meta.decimals ?? node.meta.dec;
-  return typeof d === "number" && d >= 1 ? Math.min(d, 6) : 1;
+  if (typeof d === "number" && d >= 0) return Math.min(d, 5);
+  const v = Math.abs(Number(node.value));
+  return v >= 100 ? 0 : v >= 10 ? 1 : 2;
 }
 
 const round = (v: number, dec: number) => Number(v.toFixed(dec));
@@ -24,21 +26,22 @@ export function fieldText(node: Pick<Node, "meta" | "value">): string {
  * Parse what the user typed. Either decimal separator, an optional unit suffix (a bare number in a "%" field is a percent).
  * Returns the value rounded to the supported precision, or an error message; never throws.
  */
-export function parseEntry(node: Pick<Node, "meta">, text: string): { value: number } | { error: string } {
+export function parseEntry(node: Pick<Node, "meta"> & { value?: unknown }, text: string): { value: number } | { error: string } {
   const unit = typeof node.meta.unit === "string" ? node.meta.unit.trim() : "";
   let s = text.trim().replace(",", ".");
   if (unit && s.toLowerCase().endsWith(unit.toLowerCase())) s = s.slice(0, -unit.length).trim();
   if (!/^[+-]?(\d+\.?\d*|\.\d+)$/.test(s)) return { error: "Enter a number" };
   const min = Number(node.meta.min ?? 0), max = Number(node.meta.max ?? 1);
-  const v = round(Number(s), precision(node));
+  const v = round(Number(s), precision(node) + 1); // one digit finer than shown is a fine step; the pedal decides what it keeps
   if (v < min || v > max) return { error: `Must be between ${min} and ${max}${unit ? " " + unit : ""}` };
   return { value: v };
 }
 
-/** One step from `from`: a whole unit (1 %, 1 dB, 1 BPM), or a tenth of one when `fine`. Clamped to the range. */
-export function stepValue(node: Pick<Node, "meta">, from: number, dir: 1 | -1, fine: boolean): number {
+/** One step from `from`: one displayed unit (1, 0.1 or 0.01 by the value's own precision), or a tenth of that when `fine`. */
+export function stepValue(node: Pick<Node, "meta"> & { value?: unknown }, from: number, dir: 1 | -1, fine: boolean): number {
   const min = Number(node.meta.min ?? 0), max = Number(node.meta.max ?? 1);
-  return Math.min(max, Math.max(min, round(from + dir * (fine ? 0.1 : 1), 1)));
+  const dec = precision(node) + (fine ? 1 : 0);
+  return Math.min(max, Math.max(min, round(from + dir * 10 ** -dec, dec)));
 }
 
 /** The documented default (`def`), or null when the node has none. */
@@ -56,7 +59,7 @@ export function externalClockActive(tree: Tree | null | undefined, node: Pick<No
 }
 
 /** Cap an upward jump in output level; returns the value to send and a notice when it was cut. */
-export function limitRise(node: Pick<Node, "meta" | "path">, current: number, target: number): { value: number; note?: string } {
+export function limitRise(node: Pick<Node, "meta" | "path"> & { value?: unknown }, current: number, target: number): { value: number; note?: string } {
   const cap = maxRise(node);
   if (cap === null || target - current <= cap) return { value: target };
   const unit = node.meta.unit ? ` ${node.meta.unit}` : "";

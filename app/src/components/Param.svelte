@@ -2,6 +2,7 @@
   import { formatFloat, type Node } from "../lib/model";
   import { store } from "../lib/store.svelte";
   import Slider from "./Slider.svelte";
+  import ValueEdit from "./ValueEdit.svelte";
   import Dial from "./Dial.svelte";
   import EnumControl from "./EnumControl.svelte";
   import ModelRow from "./ModelRow.svelte";
@@ -20,7 +21,7 @@
     <span class="lbl">{label ?? node.desc}</span>
     {#if node.type === "float"}
       <div class="ctl"><Slider {node} {label} /></div>
-      <span class="val">{shown}</span>
+      <span class="val"><ValueEdit {node} label={label ?? node.desc} testid="param-value" text={shown} /></span>
     {:else if node.type === "enum"}
       <EnumControl {node} {label} />
     {:else if node.type === "action"}

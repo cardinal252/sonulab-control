@@ -1,5 +1,6 @@
 <script lang="ts">
   import { store } from "../lib/store.svelte";
+  import ValueEdit from "./ValueEdit.svelte";
   import { isEditable, sliderPos, valueFromPos, type Node } from "../lib/model";
   let { node, tone = "accent" }: { node: Node; tone?: "accent" | "neutral" } = $props();
   const H = 280;
@@ -47,7 +48,7 @@
 </script>
 
 <div class="fader" class:neutral={tone === "neutral"}>
-  <span class="val" class:zero={value === 0}>{fmt(value)}</span>
+  <span class="val" class:zero={value === 0}><ValueEdit {node} label={node.desc} testid="fader-value" text={fmt(value)} /></span>
   <div class="hit" role="slider" tabindex={live ? 0 : -1} aria-orientation="vertical" aria-label={node.desc} aria-valuemin={min} aria-valuemax={max}
     aria-valuenow={value} aria-valuetext={text} aria-disabled={!live} data-testid="fader" data-path={node.path}
     onkeydown={onKey} ondblclick={reset} onpointerdown={down} onpointermove={move} onpointerup={up} onpointercancel={up}>

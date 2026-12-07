@@ -61,7 +61,7 @@
       const from = "value" in r ? r.value : current();
       const fine = e.metaKey || e.ctrlKey;
       const v = stepValue(node, from, e.key === "ArrowUp" ? 1 : -1, fine);
-      draft = v.toFixed(precision(node));
+      draft = v.toFixed(Math.max(precision(node), draft.split(".")[1]?.length ?? 0, fine ? precision(node) + 1 : 0));
       error = "";
     }
   };
@@ -76,7 +76,7 @@
     {#if error}<span class="err" role="alert" data-testid={`${testid}-error`}>{error}</span>{/if}
   </span>
 {:else}
-  <span class="val" role="spinbutton" tabindex="0" aria-label={`${label} value`} aria-valuetext={text}
+  <span class="ve" role="spinbutton" tabindex="0" aria-label={`${label} value`} aria-valuetext={text}
     aria-valuenow={current()} aria-valuemin={Number(node.meta.min ?? 0)} aria-valuemax={Number(node.meta.max ?? 1)}
     title="Scroll to adjust (Cmd for finer), right-click or Enter to type, double-click to reset"
     data-testid={testid} onwheel={onWheel} oncontextmenu={(e) => { e.preventDefault(); begin(); }}
@@ -84,10 +84,10 @@
 {/if}
 
 <style>
-  .val { font-size: 12px; font-variant-numeric: tabular-nums; cursor: ns-resize; border-radius: 4px; padding: 2px 4px; margin: -2px -4px; }
-  .val:focus-visible { outline: 2px solid var(--color-accent); }
+  .ve { font-variant-numeric: tabular-nums; cursor: ns-resize; border-radius: 4px; padding: 2px 4px; margin: -2px -4px; }
+  .ve:focus-visible { outline: 2px solid var(--color-accent); }
   .wrap { position: relative; display: inline-block; }
-  .field { width: 60px; font: inherit; font-size: 12px; font-variant-numeric: tabular-nums; padding: 4px 6px; border-radius: 6px; border: 1px solid var(--color-accent); background: var(--color-surface); color: inherit; }
+  .field { width: 60px; font: inherit; font-variant-numeric: tabular-nums; padding: 4px 6px; border-radius: 6px; border: 1px solid var(--color-accent); background: var(--color-surface); color: inherit; }
   .field[aria-invalid="true"] { border-color: var(--color-danger); }
   .err { position: absolute; left: 0; top: 100%; white-space: nowrap; font-size: 11px; color: var(--color-danger); z-index: 5; }
 </style>

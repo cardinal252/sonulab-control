@@ -312,12 +312,12 @@ describe("ChainStrip gestures", () => {
     await fireEvent.keyDown(gate, { key: "Enter", shiftKey: true });
     await fireEvent.keyDown(gate, { key: "b", ctrlKey: true }); // modified: not a toggle
     await fireEvent.keyDown(gate, { key: "x" });
-    await fireEvent.keyDown(gate, { key: "ArrowRight" });
+    await fireEvent.keyDown(gate, { key: "ArrowRight", shiftKey: true });
     await waitFor(() => expect(screen.getAllByTestId("chain-slot")[0].textContent).not.toContain("Noise Gate"));
-    await fireEvent.keyDown(slotByName("Noise Gate"), { key: "ArrowLeft" });
-    await fireEvent.keyDown(slotByName("Noise Gate"), { key: "ArrowLeft" }); // at the start: nowhere to go
+    await fireEvent.keyDown(slotByName("Noise Gate"), { key: "ArrowLeft", shiftKey: true });
+    await fireEvent.keyDown(slotByName("Noise Gate"), { key: "ArrowLeft", shiftKey: true }); // at the start: nowhere to go
     const amp = slotByName("Amp");
-    await fireEvent.keyDown(amp, { key: "ArrowRight" });
+    await fireEvent.keyDown(amp, { key: "ArrowRight", shiftKey: true });
     expect(store.notice).toBeTruthy();
     store.notice = "";
     await fireEvent.keyDown(amp, { key: "Delete" });
@@ -327,8 +327,20 @@ describe("ChainStrip gestures", () => {
     await waitFor(() => expect(screen.getAllByTestId("chain-slot").length).toBe(n - 1));
     store.setEditing(false);
     await tick();
-    await fireEvent.keyDown(screen.getAllByTestId("chain-slot")[0], { key: "ArrowRight" });
+    await fireEvent.keyDown(screen.getAllByTestId("chain-slot")[0], { key: "ArrowRight", shiftKey: true });
     await fireEvent.dragStart(screen.getAllByTestId("chain-slot")[0]);
+  });
+
+  it("plain Left / Right moves the selection between blocks without reordering", async () => {
+    await openDemo();
+    const names = () => screen.getAllByTestId("chain-slot").map((b) => b.getAttribute("aria-label"));
+    const before = names();
+    const first = screen.getAllByTestId("chain-slot")[0];
+    await fireEvent.keyDown(first, { key: "ArrowRight" });
+    await tick();
+    expect(store.selected).toBeTruthy();
+    expect(screen.getAllByTestId("chain-slot")[1].getAttribute("aria-pressed")).toBe("true");
+    expect(names()).toEqual(before);
   });
 
   it("drags onto an empty slot, a wire and the bin; refuses locked sources and block targets", async () => {

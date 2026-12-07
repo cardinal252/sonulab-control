@@ -561,6 +561,7 @@ describe("Settings: appearance and backup controls", () => {
       await fireEvent.click(Array.from(group.querySelectorAll("button")).find((b) => b.textContent === label)!);
     }
     expect(store.controlStyle).toBe("sliders");
+    await fireEvent.keyDown(window, { key: "Escape" });
     await fireEvent.click(screen.getByRole("button", { name: "Device" }));
     const save = vi.spyOn(api, "saveTextFile").mockRejectedValue(new Error("no disk"));
     await fireEvent.click(await screen.findByTestId("backup"));

@@ -1,4 +1,3 @@
-import { rememberFocus, restoreFocus } from "./focusreturn";
 import * as api from "./api";
 import type { Looked, Transport } from "./transports";
 import type { TunerSample } from "./tuner";
@@ -199,13 +198,7 @@ class AppStore {
   applySnapshot(snap: Snapshot) { return this.#undo.applySnapshot(snap); }
   importAsNew(snap: Snapshot) { return this.#undo.importAsNew(snap); }
   /** Run a keyboard shortcut chosen by `shortcutFor`; true when it did something that should stop the key's default. */
-  runShortcut(a: "undo" | "redo" | "save" | "compare" | "settings"): boolean {
-    if (a === "settings") {
-      if (this.status !== "connected" || !this.tree || this.prompt || this.nameDialog || this.deleteDialog) return false;
-      if (this.view === "main") this.openSettings();
-      else if (this.view !== "settings") return false;
-      return true; // already open: nothing to do, the view keeps focus
-    }
+  runShortcut(a: "undo" | "redo" | "save" | "compare"): boolean {
     if (this.status !== "connected" || this.view !== "main" || this.prompt || this.nameDialog || this.deleteDialog) return false;
     if (a === "undo") void this.undo();
     else if (a === "redo") void this.redo();
@@ -428,8 +421,8 @@ class AppStore {
   closeTuner() { this.#tl.closeTuner(); }
   enterLive() { this.#tl.enterLive(); }
   exitLive() { this.#tl.exitLive(); }
-  openSettings() { if (this.view === "settings") return; rememberFocus(); this.view = "settings"; }
-  closeSettings() { if (this.view !== "settings") return; this.view = "main"; void restoreFocus(); }
+  openSettings() { this.view = "settings"; }
+  closeSettings() { this.view = "main"; }
 
   /**
    * Device actions (Clear Chain, Load Default Chain, Factory reset). Not enabled yet in the simulator

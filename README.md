@@ -42,6 +42,23 @@ This is the browser build, which only offers the demo; the desktop and iPad apps
 
 Building from source, running the tests and the command-line tool are covered in [docs/development.md](docs/development.md).
 
+## New in 0.8.0
+
+- **MIDI bridge listens on all inputs** ([MIDI control](docs/guide/settings-midi.md#midi-control)): every computer MIDI input is listened to at once (untick any you do not want), so several controllers, a hub or a merged port work. Give each controller its own MIDI channel. Not tried with two physical controllers.
+- **Per-band EQ resets** ([Editing](docs/guide/editing.md#master-and-global-eq)): in the Parametric EQ block and the Global EQ, each band has *Reset gain to 0 dB* and *Reset band*, as buttons and on the right-click menu.
+- **Whole-setup backup** ([Presets and the Library](docs/guide/presets-library.md)): one file with your snapshots, setlists (with notes and PDFs), MIDI bridge rules, model and IR notes and effect templates, and optionally every pedal preset, with a preview before restoring. Behind Development features; not tried on a real pedal.
+- **Edit the volume and tempo numbers in place** ([Editing](docs/guide/editing.md#editor)): scroll over a value, or right-click it (or press Enter) to type one, and double-click to reset it. The bottom bar also shows USB, Wi-Fi and Bluetooth and which one is in use.
+- **Select presets to export** ([Presets and the Library](docs/guide/presets-library.md)): tick several presets in the list and export them in one go.
+
+## New in 0.7.5 to 0.7.7
+
+- **PDFs on setlist songs** ([Live mode](docs/guide/live-and-tuner.md)): attach a PDF chart or lyrics to a song and Live shows it in the Notes view. The file stays on this device and travels inside a setlist export.
+- **Export and import** of MIDI bridge rules and of setlists as files, to move a setup between a desktop, an iPad and an iPhone.
+- **Phone layout**: a two-row header, compact footer, a chain grid that fits and one-row footswitches in Live.
+- **MIDI bridge can switch the tuner** on and off (CC 127 on, 0 off). Not tried through the bridge on a pedal.
+- **In-app updates** on the desktop app ([Settings](docs/guide/settings-midi.md#about-updates-and-diagnostics)): check for a newer version and install it on request. Updates are accepted only if signed with the project key. Not yet tried end to end.
+- **Connection diagnostics and firmware 2.5.3** ([Troubleshooting](docs/guide/troubleshooting.md)): an opt-in log you can copy or save when a connection fails, and replies from firmware 2.5.3 are read correctly. Not tried on a 2.5.3 pedal.
+
 ## New in 0.7.1
 
 - **Dual Amp in the Faces view** ([Editing](docs/guide/editing.md)): when an amp's Dual Amp is on, its second plate is stacked under the first, so the first plate and the wires between blocks stay where they were when you switch it.

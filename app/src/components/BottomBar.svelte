@@ -94,7 +94,8 @@
   .val { width: 56px; text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
   .tempo { display: flex; align-items: center; gap: 10px; }
   .val.t { width: auto; }
-  @media (max-width: 1199px) { footer { gap: 16px; padding: 0 16px; } }
+  /* Tablet width: the state words go (the title and label still carry them) and the level slider gives way, so the Tuner and the lock stay on screen. */
+  @media (max-width: 1199px) { footer { gap: 16px; padding: 0 16px; } .tr .ts, .tr.active .ts, .tr.unavailable .ts, .tr.unsupported .ts { display: none; } .tr { padding: 0 8px; } .lvl { flex: 0 1 220px; } }
   @media (max-width: 899px) {
     footer { flex-direction: column; align-items: stretch; gap: 0; padding: 6px 16px; }
     .lvl { flex: none; }

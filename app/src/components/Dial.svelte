@@ -1,5 +1,6 @@
 <script lang="ts">
   import { store } from "../lib/store.svelte";
+  import ValueEdit from "./ValueEdit.svelte";
   import { formatFloat, isEditable, sliderPos, valueFromPos, type Node } from "../lib/model";
   let { node, label }: { node: Node; label?: string } = $props();
   const pos = $derived.by(() => { void store.rev; return sliderPos(node); });
@@ -34,7 +35,7 @@
     <circle cx="42" cy="42" r="21" fill="var(--color-separator)" />
     <line x1="42" y1="42" x2="42" y2="28" stroke="var(--color-white)" stroke-width="3" stroke-linecap="round" transform="rotate({Math.round(-135 + 270 * pos)} 42 42)" />
   </svg>
-  <span class="v">{text}</span>
+  <span class="v"><ValueEdit {node} label={label ?? node.desc} testid="dial-value" {text} /></span>
   <span class="l">{label ?? node.desc}</span>
 </div>
 

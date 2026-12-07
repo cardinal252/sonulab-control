@@ -807,3 +807,42 @@ fn an_ir_upload_is_refused_before_sending_and_reports_a_pedal_that_does_not_take
     let e = c.upload_ir(&mut t, slot, "Ghost", &ir_click()).unwrap_err();
     assert!(e.to_string().contains("does not list it"), "{e}");
 }
+
+#[test]
+fn raw_requests_are_limited_to_read_and_browse_and_checked_for_control_characters() {
+    let fx = include_str!("../../../../tests/fixtures/pro_tree.txt");
+    let mut c = Client::new(SimDevice::from_browse(fx).unwrap());
+    let r = c.request_raw("read root\\app\\preset").unwrap();
+    assert!(r.contains("root\\app\\preset"), "{r}");
+    assert!(c.request_raw("browse root\\sys").unwrap().contains("root"));
+    for bad in ["write root\\app\\preset:{\"value\":\"x\"}", "list", ""] {
+        assert!(
+            matches!(c.request_raw(bad), Err(Error::Rejected(_))),
+            "{bad}"
+        );
+    }
+    let sent = c.into_inner().frames_handled;
+    assert_eq!(sent, 2, "refused lines never reach the pedal");
+    let mut c = Client::new(SimDevice::from_browse(fx).unwrap());
+    // a second command smuggled in after a line break is refused too
+    assert!(matches!(
+        c.request_raw("read root\nwrite root\\sys\\key"),
+        Err(Error::Rejected(_))
+    ));
+    assert_eq!(c.into_inner().frames_handled, 0);
+}
+
+#[test]
+fn list_probes_send_the_read_only_list_verb_with_or_without_a_number() {
+    struct Echo(Vec<String>);
+    impl Transport for Echo {
+        fn request(&mut self, lines: &[String]) -> Result<String> {
+            self.0.extend(lines.iter().cloned());
+            Ok("ok".into())
+        }
+    }
+    let mut c = Client::new(Echo(vec![]));
+    assert_eq!(c.list_raw(None).unwrap(), "ok");
+    c.list_raw(Some(7)).unwrap();
+    assert_eq!(c.into_inner().0, ["list", "list 7"]);
+}

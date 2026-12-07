@@ -20,6 +20,14 @@ The four dials mirror the pedal's F1 to F4 encoders and refresh about five times
 
 ![Live Notes view: a chord chart at a readable size](../screenshots/live-notes.png)
 
+**PDFs.** If a song has a PDF attached (in Library > Setlists), the Notes view shows the PDF instead of the text, with the song's note beneath it. The PDF is drawn on this device and limited to 60 pages and 16 megapixels a page, because setlist files can carry PDFs from other people.
+
+![Live Notes view showing a PDF chord chart](../screenshots/live-pdf.png)
+
+**Phone layout.** On a phone Live uses one row of footswitches with two-line names, the setlist panel above them, and the dials below.
+
+<img src="../screenshots/phone-live.png" alt="Live mode on a phone" width="260">
+
 A song's note can hold up to 20000 characters. In Library > Setlists the expand button beside a note opens it in a full-screen editor, which saves as you type; Done or Esc closes it.
 
 ![Full-screen note editor](../screenshots/note-editor.png)
