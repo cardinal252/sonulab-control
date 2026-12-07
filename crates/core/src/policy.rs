@@ -51,6 +51,10 @@ pub enum WriteKind {
     IrUpload,
     /// A Settings action (clear chain, load default, factory reset).
     Action,
+    /// Several value writes in ONE frame (`Client::write_many_checked`, used by the MIDI bridge). Confirmed over USB
+    /// 2026-12-07: the pedal answers one line per write, in order, and 2, 4, 8 and 16 writes in a frame took the time
+    /// of one (about 21 ms), 17 took two frames; every value was put back (`stompctl latency-batch`).
+    ValueBatch,
 }
 
 /// The only `root\sys` nodes that may be written on a pedal: the Wi-Fi network name and password
@@ -124,6 +128,7 @@ pub fn hardware_write_allowed(source: &str, kind: WriteKind, path: &str) -> Resu
         WriteKind::IrUpload => Ok(()),
         WriteKind::ModelUpload => refuse("uploading models"),
         WriteKind::Action => refuse("settings actions"),
+        WriteKind::ValueBatch => Ok(()),
         WriteKind::Value => {
             if path == TUNER_ON || path == TUNER_REF {
                 Ok(())
@@ -168,6 +173,7 @@ mod tests {
             WriteKind::ModelUpload,
             WriteKind::IrUpload,
             WriteKind::Action,
+            WriteKind::ValueBatch,
         ] {
             assert!(hardware_write_allowed("sim", k, "").is_ok());
         }
@@ -210,6 +216,7 @@ mod tests {
             assert!(hardware_write_allowed(src, WriteKind::PresetNew, "").is_ok());
             assert!(hardware_write_allowed(src, WriteKind::ControllerAssign, "").is_ok());
             assert!(hardware_write_allowed(src, WriteKind::IrUpload, "").is_ok());
+            assert!(hardware_write_allowed(src, WriteKind::ValueBatch, "").is_ok());
             for k in [
                 WriteKind::Model,
                 WriteKind::KnobAssign,

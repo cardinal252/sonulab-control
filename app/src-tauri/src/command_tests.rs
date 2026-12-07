@@ -111,6 +111,26 @@ fn the_device_commands_reach_the_session() {
     ))
     .unwrap();
     assert_eq!(w.path, "root\\app\\gate\\on_off");
+    let many = run(write_values(
+        vec![
+            WriteItem {
+                path: "root\\app\\gate\\on_off".into(),
+                value: json!("OFF"),
+            },
+            WriteItem {
+                path: "root\\sys\\key".into(),
+                value: json!("x"),
+            },
+            WriteItem {
+                path: "root\\app\\delay\\fdbk".into(),
+                value: json!(12.0),
+            },
+        ],
+        h(),
+    ))
+    .unwrap();
+    assert!(many[0].change.is_some() && many[2].change.is_some());
+    assert!(many[1].change.is_none() && many[1].error.is_some());
     assert_eq!(
         run(join_wifi("Home".into(), "correct horse".into(), h())).unwrap(),
         "CONNECTED"

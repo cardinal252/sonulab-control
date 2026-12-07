@@ -83,9 +83,38 @@ export async function startTuner(onSample: (s: import("./tuner").TunerSample) =>
   };
 }
 
-/** Write one parameter. Resolves to the value the device reports back; rejects with a message. */
+interface QueuedWrite { path: string; value: unknown; resolve: (c: ValueChange) => void; reject: (e: unknown) => void }
+let writeQueue: QueuedWrite[] = [];
+
+/** Send what queued up this tick: one parameter as `write_value`, several as ONE `write_values` message to the pedal. */
+function flushWrites() {
+  const q = writeQueue;
+  writeQueue = [];
+  if (!q.length) return;
+  if (q.length === 1) {
+    invoke<ValueChange>("write_value", { path: q[0].path, value: q[0].value }).then(q[0].resolve, q[0].reject);
+    return;
+  }
+  invoke<{ change: ValueChange | null; error: string | null }[]>("write_values", { items: q.map(({ path, value }) => ({ path, value })) }).then(
+    (rs) => q.forEach((w, i) => (rs[i]?.change ? w.resolve(rs[i].change!) : w.reject(rs[i]?.error ?? "no answer from the pedal"))),
+    (e) => q.forEach((w) => w.reject(e)),
+  );
+}
+
+/**
+ * Write one parameter. Resolves to the value the device reports back; rejects with a message. In the desktop app,
+ * writes made in the same tick (a template, undo, A/B compare) are sent together, which the pedal answers in one
+ * round trip (about 21 ms for a whole frame, the same as for one write). A path already waiting is never
+ * queued twice in one message: the earlier one goes first.
+ */
 export async function writeValue(path: string, value: unknown): Promise<ValueChange> {
-  if (inTauri()) return invoke<ValueChange>("write_value", { path, value });
+  if (inTauri()) {
+    return new Promise<ValueChange>((resolve, reject) => {
+      if (writeQueue.some((w) => w.path === path)) flushWrites();
+      writeQueue.push({ path, value, resolve, reject });
+      if (writeQueue.length === 1) queueMicrotask(flushWrites);
+    });
+  }
   if (!demo) throw new Error("not connected");
   const v = validateWrite(demo, path, value);
   demo.apply([{ path, value: v }]);

@@ -304,7 +304,7 @@ impl Tree {
     /// Returns the nodes whose value actually changed, with their new values.
     pub fn apply_values_changes(&mut self, frame: &str) -> Result<Vec<(String, Value)>> {
         let mut changed = Vec::new();
-        for line in split_lines(frame) {
+        for line in crate::frame::split_records(frame) {
             let (path, json) = split_path_json(line);
             let Some(json) = json else { continue };
             // A line of leftover bytes (see `from_browse`) is skipped rather than failing the whole refresh.

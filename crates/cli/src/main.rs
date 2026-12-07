@@ -20,6 +20,7 @@ fn usage() -> ! {
          probe-list [ARG] [N]      read-only: send the undocumented `list` verb N times (default 1, 2 s apart), optionally with a number ARG;\n                            prints reply sizes and which paths came back, never values. Change a knob on the pedal between polls\n  \
          write PATH JSON           write a verified value (needs --allow-write; no chain, sys or settings)\n  \
          latency PATH [N]          time N checked writes of one parameter (default 20), then restore it (needs --allow-write)\n  \
+         latency-batch N PATH...   EXPERIMENTAL: time N rounds of one frame holding a write for every PATH (floats; at least 2) against the same\n                            writes sent one at a time, then restore them; prints echoes per path, never the frame text (needs --allow-write --experimental)\n  \
          select NAME               make NAME the active preset (needs --allow-write)\n  \
          move-preset FROM TO       EXPERIMENTAL: take the preset in FROM and put it in TO (from 0; needs --allow-write --experimental)\n  \
          delete-preset SLOT        EXPERIMENTAL: erase the preset in SLOT (from 0; needs --allow-write --experimental)\n  \
@@ -344,7 +345,7 @@ fn run() -> stomp_core::Result<()> {
             let other = if o > 0.5 { o - 0.01 } else { o + 0.01 };
             let mut ms = Vec::new();
             for i in 0..n {
-                let v = serde_json::json!(if i % 2 == 0 { other } else { o });
+                let v = serde_json::json!(if i.is_multiple_of(2) { other } else { o });
                 let t0 = std::time::Instant::now();
                 let r = c.write_checked(&mut t, p, &v);
                 ms.push(t0.elapsed().as_secs_f64() * 1000.0);
@@ -359,6 +360,111 @@ fn run() -> stomp_core::Result<()> {
                 "{n} writes of {p}: min {:.0} ms, median {:.0} ms, max {:.0} ms; restored to {orig}; now reads {}",
                 ms[0], ms[ms.len() / 2], ms[ms.len() - 1], c.read_value(p)?
             );
+        }
+        ("latency-batch", [n, paths @ ..]) if paths.len() >= 2 => {
+            // Compares one frame of several writes with the same writes one by one (docs/write-policy.md,
+            // "Enabling batched bridge writes on a pedal"). Every parameter is nudged 0.01 and put back.
+            let src = if wifi.is_some() {
+                "wifi"
+            } else if ble {
+                "ble"
+            } else {
+                "usb"
+            };
+            if !(allow_write && experimental) {
+                eprintln!("refusing: batched writes are not yet enabled on the pedal; pass --allow-write --experimental");
+                std::process::exit(3);
+            }
+            for p in paths {
+                if let Err(why) =
+                    stomp_core::hardware_write_allowed(src, stomp_core::WriteKind::Value, p)
+                {
+                    eprintln!("refusing to write {p}: {why}");
+                    std::process::exit(3);
+                }
+            }
+            let n: usize = n
+                .parse()
+                .map_err(|_| stomp_core::Error::Protocol("N must be a number".into()))?;
+            let mut t = c.browse("root")?;
+            let mut orig = Vec::new();
+            for p in paths {
+                let v = c.read_value(p)?;
+                if v.as_f64().is_none() {
+                    return Err(stomp_core::Error::Protocol(format!("{p} is not a number")));
+                }
+                orig.push((p.clone(), v));
+            }
+            let nudged = |i: usize| -> Vec<(String, Value)> {
+                orig.iter()
+                    .map(|(p, v)| {
+                        let o = v.as_f64().unwrap_or(0.0);
+                        let other = if o > 0.5 { o - 0.01 } else { o + 0.01 };
+                        (
+                            p.clone(),
+                            serde_json::json!(if i.is_multiple_of(2) { other } else { o }),
+                        )
+                    })
+                    .collect()
+            };
+            let median = |mut ms: Vec<f64>| {
+                ms.sort_by(|a, b| a.partial_cmp(b).unwrap());
+                ms[ms.len() / 2]
+            };
+            let (mut batch_ms, mut single_ms) = (Vec::new(), Vec::new());
+            let mut failure = None;
+            for i in 0..n {
+                let t0 = std::time::Instant::now();
+                match c.write_many_checked(&mut t, &nudged(i)) {
+                    Ok(r) => {
+                        batch_ms.push(t0.elapsed().as_secs_f64() * 1000.0);
+                        for (r, p) in r.iter().zip(paths) {
+                            if let Err(e) = r {
+                                println!("round {i}: {p} not confirmed in the batch: {e}");
+                                failure = Some(());
+                            }
+                        }
+                    }
+                    Err(e) => {
+                        eprintln!("round {i}: the batch failed: {e}");
+                        failure = Some(());
+                    }
+                }
+                if failure.is_some() {
+                    break;
+                }
+                let t0 = std::time::Instant::now();
+                for (p, v) in nudged(i + 1) {
+                    if let Err(e) = c.write_checked(&mut t, &p, &v) {
+                        eprintln!("round {i}: single write of {p} failed: {e}");
+                        failure = Some(());
+                    }
+                }
+                single_ms.push(t0.elapsed().as_secs_f64() * 1000.0);
+                if failure.is_some() {
+                    break;
+                }
+            }
+            for (p, v) in &orig {
+                let _ = c.write_checked(&mut t, p, v);
+            }
+            let now: Vec<bool> = orig
+                .iter()
+                .map(|(p, v)| c.read_value(p).is_ok_and(|x| &x == v))
+                .collect();
+            if !batch_ms.is_empty() && !single_ms.is_empty() {
+                println!(
+                    "{} parameters, {} rounds: one frame median {:.0} ms; one at a time median {:.0} ms",
+                    paths.len(),
+                    batch_ms.len(),
+                    median(batch_ms),
+                    median(single_ms)
+                );
+            }
+            println!("restored: {now:?}");
+            if failure.is_some() || now.iter().any(|ok| !ok) {
+                std::process::exit(1);
+            }
         }
         ("select", [name]) => {
             if !allow_write {

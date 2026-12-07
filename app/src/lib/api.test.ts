@@ -162,6 +162,44 @@ describe("desktop app (Tauri)", () => {
     expect(invoke).toHaveBeenLastCalledWith("disconnect", undefined);
   });
 
+  it("writes made in the same tick travel as one message and each gets its own answer", async () => {
+    invoke.mockReset();
+    invoke.mockResolvedValue([
+      { change: { path: "a", value: 1 }, error: null },
+      { change: null, error: "refused" },
+      { change: { path: "c", value: 3 }, error: null },
+    ]);
+    const [a, b, c] = [api.writeValue("a", 1), api.writeValue("b", 2), api.writeValue("c", 3)];
+    const settled = await Promise.allSettled([a, b, c]);
+    expect(invoke).toHaveBeenCalledTimes(1);
+    expect(invoke).toHaveBeenCalledWith("write_values", { items: [{ path: "a", value: 1 }, { path: "b", value: 2 }, { path: "c", value: 3 }] });
+    expect(settled.map((r) => r.status)).toEqual(["fulfilled", "rejected", "fulfilled"]);
+    expect((settled[1] as PromiseRejectedResult).reason).toBe("refused");
+  });
+
+  it("writes started in a loop, each after the store's awaited lock, still land in one message", async () => {
+    invoke.mockReset();
+    const lock = Promise.resolve();
+    invoke.mockResolvedValue(Array.from({ length: 12 }, (_, i) => ({ change: { path: `p${i}`, value: i }, error: null })));
+    const send = async (path: string, v: number) => { await lock; return api.writeValue(path, v); }; // what the store's #send does
+    const all = Array.from({ length: 12 }, (_, i) => send(`p${i}`, i));
+    await Promise.all(all);
+    expect(invoke).toHaveBeenCalledTimes(1);
+    expect(invoke.mock.calls[0][0]).toBe("write_values");
+  });
+
+  it("a path is never twice in one message, a lone write stays a plain write, and a failed message fails them all", async () => {
+    invoke.mockReset();
+    invoke.mockResolvedValue({ path: "a", value: 1 });
+    await Promise.all([api.writeValue("a", 1), api.writeValue("a", 2)]);
+    expect(invoke.mock.calls.map((c) => c[0])).toEqual(["write_value", "write_value"]);
+    invoke.mockReset();
+    invoke.mockRejectedValue("the pedal is not responding");
+    const r = await Promise.allSettled([api.writeValue("a", 1), api.writeValue("b", 2)]);
+    expect(r.map((x) => x.status)).toEqual(["rejected", "rejected"]);
+    expect((r[0] as PromiseRejectedResult).reason).toBe("the pedal is not responding");
+  });
+
   it("starts the tuner, routes its events, and stops it again", async () => {
     const handlers: Record<string, (e: { payload: unknown }) => void> = {};
     const offs = [vi.fn(), vi.fn()];

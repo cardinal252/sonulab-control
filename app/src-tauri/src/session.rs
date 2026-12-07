@@ -354,14 +354,11 @@ pub(crate) fn refresh_paths_in(
     {
         return Err("only a few root\\app parameters can be re-read this way".into());
     }
-    let mut out = Vec::new();
-    for p in paths {
-        match s.client.refresh_changes(&mut s.tree, p) {
-            Ok(c) => out.extend(changes(c)),
-            Err(e) => return Err(note_link(s, e)),
-        }
+    // one frame for all of them (Live mode's four dials were four round trips about five times a second)
+    match s.client.refresh_paths_changes(&mut s.tree, paths) {
+        Ok(c) => Ok(changes(c)),
+        Err(e) => Err(note_link(s, e)),
     }
-    Ok(out)
 }
 
 #[tauri::command]

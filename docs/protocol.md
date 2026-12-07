@@ -110,6 +110,8 @@ Official spec: https://www.voidxdevteam.com/voidx-control/voidx-protocol/ (linke
 - USB: `/dev/cu.usbmodem*` (CDC-ACM), 115200 8N1 (baud irrelevant), assert DTR/RTS. VoidX does NOT hold the port exclusively while idle, but do not run both at once.
 - Same framing for BLE (Nordic UART) and Wi-Fi (TCP; mDNS `_http._tcp`, instance `voidx…`, TXT `id=voidx`, `name`, `MAC`). VoidX probes discovered TCP devices every 5 s and sends `read root\sys\_name\0` on connect. (Verified with a local fake device.)
 
+**Several lines in one frame (confirmed on the PRO over USB and Wi-Fi 2026-12-07):** a frame of `write` lines is answered with one `path:{"value":...}` line per write, in order, CRLF-separated. A frame of `read` lines is answered with the records run together with NO separator (`...}root\\app\\b:{...}`); cut them at `}root\` (see `frame::split_records`). A frame costs one round trip (about 21 ms) however many lines it holds, so 16 writes or reads take about as long as one. The echo of a write is not proof it was accepted. Details and timings in [write-policy.md](write-policy.md).
+
 **Grammar**
 ```
 <verb> <path>[:<json>]\r\n ... <verb> <path>[:<json>]\0

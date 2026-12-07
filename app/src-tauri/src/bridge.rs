@@ -6,11 +6,14 @@
 //! dropped when the app switches preset. Writes go through `write_in`, so the hardware write policy and the editing
 //! lock apply as for any other write.
 //!
+//! Buffering: incoming CCs only queue the latest value per parameter; the worker flushes the queue every
+//! `FLUSH_EVERY` and sends everything that changed in one message where the connection allows it (`write_many_in`).
+//!
 //! Several controllers: every port feeds the same queue and rules are matched on channel and CC only, so controllers
 //! are told apart by their MIDI channel (a merged or chained port works the same way). Two controllers on the same
 //! channel and CC cannot be separated, and a message does not say which port it came from.
 
-use crate::{write_in, AppState, ValueChange};
+use crate::{write_many_in, AppState, ValueChange};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::HashMap;
@@ -156,8 +159,10 @@ impl Shared {
         let Ok(mut guard) = state.0.lock() else {
             return;
         };
-        let mut done = Vec::new();
         let mut problem = None;
+        // Work out every value first, then send them all together: one message (and one wait for the pedal's
+        // answer) for a whole sweep instead of one per parameter.
+        let mut batch: Vec<(String, Value)> = Vec::new();
         for (target, (rule, v)) in pending {
             let value = match guard.as_ref() {
                 None => Err("not connected".to_string()),
@@ -166,20 +171,23 @@ impl Shared {
                 Some(s) if s.broken => Err("the pedal is not responding".to_string()),
                 Some(s) => rule_value(&s.tree, &rule, v).map_err(|e| e.to_string()),
             };
-            let value = match value {
+            match value {
                 // The pedal already has this value: nothing to send.
                 Ok(value)
                     if guard
                         .as_ref()
-                        .is_some_and(|s| same_value(&s.tree, &target, &value)) =>
-                {
-                    continue
-                }
-                other => other,
-            };
-            match value.and_then(|value| write_in(guard.as_mut(), &target, &value)) {
-                Ok(c) => done.push(c),
+                        .is_some_and(|s| same_value(&s.tree, &target, &value)) => {}
+                Ok(value) => batch.push((target.to_string(), value)),
                 Err(e) => problem = Some(e),
+            }
+        }
+        let mut done = Vec::new();
+        if !batch.is_empty() {
+            for r in write_many_in(guard.as_mut(), &batch) {
+                match r {
+                    Ok(c) => done.push(c),
+                    Err(e) => problem = Some(e),
+                }
             }
         }
         if !done.is_empty() {
@@ -605,6 +613,147 @@ mod tests {
         shared.on_message(&[0xB0, 40, 127]);
         assert!(run(&shared, &st).iter().any(|o| matches!(o, Out::Error(_))));
         assert!(AppState(Mutex::new(None)).0.lock().unwrap().is_none());
+    }
+
+    /// A session on the simulator (reporting itself as `source`) that counts the frames sent to it.
+    fn counted_state(source: &str) -> (AppState, Arc<std::sync::atomic::AtomicUsize>) {
+        struct Counting(SimDevice, Arc<std::sync::atomic::AtomicUsize>);
+        impl stomp_core::Transport for Counting {
+            fn request(&mut self, lines: &[String]) -> stomp_core::Result<String> {
+                self.1.fetch_add(1, Ordering::SeqCst);
+                self.0.request(lines)
+            }
+        }
+        let n = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let sim =
+            SimDevice::from_browse(include_str!("../../../tests/fixtures/pro_tree.txt")).unwrap();
+        let mut client: Client<crate::Boxed> = Client::new(Box::new(Counting(sim, n.clone())));
+        let tree = client.browse("root").unwrap();
+        n.store(0, Ordering::SeqCst);
+        let st = AppState(Mutex::new(Some(Session {
+            client,
+            tree,
+            source: source.into(),
+            editing: true,
+            broken: false,
+        })));
+        (st, n)
+    }
+
+    fn sweep(shared: &Shared) {
+        shared.set_rules(vec![
+            rule(40, "root\\app\\delay\\fdbk", 0.0, 100.0),
+            rule(41, "root\\app\\gate\\on_off", 0.0, 100.0),
+            rule(42, "root\\app\\reverb\\mix", 0.0, 100.0),
+        ]);
+        for v in [10u8, 60, 127] {
+            for cc in [40u8, 41, 42] {
+                shared.on_message(&[0xB0, cc, v]);
+            }
+        }
+    }
+
+    #[test]
+    fn a_sweep_over_several_parameters_is_one_message_to_the_simulator() {
+        let (st, frames) = counted_state("sim");
+        let shared = Shared::default();
+        sweep(&shared);
+        let out = run(&shared, &st);
+        let Some(Out::Changes(c)) = out.iter().find(|o| matches!(o, Out::Changes(_))) else {
+            panic!("no changes")
+        };
+        assert_eq!(c.len(), 3);
+        assert_eq!(frames.load(Ordering::SeqCst), 1, "all three in one frame");
+        assert_eq!(value(&st, "root\\app\\delay\\fdbk").as_f64(), Some(100.0));
+        assert_eq!(value(&st, "root\\app\\gate\\on_off"), json!("ON"));
+        assert_eq!(value(&st, "root\\app\\reverb\\mix").as_f64(), Some(1.0));
+    }
+
+    #[test]
+    fn on_a_pedal_the_same_sweep_is_also_one_message_and_a_one_item_flush_is_a_plain_write() {
+        let (st, frames) = counted_state("usb");
+        let shared = Shared::default();
+        sweep(&shared);
+        let out = run(&shared, &st);
+        let changes: usize = out
+            .iter()
+            .map(|o| if let Out::Changes(c) = o { c.len() } else { 0 })
+            .sum();
+        assert_eq!(changes, 3);
+        assert_eq!(frames.load(Ordering::SeqCst), 1, "one frame for the sweep");
+        shared.on_message(&[0xB0, 40, 0]);
+        run(&shared, &st);
+        assert_eq!(frames.load(Ordering::SeqCst), 2);
+    }
+
+    #[test]
+    fn re_reading_several_parameters_is_one_message_and_reports_only_what_changed() {
+        let (st, frames) = counted_state("usb");
+        let paths: Vec<String> = [
+            "root\\app\\delay\\fdbk",
+            "root\\app\\reverb\\mix",
+            "root\\app\\gate\\on_off",
+            "root\\app\\delay\\mix",
+        ]
+        .map(String::from)
+        .to_vec();
+        let mut g = st.0.lock().unwrap();
+        assert!(crate::refresh_paths_in(g.as_mut(), &paths)
+            .unwrap()
+            .is_empty());
+        assert_eq!(frames.load(Ordering::SeqCst), 1, "four dials, one frame");
+        // the pedal's knob moved: a write behind the session's back, then the re-read finds it
+        g.as_mut()
+            .unwrap()
+            .client
+            .write(&paths[1], &json!(0.9))
+            .unwrap();
+        let before = frames.load(Ordering::SeqCst);
+        let c = crate::refresh_paths_in(g.as_mut(), &paths).unwrap();
+        assert_eq!(frames.load(Ordering::SeqCst), before + 1);
+        assert_eq!(c.len(), 1);
+        assert_eq!(c[0].path, paths[1]);
+        // anything outside root\app is still refused
+        assert!(crate::refresh_paths_in(g.as_mut(), &["root\\sys\\key".into()]).is_err());
+    }
+
+    #[test]
+    fn one_refused_parameter_in_a_batch_does_not_stop_the_others() {
+        let (st, _) = counted_state("sim");
+        let shared = Shared::default();
+        shared.set_rules(vec![
+            rule(40, "root\\app\\delay\\fdbk", 0.0, 100.0),
+            rule(41, "root\\sys\\key", 0.0, 100.0), // became invalid after it was set
+        ]);
+        shared.on_message(&[0xB0, 40, 127]);
+        shared.on_message(&[0xB0, 41, 127]);
+        let out = run(&shared, &st);
+        assert!(out
+            .iter()
+            .any(|o| matches!(o, Out::Changes(c) if c.len() == 1)));
+        assert!(out.iter().any(|o| matches!(o, Out::Error(_))));
+        assert_eq!(value(&st, "root\\app\\delay\\fdbk").as_f64(), Some(100.0));
+    }
+
+    #[test]
+    fn write_many_reports_each_item_and_respects_the_editing_lock() {
+        let (st, _) = counted_state("sim");
+        let items = vec![
+            ("root\\app\\delay\\fdbk".to_string(), json!(20.0)),
+            ("root\\app\\reverb\\mix".to_string(), json!(0.25)),
+        ];
+        let mut g = st.0.lock().unwrap();
+        g.as_mut().unwrap().editing = false;
+        let r = write_many_in(g.as_mut(), &items);
+        assert!(r
+            .iter()
+            .all(|x| matches!(x, Err(e) if e.contains("editing"))));
+        g.as_mut().unwrap().editing = true;
+        let r = write_many_in(g.as_mut(), &items);
+        assert!(r.iter().all(Result::is_ok));
+        assert!(write_many_in(None, &items)
+            .iter()
+            .all(|x| matches!(x, Err(e) if e == "not connected")));
     }
 
     // ---- the worker thread and the commands, on Tauri's mock runtime ----

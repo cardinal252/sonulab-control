@@ -846,3 +846,153 @@ fn list_probes_send_the_read_only_list_verb_with_or_without_a_number() {
     c.list_raw(Some(7)).unwrap();
     assert_eq!(c.into_inner().0, ["list", "list 7"]);
 }
+
+#[test]
+fn several_writes_go_in_one_frame_and_each_is_checked_and_recorded() {
+    let fx = include_str!("../../../../tests/fixtures/pro_tree.txt");
+    let mut c = Client::new(SimDevice::from_browse(fx).unwrap());
+    let mut t = c.browse("root").unwrap();
+    let before = c.transport.frames_handled;
+    let items = vec![
+        ("root\\app\\delay\\fdbk".to_string(), Value::from(33.0)),
+        ("root\\app\\gate\\on_off".to_string(), Value::from("ON")),
+        ("root\\app\\nope\\x".to_string(), Value::from(1.0)), // unknown: refused before sending
+        ("root\\app\\delay\\fdbk".to_string(), Value::from(50.0)), // twice in one batch
+        ("root\\sys\\key".to_string(), Value::from("x")),     // protected
+    ];
+    let r = c.write_many_checked(&mut t, &items).unwrap();
+    assert_eq!(c.transport.frames_handled, before + 1, "one frame for all");
+    assert_eq!(r[0].as_ref().unwrap().as_f64(), Some(33.0));
+    assert_eq!(r[1].as_ref().unwrap(), "ON");
+    assert!(r[2].is_err());
+    assert!(matches!(&r[3], Err(Error::Rejected(m)) if m.contains("twice")));
+    assert!(matches!(r[4], Err(Error::Rejected(_))));
+    assert_eq!(
+        t.get("root\\app\\delay\\fdbk").unwrap().value.as_f64(),
+        Some(33.0)
+    );
+    // the pedal (here the simulator) holds what was recorded
+    assert_eq!(
+        c.read_value("root\\app\\delay\\fdbk").unwrap().as_f64(),
+        Some(33.0)
+    );
+}
+
+#[test]
+fn a_batch_of_nothing_valid_sends_nothing_and_a_long_one_is_split_into_frames() {
+    let fx = include_str!("../../../../tests/fixtures/pro_tree.txt");
+    let mut c = Client::new(SimDevice::from_browse(fx).unwrap());
+    let mut t = c.browse("root").unwrap();
+    let browsed = c.transport.frames_handled;
+    let bad = vec![("root\\sys\\key".to_string(), Value::from("x"))];
+    assert!(c.write_many_checked(&mut t, &bad).unwrap()[0].is_err());
+    assert!(c.write_many_checked(&mut t, &[]).unwrap().is_empty());
+    assert_eq!(c.transport.frames_handled, browsed);
+    // more parameters than one frame holds: every one is still written
+    let floats: Vec<String> = t
+        .iter()
+        .filter(|n| {
+            n.path.starts_with("root\\app\\")
+                && matches!(n.kind, crate::node::Kind::Float { .. })
+                && !n.is_read_only()
+        })
+        .map(|n| n.path.clone())
+        .take(MAX_BATCH + 4)
+        .collect();
+    assert_eq!(floats.len(), MAX_BATCH + 4);
+    let items: Vec<(String, Value)> = floats
+        .iter()
+        .map(|p| {
+            let Some(crate::node::Kind::Float { min, .. }) = t.get(p).map(|n| n.kind.clone())
+            else {
+                unreachable!()
+            };
+            (p.clone(), Value::from(min))
+        })
+        .collect();
+    let r = c.write_many_checked(&mut t, &items).unwrap();
+    assert!(r.iter().all(|x| x.is_ok()), "{r:?}");
+    assert_eq!(c.transport.frames_handled, browsed + 2);
+}
+
+#[test]
+fn an_unanswered_or_refused_line_in_a_batch_fails_only_that_item() {
+    let fx = include_str!("../../../../tests/fixtures/pro_tree.txt");
+    let mut t = Client::new(SimDevice::from_browse(fx).unwrap())
+        .browse("root")
+        .unwrap();
+    let reply =
+        "root\\app\\gate\\on_off:{\"value\":\"ON\"}\r\nroot\\app\\delay\\fdbk:{\"error\":\"no\"}";
+    let mut c = Client::new(Canned(reply.into()));
+    let items = vec![
+        ("root\\app\\gate\\on_off".to_string(), Value::from("ON")),
+        ("root\\app\\delay\\fdbk".to_string(), Value::from(10.0)),
+        ("root\\app\\reverb\\mix".to_string(), Value::from(0.5)),
+    ];
+    let r = c.write_many_checked(&mut t, &items).unwrap();
+    assert_eq!(r[0].as_ref().unwrap(), "ON");
+    assert!(matches!(&r[1], Err(Error::Protocol(m)) if m.contains("device error")));
+    assert!(matches!(&r[2], Err(Error::NotFound(_))));
+    // a refused or missing line does not change the recorded value
+    assert_ne!(
+        t.get("root\\app\\delay\\fdbk").unwrap().value.as_f64(),
+        Some(10.0)
+    );
+}
+
+#[test]
+fn several_reads_are_one_frame_and_a_glued_reply_is_understood() {
+    let fx = include_str!("../../../../tests/fixtures/pro_tree.txt");
+    let mut c = Client::new(SimDevice::from_browse(fx).unwrap());
+    let mut t = c.browse("root").unwrap();
+    let before = c.transport.frames_handled;
+    let paths: Vec<String> = [
+        "root\\app\\delay\\fdbk",
+        "root\\app\\nope\\x",
+        "root\\app\\reverb\\mix",
+    ]
+    .map(String::from)
+    .to_vec();
+    let v = c.read_values(&paths).unwrap();
+    assert_eq!(c.transport.frames_handled, before + 1);
+    assert!(v[0].is_some() && v[1].is_none() && v[2].is_some());
+    assert_eq!(v[0].as_ref(), Some(&t.get(&paths[0]).unwrap().value));
+    // refresh several paths: only what differs is reported, in one frame
+    c.write("root\\app\\delay\\fdbk", &Value::from(77.0))
+        .unwrap();
+    let before = c.transport.frames_handled;
+    let ch = c.refresh_paths_changes(&mut t, &paths).unwrap();
+    assert_eq!(c.transport.frames_handled, before + 1);
+    assert_eq!(ch.len(), 1);
+    assert_eq!(ch[0].0, paths[0]);
+    // the pedal runs read answers together with no CRLF: every one still counts
+    let glued = "root\\app\\delay\\fdbk:{\"value\":12.5}root\\app\\reverb\\mix:{\"value\":0.5}";
+    let mut c = Client::new(Canned(glued.into()));
+    let v = c
+        .read_values(
+            &paths[..1]
+                .iter()
+                .chain(&paths[2..])
+                .cloned()
+                .collect::<Vec<_>>(),
+        )
+        .unwrap();
+    assert_eq!(v[0].as_ref().and_then(Value::as_f64), Some(12.5));
+    assert_eq!(v[1].as_ref().and_then(Value::as_f64), Some(0.5));
+    let ch = c
+        .refresh_paths_changes(&mut t, &[paths[0].clone(), paths[2].clone()])
+        .unwrap();
+    assert_eq!(ch.len(), 2, "{ch:?}");
+    // control characters in a path never reach the transport
+    assert!(c.read_values(&["root\r\nwrite x".into()]).is_err());
+}
+
+#[test]
+fn info_reads_name_version_and_id_in_one_frame() {
+    let fx = include_str!("../../../../tests/fixtures/pro_tree.txt");
+    let mut c = Client::new(SimDevice::from_browse(fx).unwrap());
+    let n = c.transport.frames_handled;
+    let i = c.info().unwrap();
+    assert_eq!(c.transport.frames_handled, n + 1);
+    assert!(!i.name.is_empty() && !i.version.is_empty());
+}

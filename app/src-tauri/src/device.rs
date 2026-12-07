@@ -434,6 +434,67 @@ pub(crate) fn write_in(
     })
 }
 
+/// Write several parameters, one result per item and in order. Each goes through the same gate, editing lock and
+/// validation as [`write_in`]; the ones that pass are sent in a single frame when the connection may do that
+/// (`WriteKind::ValueBatch`, allowed on every connection since 2026-12-07), else one at a time. A link failure fails every item that was
+/// in flight and marks the link broken, as `write_in` does.
+pub(crate) fn write_many_in(
+    session: Option<&mut Session>,
+    items: &[(String, Value)],
+) -> Vec<Result<ValueChange, String>> {
+    let Some(s) = session else {
+        return items.iter().map(|_| Err("not connected".into())).collect();
+    };
+    let batch =
+        items.len() > 1 && hardware_write_allowed(&s.source, WriteKind::ValueBatch, "").is_ok();
+    if !batch {
+        return items
+            .iter()
+            .map(|(p, v)| write_in(Some(&mut *s), p, v))
+            .collect();
+    }
+    let mut results: Vec<Option<Result<ValueChange, String>>> =
+        items.iter().map(|_| None).collect();
+    let mut send: Vec<usize> = Vec::new();
+    for (i, (path, _)) in items.iter().enumerate() {
+        let allowed = hardware_write_allowed(&s.source, WriteKind::Value, path).and_then(|()| {
+            if path != TUNER_ON && path != TUNER_REF {
+                require_editing(s)
+            } else {
+                Ok(())
+            }
+        });
+        match allowed {
+            Ok(()) => send.push(i),
+            Err(e) => results[i] = Some(Err(e)),
+        }
+    }
+    let list: Vec<(String, Value)> = send.iter().map(|&i| items[i].clone()).collect();
+    match s.client.write_many_checked(&mut s.tree, &list) {
+        Ok(done) => {
+            for (&i, r) in send.iter().zip(done) {
+                results[i] = Some(match r {
+                    Ok(value) => Ok(ValueChange {
+                        path: items[i].0.clone(),
+                        value,
+                    }),
+                    Err(e) => Err(err(e)),
+                });
+            }
+        }
+        Err(e) => {
+            let msg = note_link(s, e);
+            for &i in &send {
+                results[i] = Some(Err(msg.clone()));
+            }
+        }
+    }
+    results
+        .into_iter()
+        .map(|r| r.unwrap_or_else(|| Err("not sent".into())))
+        .collect()
+}
+
 /// Give the pedal a Wi-Fi network. Allowed on the pedal (the one `root\sys` exception, see
 /// `hardware_write_allowed`); editing must be on. The name and password are validated, sent, and never stored or echoed.
 pub(crate) fn join_wifi_in(
@@ -468,6 +529,46 @@ pub async fn wifi_state<R: Runtime>(app: AppHandle<R>) -> Result<String, String>
 pub(crate) fn wifi_state_in(session: Option<&mut Session>) -> Result<String, String> {
     let s = session.ok_or("not connected")?;
     s.client.wifi_state().map_err(|e| note_link(s, e))
+}
+
+/// One parameter of a `write_values` call.
+#[derive(serde::Deserialize, Debug, Clone)]
+pub struct WriteItem {
+    pub path: String,
+    pub value: Value,
+}
+
+/// What became of one item of `write_values`: the device's value, or why it was not written.
+#[derive(Serialize, Debug, Clone)]
+pub struct WriteOutcome {
+    pub change: Option<ValueChange>,
+    pub error: Option<String>,
+}
+
+/// Write several parameters at once (templates, undo, A/B compare): one answer per item, in order, one failing does
+/// not stop the others, and where the connection allows it they travel as one message to the pedal.
+#[tauri::command]
+pub async fn write_values<R: Runtime>(
+    items: Vec<WriteItem>,
+    app: AppHandle<R>,
+) -> Result<Vec<WriteOutcome>, String> {
+    with_session(app, move |s| {
+        let list: Vec<(String, Value)> = items.into_iter().map(|i| (i.path, i.value)).collect();
+        Ok(write_many_in(s, &list)
+            .into_iter()
+            .map(|r| match r {
+                Ok(change) => WriteOutcome {
+                    change: Some(change),
+                    error: None,
+                },
+                Err(e) => WriteOutcome {
+                    change: None,
+                    error: Some(e),
+                },
+            })
+            .collect())
+    })
+    .await
 }
 
 /// Write one parameter. Only float/enum/simple item nodes outside `root\sys` and

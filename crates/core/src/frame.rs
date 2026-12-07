@@ -88,6 +88,32 @@ pub fn split_lines(frame: &str) -> Vec<&str> {
     }
 }
 
+/// Split a reply to several `read` lines into its `path:json` records. The pedal puts a CRLF after a write's echo but
+/// runs consecutive read answers together (`...:{"value":1}root\\app\\x:{"value":2}`, seen on firmware 2.5.3 over USB
+/// 2026-12-07), so each line is also cut where a value ends and a path begins: `}root\` followed by anything but a
+/// second backslash (inside a JSON string a backslash is always doubled, so that cannot be part of a value). Use it
+/// only for read replies; `browse` lines carry descriptions and are split by [`split_lines`] alone.
+pub fn split_records(frame: &str) -> Vec<&str> {
+    const GLUE: &str = "}root\\";
+    let mut out = Vec::new();
+    for line in split_lines(frame) {
+        let (mut start, mut from) = (0, 0);
+        while let Some(off) = line[from..].find(GLUE) {
+            let brace = from + off;
+            let after = brace + GLUE.len();
+            from = after;
+            if line[after..].starts_with('\\') {
+                continue;
+            }
+            out.push(&line[start..=brace]);
+            start = brace + 1;
+            from = start;
+        }
+        out.push(&line[start..]);
+    }
+    out
+}
+
 /// Split `path:json` at the first colon. Node names never contain colons.
 pub fn split_path_json(line: &str) -> (&str, Option<&str>) {
     match line.find(':') {
@@ -137,6 +163,30 @@ fn fill_empty_values(json: &str) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn read_answers_run_together_are_cut_at_each_path() {
+        let glued =
+            "root\\app\\a:{\"value\":1.0}root\\app\\b:{\"value\":\"x\"}root\\app\\c:{\"value\":3}";
+        assert_eq!(
+            split_records(glued),
+            [
+                "root\\app\\a:{\"value\":1.0}",
+                "root\\app\\b:{\"value\":\"x\"}",
+                "root\\app\\c:{\"value\":3}"
+            ]
+        );
+        // CRLF-separated and mixed replies, and an empty frame
+        assert_eq!(split_records("a:{}\r\nb:{}"), ["a:{}", "b:{}"]);
+        assert_eq!(
+            split_records("root\\a:{}root\\b:{}\r\nroot\\c:{}"),
+            ["root\\a:{}", "root\\b:{}", "root\\c:{}"]
+        );
+        assert_eq!(split_records(""), Vec::<&str>::new());
+        // a string value that happens to hold `}root\\` (escaped, as JSON must) is not cut
+        let tricky = "root\\n:{\"value\":\"a}root\\\\b\"}";
+        assert_eq!(split_records(tricky), [tricky]);
+    }
+
     use super::*;
 
     #[test]

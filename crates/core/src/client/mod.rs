@@ -1,5 +1,5 @@
 use crate::error::{Error, Result};
-use crate::frame::{lenient_json, split_lines, split_path_json};
+use crate::frame::{lenient_json, split_lines, split_path_json, split_records};
 use crate::node::Tree;
 use serde_json::Value;
 
@@ -77,12 +77,51 @@ impl<T: Transport> Client<T> {
         Err(Error::NotFound(path.to_string()))
     }
 
+    /// Read several single values in as few frames as possible (up to [`MAX_BATCH`] `read` lines each): one answer per
+    /// path, in order, `None` where the pedal said nothing about it. A container read with nothing changed also
+    /// answers nothing, so use this for leaf nodes. The outer `Err` is a transport failure.
+    pub fn read_values(&mut self, paths: &[String]) -> Result<Vec<Option<Value>>> {
+        for p in paths {
+            check_path(p)?;
+        }
+        let mut out = Vec::with_capacity(paths.len());
+        for chunk in paths.chunks(MAX_BATCH) {
+            let lines: Vec<String> = chunk.iter().map(|p| format!("read {p}")).collect();
+            let resp = self.transport.request(&lines)?;
+            let records = split_records(&resp);
+            for path in chunk {
+                let found = records.iter().find_map(|r| {
+                    let (p, json) = split_path_json(r);
+                    (p == path).then(|| json.unwrap_or("null"))
+                });
+                out.push(match found {
+                    Some(json) => Some(
+                        lenient_json(json)?
+                            .get("value")
+                            .cloned()
+                            .unwrap_or(Value::Null),
+                    ),
+                    None => None,
+                });
+            }
+        }
+        Ok(out)
+    }
+
     pub fn info(&mut self) -> Result<DeviceInfo> {
-        let text = |v: Value| v.as_str().unwrap_or("").to_string();
+        let paths = ["root\\sys\\_name", "root\\sys\\_ver", "root\\sys\\_id"].map(String::from);
+        let mut v = self.read_values(&paths)?.into_iter();
+        let mut text = |p: &str| -> Result<String> {
+            let got = v
+                .next()
+                .flatten()
+                .ok_or_else(|| Error::NotFound(p.into()))?;
+            Ok(got.as_str().unwrap_or("").to_string())
+        };
         Ok(DeviceInfo {
-            name: text(self.read_value("root\\sys\\_name")?),
-            version: text(self.read_value("root\\sys\\_ver")?),
-            id: text(self.read_value("root\\sys\\_id")?),
+            name: text(&paths[0])?,
+            version: text(&paths[1])?,
+            id: text(&paths[2])?,
         })
     }
 
@@ -125,6 +164,25 @@ impl<T: Transport> Client<T> {
         check_path(path)?;
         let resp = self.transport.request(&[format!("read {path}")])?;
         tree.apply_values_changes(&resp)
+    }
+
+    /// Like [`Client::refresh_changes`] for several paths at once: one frame of `read` lines instead of one round trip
+    /// each (Live mode's four dials: about 21 ms instead of about 80). Returns every changed `(path, new value)`.
+    pub fn refresh_paths_changes(
+        &mut self,
+        tree: &mut Tree,
+        paths: &[String],
+    ) -> Result<Vec<(String, Value)>> {
+        for p in paths {
+            check_path(p)?;
+        }
+        let mut changed = Vec::new();
+        for chunk in paths.chunks(MAX_BATCH) {
+            let lines: Vec<String> = chunk.iter().map(|p| format!("read {p}")).collect();
+            let resp = self.transport.request(&lines)?;
+            changed.extend(tree.apply_values_changes(&resp)?);
+        }
+        Ok(changed)
     }
 
     /// Validate against `tree` (see [`Tree::validate_write`]), write, record the value the
@@ -176,24 +234,82 @@ impl<T: Transport> Client<T> {
         Ok(vec![(crate::chain::ROUTER.to_string(), held)])
     }
 
+    /// Write several values in as few frames as possible (one frame of up to [`MAX_BATCH`] `write` lines each),
+    /// validating every one first like [`Client::write_checked`]. The outer `Err` is a transport failure (nothing
+    /// is known about the lines sent); otherwise there is one result per item, in order: a value that failed
+    /// validation is never sent, one the pedal did not echo is `NotFound`, one it answered with an error is
+    /// `Protocol`, and a path that appears twice is sent once (its later entries are rejected). Each value the
+    /// device confirms is recorded in `tree`.
+    pub fn write_many_checked(
+        &mut self,
+        tree: &mut Tree,
+        items: &[(String, Value)],
+    ) -> Result<Vec<Result<Value>>> {
+        let mut results: Vec<Option<Result<Value>>> = items.iter().map(|_| None).collect();
+        let mut send: Vec<(usize, Value)> = Vec::new();
+        for (i, (path, value)) in items.iter().enumerate() {
+            if items[..i].iter().any(|(p, _)| p == path) {
+                results[i] = Some(Err(Error::Rejected(format!(
+                    "{path}: written twice in one batch"
+                ))));
+                continue;
+            }
+            match check_path(path).and_then(|()| tree.validate_write(path, value)) {
+                Ok(v) => send.push((i, v)),
+                Err(e) => results[i] = Some(Err(e)),
+            }
+        }
+        for chunk in send.chunks(MAX_BATCH) {
+            let lines: Vec<String> = chunk
+                .iter()
+                .map(|(i, v)| write_line(&items[*i].0, v))
+                .collect();
+            let resp = self.transport.request(&lines)?;
+            for (i, _) in chunk {
+                let path = &items[*i].0;
+                let r = write_reply(&resp, path);
+                if let Ok(v) = &r {
+                    tree.set_value(path, v.clone());
+                }
+                results[*i] = Some(r);
+            }
+        }
+        Ok(results
+            .into_iter()
+            .map(|r| r.unwrap_or_else(|| Err(Error::Protocol("not sent".into()))))
+            .collect())
+    }
+
     /// Write a value without validation; returns the value the device reports afterwards.
     /// Prefer [`Client::write_checked`].
     pub fn write(&mut self, path: &str, value: &Value) -> Result<Value> {
         check_path(path)?;
-        let line = format!("write {path}:{}", serde_json::json!({ "value": value }));
-        let resp = self.transport.request(&[line])?;
-        for l in split_lines(&resp) {
-            let (p, json) = split_path_json(l);
-            if p == path {
-                let v: Value = lenient_json(json.unwrap_or("null"))?;
-                if let Some(e) = v.get("error") {
-                    return Err(Error::Protocol(format!("device error for {path}: {e}")));
-                }
-                return Ok(v.get("value").cloned().unwrap_or(Value::Null));
-            }
-        }
-        Err(Error::NotFound(path.to_string()))
+        let resp = self.transport.request(&[write_line(path, value)])?;
+        write_reply(&resp, path)
     }
+}
+
+/// How many `write` lines go in one frame. A bridge sweep touches a handful of parameters; this keeps a frame
+/// (and the pedal's reply) small however many rules a user has.
+pub const MAX_BATCH: usize = 16;
+
+fn write_line(path: &str, value: &Value) -> String {
+    format!("write {path}:{}", serde_json::json!({ "value": value }))
+}
+
+/// The value the device reports for `path` in a reply to `write` lines.
+fn write_reply(resp: &str, path: &str) -> Result<Value> {
+    for l in split_lines(resp) {
+        let (p, json) = split_path_json(l);
+        if p == path {
+            let v: Value = lenient_json(json.unwrap_or("null"))?;
+            if let Some(e) = v.get("error") {
+                return Err(Error::Protocol(format!("device error for {path}: {e}")));
+            }
+            return Ok(v.get("value").cloned().unwrap_or(Value::Null));
+        }
+    }
+    Err(Error::NotFound(path.to_string()))
 }
 
 #[cfg(test)]

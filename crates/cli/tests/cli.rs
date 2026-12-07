@@ -552,3 +552,33 @@ fn a_node_the_pedal_does_not_have_is_an_error_not_a_crash() {
     assert_eq!(o.status.code(), Some(1));
     assert!(text(&o.stderr).starts_with("error: "));
 }
+
+#[test]
+fn latency_batch_compares_one_frame_with_single_writes_and_restores_the_values() {
+    let addr = serve();
+    let (a, b) = ("root\\app\\reverb\\mix", "root\\app\\delay\\fdbk");
+    let before = [a, b].map(|p| text(&ctl(&["--wifi", &addr, "read", p]).stdout));
+    // refused without both flags
+    let o = ctl(&["--wifi", &addr, "--allow-write", "latency-batch", "3", a, b]);
+    assert_eq!(o.status.code(), Some(3));
+    let o = ctl(&[
+        "--wifi",
+        &addr,
+        "--allow-write",
+        "--experimental",
+        "latency-batch",
+        "4",
+        a,
+        b,
+    ]);
+    let out = text(&o.stdout);
+    assert!(o.status.success(), "{out} {}", text(&o.stderr));
+    assert!(
+        out.contains("one frame median") && out.contains("restored: [true, true]"),
+        "{out}"
+    );
+    assert_eq!(
+        [a, b].map(|p| text(&ctl(&["--wifi", &addr, "read", p]).stdout)),
+        before
+    );
+}
