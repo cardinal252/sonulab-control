@@ -11,6 +11,7 @@
   import MidiBridge from "./MidiBridge.svelte";
   import MidiTest from "./MidiTest.svelte";
   import WifiCard from "./WifiCard.svelte";
+  import PortableBackup from "./PortableBackup.svelte";
   import { models } from "../lib/models.svelte";
   import { librarySheet } from "../lib/librarysheet.svelte";
   import Switch from "./Switch.svelte";
@@ -120,6 +121,7 @@
               <div class="act"><button type="button" data-testid="backup-restore" onclick={() => librarySheet.show("library")}>Restore from a backup file…</button></div>
             {/if}
           </div><p class="note">Reads every preset in turn (nothing on the pedal is changed), then goes back to the preset you had and saves one <code>.stompbackup.json</code> file wherever you choose (you are asked once it has been read). Needs no unsaved edits. To restore, import the file in the Library: its presets become snapshots you can apply to a preset or create as new presets (not on a real pedal yet; see the write policy).</p></div>
+          {#if store.devMode}<div><h3>Whole setup</h3><div class="card"><PortableBackup /></div><p class="note">Development feature, not yet tried on a real pedal. One <code>.stompbundle.json</code> file with your Library snapshots and notes, setlists with their notes and PDFs, MIDI bridge rules, model and IR notes and effect templates, and optionally every pedal preset. It lists what it holds and what it leaves out. To restore, you see a preview first; nothing is replaced and nothing is written to the pedal. The files above still work on their own.</p></div>{/if}
           <div><h3>Models and IRs</h3><div class="card"><div class="act"><button type="button" data-testid="open-models" onclick={() => models.show("library")}>Manage models and IRs…</button></div></div><p class="note">Browse and download from TONE3000 into a library on this computer, and see what the pedal holds.</p></div>
         {:else if store.settingsSection === 6}
           <div class="appearance">

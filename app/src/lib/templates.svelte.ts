@@ -68,6 +68,14 @@ export class Templates {
     this.error = err;
     return n;
   }
+  /** Replace the whole list and keep it (a portable-backup restore); false, with the old list back, when storage refused. */
+  replaceEntries(items: TemplateEntry[]): boolean {
+    const prev = this.entries;
+    this.entries = items;
+    if (this.#persist()) return true;
+    this.entries = prev;
+    return false;
+  }
   delete(id: string) {
     this.entries = this.entries.filter((e) => e.id !== id);
     this.#persist();
