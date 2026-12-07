@@ -9,6 +9,7 @@
 ### Fixed
 - Firmware 2.5.3 over USB runs consecutive `read` answers together on one line; they are now split into their records, so refreshes and Live no longer miss values. Not tried over Wi-Fi or Bluetooth.
 - A Svelte warning about the transport list in the footer.
+- The main poll of the pedal pauses while the window is hidden, and the tuner skips redraws when nothing changed, so a background window no longer keeps talking to the pedal.
 
 ### Known gaps
 - If the connection fails part way through a batch of more than 16 writes, the whole batch is reported as failed although the first 16 were sent (the link is marked broken either way).
