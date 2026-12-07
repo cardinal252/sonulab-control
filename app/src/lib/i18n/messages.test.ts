@@ -5,15 +5,17 @@ import { nl } from "./nl";
 import { it as itLang } from "./it";
 import { fr } from "./fr";
 import { es } from "./es";
+import { cs } from "./cs";
 import { detect, format, pluralText, pseudo } from "./core";
 
 const placeholders = (s: string) => [...s.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort();
-const LANGS = { de, nl, it: itLang, fr, es } as const;
+const LANGS = { de, nl, it: itLang, fr, es, cs } as const;
 
 describe("message dictionaries", () => {
   for (const [name, dict] of Object.entries(LANGS)) {
     it(`${name} has exactly the English keys`, () => {
-      expect(Object.keys(dict).sort()).toEqual(Object.keys(en).sort());
+      const own = Object.keys(dict).filter((k) => !(name === "cs" && k.endsWith(".few")));
+      expect(own.sort()).toEqual(Object.keys(en).sort());
     });
     it(`${name} keeps every {placeholder} of the English text`, () => {
       for (const k of Object.keys(en) as (keyof typeof en)[]) expect([k, placeholders(dict[k])]).toEqual([k, placeholders(en[k])]);
@@ -22,6 +24,14 @@ describe("message dictionaries", () => {
       for (const v of Object.values(dict)) expect(v.trim()).not.toBe("");
     });
   }
+  it("cs has a .few form for every .one plural, with the same placeholders", () => {
+    const d = cs as Record<string, string>;
+    for (const k of Object.keys(en).filter((k) => k.endsWith(".one"))) {
+      const few = k.replace(/\.one$/, ".few");
+      expect(d[few], few).toBeTruthy();
+      expect([few, placeholders(d[few])]).toEqual([few, placeholders(d[k])]);
+    }
+  });
   it("every key used as t(\"…\") in the source exists in English", () => {
     const files = import.meta.glob(["../../**/*.svelte", "../../**/*.ts", "!../../**/*.test.ts"], { query: "?raw", import: "default", eager: true }) as Record<string, string>;
     const used = new Set<string>();
@@ -42,6 +52,7 @@ describe("helpers", () => {
     expect(detect(["fr-FR", "nl-BE"])).toBe("fr");
     expect(detect(["fr-CA"])).toBe("fr");
     expect(detect(["es-MX"])).toBe("es");
+    expect(detect(["cs-CZ"])).toBe("cs");
     expect(detect(["pt"])).toBe("en");
     expect(detect([])).toBe("en");
   });
@@ -57,5 +68,7 @@ describe("helpers", () => {
     expect(pluralText({}, fb, "n", 2, "en")).toBe("{count} songs");
     expect(pluralText({ "n.other": "x" } as never, fb, "n", 1, "de")).toBe("x");
     expect(pluralText({}, {} as never, "n", 1, "en")).toBe("n");
+    const cz = { "n.one": "1", "n.few": "few", "n.other": "other" } as never;
+    expect([1, 2, 4, 5, 0].map((n) => pluralText(cz, fb, "n", n, "cs"))).toEqual(["1", "few", "few", "other", "other"]);
   });
 });

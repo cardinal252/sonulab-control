@@ -2,10 +2,10 @@
 import type { Messages } from "./en";
 
 export type Params = Record<string, string | number>;
-export type Locale = "en" | "de" | "nl" | "it" | "fr" | "es" | "pseudo";
-export const LOCALES: Locale[] = ["en", "de", "nl", "it", "fr", "es", "pseudo"];
+export type Locale = "en" | "de" | "nl" | "it" | "fr" | "es" | "cs" | "pseudo";
+export const LOCALES: Locale[] = ["en", "de", "nl", "it", "fr", "es", "cs", "pseudo"];
 /** The BCP 47 tag used for `<html lang>` and `Intl` (the pseudo-locale formats as English). */
-export const TAG: Record<Locale, string> = { en: "en", de: "de", nl: "nl", it: "it", fr: "fr", es: "es", pseudo: "en" };
+export const TAG: Record<Locale, string> = { en: "en", de: "de", nl: "nl", it: "it", fr: "fr", es: "es", cs: "cs", pseudo: "en" };
 
 /** Replace `{name}` with params[name]; a placeholder with no parameter is left as written so the gap is visible. */
 export function format(template: string, params?: Params): string {
@@ -24,7 +24,7 @@ export function pluralText(dict: Partial<Messages>, fallback: Messages, key: str
 export function detect(languages: readonly string[]): Locale {
   for (const l of languages) {
     const base = l.toLowerCase().split("-")[0];
-    if (base === "de" || base === "nl" || base === "it" || base === "fr" || base === "es" || base === "en") return base;
+    if (base === "de" || base === "nl" || base === "it" || base === "fr" || base === "es" || base === "cs" || base === "en") return base;
   }
   return "en";
 }

@@ -7,12 +7,13 @@ import { nl } from "./i18n/nl";
 import { it } from "./i18n/it";
 import { fr } from "./i18n/fr";
 import { es } from "./i18n/es";
+import { cs } from "./i18n/cs";
 import { LOCALES, TAG, detect, format, pluralText, pseudo, type Locale, type Params } from "./i18n/core";
 import { getPref, setPref } from "./prefs";
 
 export type { Locale, MessageKey, Params };
 export { LOCALES };
-const DICTS: Record<Exclude<Locale, "pseudo">, Messages> = { en, de, nl, it, fr, es };
+const DICTS: Record<Exclude<Locale, "pseudo">, Messages> = { en, de, nl, it, fr, es, cs };
 
 /** What the picker stores: a language, or "auto" to follow the browser or system. */
 export type LocaleChoice = Locale | "auto";
@@ -58,7 +59,7 @@ export function tn(key: string, count: number, params?: Params): string {
   return format(loc === "pseudo" ? pseudo(raw) : raw, { count: fmtNumber(count), ...params });
 }
 
-/** A number in the current language's style (decimal comma in German, Dutch and Italian). */
+/** A number in the current language's style (decimal comma in German, Dutch, Italian and Czech). */
 export function fmtNumber(n: number, opts?: Intl.NumberFormatOptions): string {
   return new Intl.NumberFormat(TAG[i18n.locale], opts).format(n);
 }
