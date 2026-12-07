@@ -55,10 +55,14 @@
     <button type="button" class="icon" aria-label="Settings" data-testid="open-settings" onclick={() => store.openSettings()}>
       <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.2 4.6 L10.6 1.9 L13.4 1.9 L13.8 4.6 L16.0 5.5 L18.2 3.9 L20.1 5.8 L18.5 8.0 L19.4 10.2 L22.1 10.6 L22.1 13.4 L19.4 13.8 L18.5 16.0 L20.1 18.2 L18.2 20.1 L16.0 18.5 L13.8 19.4 L13.4 22.1 L10.6 22.1 L10.2 19.4 L8.0 18.5 L5.8 20.1 L3.9 18.2 L5.5 16.0 L4.6 13.8 L1.9 13.4 L1.9 10.6 L4.6 10.2 L5.5 8.0 L3.9 5.8 L5.8 3.9 L8.0 5.5Z" /><circle cx="12" cy="12" r="3" /></svg>
     </button>
-    <button type="button" class="pill-btn" class:primary={store.dirty} disabled={!store.dirty} data-testid="save"
-      title={store.canSave ? "Save the current state into this preset" : "Saving is only available in the simulator for now"}
-      onclick={() => store.savePreset()}>Save</button>
-    <button type="button" class="pill-btn" onclick={() => store.requestDisconnect()}>Disconnect</button>
+    <button type="button" class="icon save" class:dirty={store.dirty} disabled={!store.dirty} aria-label="Save" data-testid="save"
+      title={store.canSave ? (store.dirty ? "Save the current state into this preset" : "Save (no unsaved changes)") : "Saving is only available in the simulator for now"}
+      onclick={() => store.savePreset()}>
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 3h11l4 4v13a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z" /><path d="M8 3v5h7V3" /><path d="M8 21v-7h8v7" /></svg>
+    </button>
+    <button type="button" class="icon" aria-label="Disconnect" title="Disconnect" data-testid="disconnect" onclick={() => store.requestDisconnect()}>
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v9" /><path d="M6.4 6.6a8 8 0 1 0 11.2 0" /></svg>
+    </button>
   </div>
 </header>
 
@@ -67,6 +71,7 @@
   .left { flex: 1; display: flex; align-items: center; gap: 8px; }
   .right { flex: 1; display: flex; align-items: center; justify-content: flex-end; gap: 12px; }
   .mid { flex: none; display: flex; align-items: center; justify-content: center; gap: 4px; min-width: 0; }
+  .icon.save.dirty { color: var(--color-accent); background: var(--fill); }
   .icon { width: var(--size-touch); height: var(--size-touch); border-radius: var(--radius-control); display: grid; place-items: center; color: var(--muted); flex: none; }
   .icon:disabled { opacity: 0.35; }
   .ab { width: auto; min-width: var(--size-touch); padding: 0 8px; font-size: 12px; font-weight: 700; }

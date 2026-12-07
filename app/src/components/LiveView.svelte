@@ -61,7 +61,7 @@
 <div class="live" data-testid="live-view">
   <header>
     <span class="status"><i></i>{store.name} · live</span>
-    <span class="actions">{#if song}<button type="button" class="pill-btn" aria-pressed={notes} data-testid="live-notes-toggle" onclick={() => (notes = !notes)}>{notes ? "Controls" : "Notes"}</button>{/if}<button type="button" class="pill-btn" data-testid="live-tuner" onclick={() => store.openTuner()}>Tuner</button><button type="button" class="pill-btn primary" data-testid="live-done" onclick={() => store.exitLive()}>Done</button></span>
+    <span class="actions">{#if song}<button type="button" class="pill-btn" aria-pressed={notes} data-testid="live-notes-toggle" onclick={() => (notes = !notes)}>{notes ? "Controls" : "Notes"}</button>{/if}<button type="button" class="pill-btn iconbtn" data-testid="live-tuner" aria-label="Tuner" title="Tuner" onclick={() => store.openTuner()}><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3v7a4 4 0 0 0 8 0V3" /><path d="M12 14v7" /></svg></button><button type="button" class="pill-btn primary" data-testid="live-done" onclick={() => store.exitLive()}>Done</button></span>
   </header>
 
   {#if notes && song}
@@ -161,6 +161,7 @@
   .status { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
   .status i { width: 7px; height: 7px; border-radius: 50%; background: var(--color-success); }
   .actions { display: flex; gap: 8px; }
+  .iconbtn { display: inline-grid; place-items: center; width: var(--size-touch); padding: 0; }
   main { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; padding: 28px 40px 20px; gap: 28px; }
   .preset { text-align: center; }
   .sub { font-size: 14px; font-weight: 600; color: var(--muted); }

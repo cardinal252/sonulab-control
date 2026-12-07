@@ -177,7 +177,7 @@ describe("connected", () => {
   it("starts unlocked and can disconnect", async () => {
     await openDemo();
     expect(screen.getByTestId("edit-toggle").getAttribute("aria-pressed")).toBe("true");
-    await fireEvent.click(screen.getByText("Disconnect"));
+    await fireEvent.click(screen.getByTestId("disconnect"));
     await screen.findByTestId("connect-demo");
   });
 
@@ -236,7 +236,7 @@ describe("connected", () => {
   it("the padlock is unlocked again after disconnect and reconnect, even if it was locked", async () => {
     await openDemo();
     await fireEvent.click(screen.getByTestId("edit-toggle"));
-    await fireEvent.click(screen.getByText("Disconnect"));
+    await fireEvent.click(screen.getByTestId("disconnect"));
     await screen.findByTestId("connect-demo");
     await fireEvent.click(screen.getByTestId("connect-demo"));
     await screen.findByTestId("chain");
@@ -568,7 +568,7 @@ describe("presets (phase 2)", () => {
   });
   it("Save works in the simulator and says so", async () => {
     await editing();
-    await fireEvent.click(screen.getByText("Save"));
+    await fireEvent.click(screen.getByTestId("save"));
     await waitFor(() => expect(screen.getByTestId("notice").textContent).toContain("saved"));
   });
   it("a failed switch reverts and reports the error", async () => {
@@ -1424,11 +1424,11 @@ describe("unsaved changes", () => {
     expect(dlg.textContent).toContain("Reordering presets");
     await fireEvent.click(screen.getByTestId("unsaved-cancel"));
     expect(await p).toBeUndefined();
-    await fireEvent.click(screen.getByText("Disconnect"));
+    await fireEvent.click(screen.getByTestId("disconnect"));
     expect((await screen.findByRole("alertdialog")).textContent).toContain("Disconnecting");
     await fireEvent.click(screen.getByTestId("unsaved-cancel"));
     expect(store.status).toBe("connected");
-    await fireEvent.click(screen.getByText("Disconnect"));
+    await fireEvent.click(screen.getByTestId("disconnect"));
     await fireEvent.click(await screen.findByTestId("unsaved-discard"));
     await waitFor(() => expect(store.status).toBe("idle"));
     expect(store.dirty).toBe(false);

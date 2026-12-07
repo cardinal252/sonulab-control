@@ -9,7 +9,7 @@ const as = (src: string | null) => vi.spyOn(store, "source", "get").mockReturnVa
 
 describe("BottomBar transport controls", () => {
   for (const src of ["usb", "ble", "wifi"]) {
-    it(`marks ${src} as in use, with a word as well as colour`, () => {
+    it(`marks ${src} as in use: icon only on screen, the state in its accessible name`, () => {
       as(src);
       render(BottomBar);
       expect(screen.getByTestId("conn-icon").getAttribute("data-source")).toBe(src);
@@ -17,8 +17,19 @@ describe("BottomBar transport controls", () => {
       expect(b.getAttribute("data-state")).toBe("active");
       expect(b.getAttribute("aria-label")).toMatch(/in use/);
       expect((b as HTMLButtonElement).disabled).toBe(true);
+      expect(b.textContent?.trim()).toBe(""); // no wording beside the icon
+      expect(b.querySelector("svg")).not.toBeNull();
+      expect(b.className).toMatch(/\bactive\b/); // the in-use one is drawn as a solid disc
     });
   }
+  it("the Tuner is an icon button with an accessible name, like the edit lock", () => {
+    as("usb");
+    render(BottomBar);
+    const t = screen.getByTestId("tuner");
+    expect(t.getAttribute("aria-label")).toBe("Tuner");
+    expect(t.textContent?.trim()).toBe("");
+    expect(t.querySelector("svg")).not.toBeNull();
+  });
   it("shows none without a connection", () => {
     as(null);
     render(BottomBar);

@@ -62,13 +62,12 @@
               <path d="M2 9a15 15 0 0 1 20 0" /><path d="M5.5 12.5a10 10 0 0 1 13 0" /><path d="M9 16a5 5 0 0 1 6 0" /><path d="M12 19.5h.01" />
             {/if}
           </svg>
-          <span class="tn">{#if store.switching === t.id}Switching…{:else}{t.label}{/if}</span><span class="ts">{STATE_WORD[t.state]}</span>
         </button>
       {/each}
       {#if store.source === "sim"}<span class="demo" title="Demo (simulator)">Demo</span>{/if}
     </div>
   {/if}
-  <div class="lock"><button type="button" class="pill-btn tuner" data-testid="tuner" onclick={() => store.openTuner()}>Tuner</button><EditToggle /></div>
+  <div class="lock"><button type="button" class="tuner" data-testid="tuner" aria-label="Tuner" title="Tuner" onclick={() => store.openTuner()}><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3v7a4 4 0 0 0 8 0V3" /><path d="M12 14v7" /></svg></button><EditToggle /></div>
 </footer>
 
 <style>
@@ -77,25 +76,23 @@
   .grow { flex: 1; }
   .lock { margin-left: auto; display: flex; align-items: center; gap: 8px; }
   .src { display: inline-flex; align-items: center; gap: 4px; color: var(--muted); }
-  .tr { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 10px; border-radius: 99px; border: 1px solid transparent; color: var(--muted); font-size: 12px; white-space: nowrap; }
-  .tr .ts { font-size: 11px; opacity: 0.85; }
-  .tr.active { background: var(--fill); color: var(--color-success); border-color: var(--color-success); font-weight: 600; }
+  .tr { display: inline-flex; align-items: center; justify-content: center; min-width: 36px; min-height: 36px; padding: 0 8px; border-radius: 99px; border: 1px solid transparent; color: var(--muted); font-size: 12px; white-space: nowrap; }
+  /* the connection in use is a solid green disc; the others are outlines */
+  .tr.active { background: var(--color-success); color: var(--color-white); border-color: var(--color-success); }
   .tr.available { color: var(--color-accent); border-color: var(--color-accent); }
   .tr.unknown { border-style: dashed; border-color: var(--hairline); }
   .tr.unavailable, .tr.unsupported { opacity: 0.55; text-decoration: line-through; text-decoration-thickness: 1px; }
-  .tr.unavailable .ts, .tr.unsupported .ts, .tr.active .ts { text-decoration: none; display: inline-block; }
   .tr:disabled { cursor: default; }
+  /* Same size and look as the edit lock beside it */
+  .tuner { width: var(--size-touch); height: var(--size-touch); display: grid; place-items: center; border: 0; border-radius: var(--radius-control); background: transparent; color: var(--color-text-secondary); cursor: pointer; }
   .tr[aria-busy="true"] { opacity: 1; }
   .demo { font-size: 12px; padding: 2px 8px; border-radius: 99px; background: var(--fill); }
-  @media (max-width: 899px) { .tr .ts { display: none; } .tr { padding: 0 8px; } }
-  @media (max-width: 599px) { .tr .tn { display: none; } }
   .lbl { color: var(--muted); white-space: nowrap; }
   .ctl { flex: 1; min-width: 0; }
   .val { width: 56px; text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
   .tempo { display: flex; align-items: center; gap: 10px; }
   .val.t { width: auto; }
-  /* Tablet width: the state words go (the title and label still carry them) and the level slider gives way, so the Tuner and the lock stay on screen. */
-  @media (max-width: 1199px) { footer { gap: 16px; padding: 0 16px; } .tr .ts, .tr.active .ts, .tr.unavailable .ts, .tr.unsupported .ts { display: none; } .tr { padding: 0 8px; } .lvl { flex: 0 1 220px; } }
+  @media (max-width: 1199px) { footer { gap: 16px; padding: 0 16px; } .lvl { flex: 0 1 220px; } }
   @media (max-width: 899px) {
     footer { flex-direction: column; align-items: stretch; gap: 0; padding: 6px 16px; }
     .lvl { flex: none; }
