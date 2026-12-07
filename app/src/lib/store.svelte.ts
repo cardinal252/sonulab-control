@@ -23,6 +23,8 @@ import { KNOB_CONTROLLERS } from "./live";
 import { TunerLive, type View } from "./tunerlive.svelte";
 export { hardwareWritable } from "./policy";
 const POLL_MS = 1500;
+/** How often to look for other transports while connected (each look listens on the network for a few seconds). */
+export const TRANSPORT_LOOK_MS = 45_000;
 /** How long a notice stays on screen. */
 export const NOTICE_MS = 3000;
 /** At most this many notices show at once; the oldest goes first. */
@@ -249,6 +251,9 @@ class AppStore {
   #connAddress: string | undefined;
   /** What the last look for pedals found, and which transports it covered. */
   looked = $state<Looked>({ found: [], checked: false, bluetooth: false });
+  /** When the last look for other transports finished (ms since the epoch; 0 before one). */
+  lastLookAt = 0;
+  #looking = false;
   /** The transport being switched to; set from the click until the new connection is up or has failed. */
   switching = $state<Transport | null>(null);
   supportedSources = $state<string[]>(["usb", "ble", "wifi"]);
@@ -300,11 +305,17 @@ class AppStore {
 
   /** Look again for the pedal over each transport (Bluetooth only where the build scans it on its own). */
   async refreshTransports() {
-    if (this.status !== "connected" || this.source === "sim" || this.switching) return;
-    const bluetooth = this.source !== "ble" && (await api.bluetoothDefault()) === true;
-    const found = await api.scan(bluetooth).catch(() => null);
-    if (found === null || this.status !== "connected" || this.switching) return;
-    this.looked = { found, checked: true, bluetooth };
+    if (this.status !== "connected" || this.source === "sim" || this.switching || this.#looking) return;
+    this.#looking = true; // a look takes seconds: never start a second one on top of it
+    try {
+      const bluetooth = this.source !== "ble" && (await api.bluetoothDefault()) === true;
+      const found = await api.scan(bluetooth).catch(() => null);
+      if (found === null || this.status !== "connected" || this.switching) return;
+      this.looked = { found, checked: true, bluetooth };
+      this.lastLookAt = Date.now();
+    } finally {
+      this.#looking = false;
+    }
   }
 
   /**

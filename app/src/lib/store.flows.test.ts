@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import fx from "../../public/tree.json";
 import * as api from "./api";
 import * as blocks from "./blocks";
-import { LIVE_POLL_MS, LOCK_EXEMPT, WRITE_INTERVAL_MS, affectsPreset, store } from "./store.svelte";
+import { LIVE_POLL_MS, LOCK_EXEMPT, TRANSPORT_LOOK_MS, WRITE_INTERVAL_MS, affectsPreset, store } from "./store.svelte";
 import { PICKER } from "./blocks";
 import { ROUTER, parseChain, chainToValue, moved } from "./chain";
 
@@ -989,6 +989,30 @@ describe("MIDI bridge", () => {
   it("remembers the switched-off ports and the rules on this computer", async () => {
     await start();
     expect(JSON.parse(localStorage.getItem("stomp.bridge")!)).toMatchObject({ off: ["IAC"], rules: [{ cc: 40 }, { cc: 41 }] });
+  });
+});
+
+describe("looking for other transports", () => {
+  it("never starts a second look while one is running, and records when one finished", async () => {
+    await connectAs("wifi");
+    let done!: (v: api.Discovered[]) => void;
+    vi.spyOn(api, "bluetoothDefault").mockResolvedValue(false);
+    const scan = vi.spyOn(api, "scan").mockImplementation(() => new Promise((r) => { done = r; }));
+    const first = store.refreshTransports();
+    await tick();
+    await store.refreshTransports(); // a tick that fires while the first look is still listening
+    expect(scan).toHaveBeenCalledTimes(1);
+    expect(store.lastLookAt).toBe(0);
+    done([{ source: "usb", name: "n", address: "/dev/cu.x" }]);
+    await first;
+    expect(store.looked.found).toHaveLength(1);
+    expect(store.lastLookAt).toBeGreaterThan(0);
+    scan.mockResolvedValue([]);
+    await store.refreshTransports(); // and a finished look does not block the next
+    expect(scan).toHaveBeenCalledTimes(2);
+  });
+  it("is every 45 seconds, not every few", () => {
+    expect(TRANSPORT_LOOK_MS).toBeGreaterThanOrEqual(30_000);
   });
 });
 

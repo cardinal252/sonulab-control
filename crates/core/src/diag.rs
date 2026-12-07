@@ -65,6 +65,14 @@ fn record(category: &str, msg: String) {
     }
 }
 
+/// Like [`log`], but the text is only built when diagnostics is on, so a call in a hot path costs one atomic read
+/// (not an allocation) while it is off.
+pub fn log_with(category: &str, msg: impl FnOnce() -> String) {
+    if enabled() {
+        record_always(category, safe(&msg()));
+    }
+}
+
 /// Add a line under `category` (`app`, `scan`, `conn`, `io`, `ble`...). Does nothing while diagnostics is off.
 pub fn log(category: &str, msg: impl AsRef<str>) {
     if enabled() {
@@ -100,12 +108,14 @@ pub fn safe(text: &str) -> String {
     if is_secret(text) {
         return "[redacted]".to_string();
     }
-    let one: String = text
-        .chars()
+    // Cut first: a reply can be 100 KB and only the start is kept.
+    let mut chars = text.chars();
+    let mut out: String = chars
+        .by_ref()
+        .take(PREVIEW)
         .map(|c| if c.is_control() { ' ' } else { c })
         .collect();
-    let mut out: String = one.chars().take(PREVIEW).collect();
-    if one.chars().count() > PREVIEW {
+    if chars.next().is_some() {
         out.push('…');
     }
     out
@@ -184,6 +194,23 @@ mod tests {
         let long = "x".repeat(500);
         assert_eq!(safe(&long).chars().count(), PREVIEW + 1);
         assert_eq!(safe("browse root"), "browse root");
+    }
+
+    #[test]
+    fn text_is_only_built_while_diagnostics_is_on_and_a_huge_reply_is_cut_first() {
+        let _g = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
+        set_enabled(false);
+        log_with("ble", || panic!("must not be built while off"));
+        set_enabled(true);
+        clear();
+        log_with("ble", || "notification 5 bytes".to_string());
+        assert!(report("h").contains("notification 5 bytes"));
+        // control characters inside the kept part are blanked, and a long text ends with an ellipsis
+        let huge = format!("a\nb{}", "x".repeat(200_000));
+        let s = safe(&huge);
+        assert!(s.starts_with("a b") && s.ends_with('…'));
+        assert_eq!(s.chars().count(), PREVIEW + 1);
+        set_enabled(false);
     }
 
     #[test]

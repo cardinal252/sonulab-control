@@ -208,7 +208,7 @@ async fn exchange(
             }
             Ok(None) => return Err(Error::Protocol("bluetooth connection lost".into())),
             Ok(Some(n)) if n.uuid == NUS_TX => {
-                diag::log("ble", format!("notification {} bytes", n.value.len()));
+                diag::log_with("ble", || format!("notification {} bytes", n.value.len()));
                 if let Some(frame) = reader.push(&n.value)?.into_iter().next() {
                     return Ok(frame);
                 }

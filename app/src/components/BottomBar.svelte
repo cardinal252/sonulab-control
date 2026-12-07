@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { store } from "../lib/store.svelte";
+  import { store, TRANSPORT_LOOK_MS } from "../lib/store.svelte";
   import { viewport } from "../lib/viewport.svelte";
   import { formatFloat } from "../lib/model";
   import { availableSources } from "../lib/api";
@@ -17,12 +17,16 @@
   /** Wide screens show the master controls in the title bar; here only preset-scoped ones remain. */
   const STATE_WORD: Record<TransportState, string> = { active: "in use", available: "available", unavailable: "not found", unsupported: "not supported", unknown: "not checked" };
   const infos = $derived(transportInfo(store.source, store.supportedSources, store.looked));
-  // Look for the other transports now and every few seconds; nothing switches unless one is clicked.
+  // Look for the other transports now and again every so often; nothing switches unless one is clicked. Each look
+  // listens on the network (and over Bluetooth) for a few seconds, so it is slow and skipped while the window is hidden.
   onMount(() => {
     void availableSources().then((s) => (store.supportedSources = s));
     void store.refreshTransports();
-    const t = setInterval(() => void store.refreshTransports(), 8000);
-    return () => clearInterval(t);
+    const t = setInterval(() => { if (!document.hidden) void store.refreshTransports(); }, TRANSPORT_LOOK_MS);
+    // Coming back to the window: look at once if the last look is stale.
+    const back = () => { if (!document.hidden && Date.now() - store.lastLookAt > TRANSPORT_LOOK_MS) void store.refreshTransports(); };
+    document.addEventListener("visibilitychange", back);
+    return () => { clearInterval(t); document.removeEventListener("visibilitychange", back); };
   });
   const compact = $derived(!viewport.wide);
 </script>
