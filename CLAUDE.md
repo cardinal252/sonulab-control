@@ -22,6 +22,7 @@ tools/semgrep.sh                        # security rules (see README)
 - UI behaviour and conventions: [docs/ui-conventions.md](docs/ui-conventions.md); design boards and publishing: [design/README.md](design/README.md)
 - Tests, layout, fixtures: [docs/development.md](docs/development.md); captures: [docs/capture.md](docs/capture.md)
 - TONE3000 and the Models and IRs manager: [docs/tone3000.md](docs/tone3000.md)
+- Languages (UI text, `t()`, adding a language): [docs/i18n.md](docs/i18n.md)
 - Android: [docs/android.md](docs/android.md); releases: [docs/release-checklist.md](docs/release-checklist.md)
 
 ## Rules that matter

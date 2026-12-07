@@ -4,9 +4,10 @@ import { Tree, isEditable, validateModel, validateWrite, type RawNode, type Valu
 import { controllers as controllersOf, isLinkable } from "./midimap";
 import { ROUTER, chainToValue, parseChain, moved, validateRouter } from "./chain";
 
+import { t } from "./i18n.svelte";
 export type Source = "usb" | "ble" | "wifi" | "sim";
 export const sourceLabel = (s: Source | string | null) =>
-  s === "usb" ? "USB" : s === "ble" ? "Bluetooth" : s === "wifi" ? "Wi-Fi" : "Demo";
+  t(s === "usb" ? "source.usb" : s === "ble" ? "source.ble" : s === "wifi" ? "source.wifi" : "source.sim");
 export interface Snapshot { source: Source; name: string; version: string; nodes: RawNode[] }
 
 export const inTauri = () => typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;

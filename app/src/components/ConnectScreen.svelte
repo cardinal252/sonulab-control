@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { store } from "../lib/store.svelte";
+  import { t, fmtNumber } from "../lib/i18n.svelte";
   import Diagnostics from "./Diagnostics.svelte";
   import { fastest } from "../lib/transports";
   import { availableSources, bluetoothDefault, inTauri, scan, type Discovered } from "../lib/api";
@@ -8,7 +9,7 @@
   let address = $state("");
   const busy = $derived(store.status === "connecting");
   const via = (k: string) => busy && store.connectingSource === k;
-  const WHAT: Record<string, string> = { usb: "over USB", ble: "over Bluetooth", wifi: "over Wi-Fi", sim: "to the demo" };
+  const connectingText = (src: string | null) => t(src === "ble" ? "connect.overBle" : src === "wifi" ? "connect.overWifi" : src === "sim" ? "connect.toDemo" : "connect.overUsb");
   // After a few seconds say what to check, so a slow Bluetooth connection doesn't look like a hang.
   let slow = $state(false);
   // A clock for "no reply for a while", only ticking while connecting.
@@ -20,7 +21,7 @@
     return () => clearInterval(t);
   });
   const quiet = $derived(busy && store.connectStage !== "" && now - store.connectHeard > 5000);
-  const received = $derived(store.connectBytes >= 2048 ? `${Math.round(store.connectBytes / 1024)} KB received` : "");
+  const received = $derived(store.connectBytes >= 2048 ? t("connect.kbReceived", { kb: fmtNumber(Math.round(store.connectBytes / 1024)) }) : "");
   $effect(() => {
     slow = false;
     if (!busy) return;
@@ -52,7 +53,7 @@
   });
 
   /** How a found pedal is reached, in words: "USB cable", "Bluetooth", "Wi-Fi 192.168.1.20:5555". */
-  const how = (d: Discovered) => d.source === "usb" ? "USB cable" : d.source === "wifi" ? `Wi-Fi ${d.address ?? ""}`.trim() : "Bluetooth";
+  const how = (d: Discovered) => d.source === "usb" ? t("connect.viaUsbCable") : d.source === "wifi" ? t("connect.viaWifi", { address: d.address ?? "" }).trim() : t("connect.viaBluetooth");
   const key = (d: Discovered) => `${d.source}:${d.address ?? d.name}`;
   const quickest = $derived(fastest(found));
   const connecting = (d: Discovered) => via(d.source);
@@ -62,69 +63,69 @@
 
 <div class="wrap">
   <div class="card">
-    <h1>StompStation Control</h1>
+    <h1>{t("connect.title")}</h1>
     {#if store.error}<p class="err" role="alert">{store.error}</p>{/if}
 
     {#if desktop}
       <div class="head">
-        <h2>{scanning ? "Looking for your StompStation…" : found.length ? "Found" : "Nothing found yet"}</h2>
-        <button class="pill-btn" data-testid="rescan" disabled={scanning || busy} onclick={() => rescan()}>{#if scanning}{@render spin()}{/if}Rescan</button>
+        <h2>{scanning ? t("connect.looking") : found.length ? t("connect.found") : t("connect.none")}</h2>
+        <button class="pill-btn" data-testid="rescan" disabled={scanning || busy} onclick={() => rescan()}>{#if scanning}{@render spin()}{/if}{t("connect.rescan")}</button>
       </div>
       {#if found.length}
         <ul class="list" data-testid="found-list">
           {#each found as d (key(d))}
             <li>
-              <span class="nm"><strong>{d.name}</strong><span class="dim small">{how(d)}{#if found.length > 1 && d === quickest} · fastest{/if}</span></span>
+              <span class="nm"><strong>{d.name}</strong><span class="dim small">{how(d)}{#if found.length > 1 && d === quickest} · {t("connect.fastest")}{/if}</span></span>
               <button class:primary={found.length < 2 || d === quickest} data-testid="connect-found" data-source={d.source} disabled={busy} aria-busy={connecting(d)} onclick={() => store.connect(d.source, d.address ?? undefined)}>
-                {#if connecting(d)}{@render spin()}Connecting…{:else}Connect{/if}
+                {#if connecting(d)}{@render spin()}{t("connect.connecting")}{:else}{t("connect.connect")}{/if}
               </button>
             </li>
           {/each}
         </ul>
       {:else if scanned && !scanning}
-        <p class="dim" data-testid="found-empty">No StompStation found over USB or Wi-Fi{withBluetooth ? " or Bluetooth" : ""}. Check it is on and, for USB, that VoidX-Control is closed. After a disconnect the pedal can take up to 30 seconds to be found again.</p>
+        <p class="dim" data-testid="found-empty">{withBluetooth ? t("connect.emptyBt") : t("connect.emptyNoBt")}</p>
       {/if}
       {#if !withBluetooth}
-        <button class="pill-btn wide" data-testid="scan-bluetooth" disabled={scanning || busy} onclick={() => rescan(true)}>Also look over Bluetooth</button>
+        <button class="pill-btn wide" data-testid="scan-bluetooth" disabled={scanning || busy} onclick={() => rescan(true)}>{t("connect.alsoBluetooth")}</button>
       {/if}
     {:else}
-      <p class="dim">USB, Bluetooth and Wi-Fi need the desktop app; this browser build only offers the demo.</p>
+      <p class="dim">{t("connect.browserOnly")}</p>
     {/if}
 
     <p class="dim small status" role="status" data-testid="connect-status">
       {#if busy && store.connectStage}
-        <span data-testid="connect-stage">{store.connectStage}…{#if received} <span class="rx">{received}</span>{/if}</span>
-        {#if quiet && store.connectBytes > 0}<span data-testid="connect-quiet">Nothing has arrived for a few seconds; still waiting.</span>
-        {:else if slow && store.connectBytes === 0}Still looking: check the pedal is on and not connected to another app. This can take up to 30 seconds.{/if}
-      {:else if busy}Connecting {WHAT[store.connectingSource ?? "usb"]}… {slow ? "Still looking: check the pedal is on and not connected to another app. This can take up to 30 seconds." : "This can take a few seconds."}{/if}
+        <span data-testid="connect-stage">{t("connect.stage", { stage: store.connectStage })}{#if received} <span class="rx">{received}</span>{/if}</span>
+        {#if quiet && store.connectBytes > 0}<span data-testid="connect-quiet">{t("connect.quiet")}</span>
+        {:else if slow && store.connectBytes === 0}{t("connect.stillLooking")}{/if}
+      {:else if busy}{connectingText(store.connectingSource)} {slow ? t("connect.stillLooking") : t("connect.fewSeconds")}{/if}
     </p>
 
     <details class="more" open={!desktop}>
-      <summary>Other ways to connect</summary>
+      <summary>{t("connect.other")}</summary>
       <div class="row">
         {#if sources.includes("usb")}<button class="primary" data-testid="connect-usb" disabled={!desktop || busy} aria-busy={via("usb")} onclick={() => store.connect("usb")}>
-          {#if via("usb") && !found.some((d) => d.source === "usb")}{@render spin()}Connecting…{:else}Connect via USB{/if}
+          {#if via("usb") && !found.some((d) => d.source === "usb")}{@render spin()}{t("connect.connecting")}{:else}{t("connect.usb")}{/if}
         </button>{/if}
         {#if sources.includes("ble")}<button data-testid="connect-ble" disabled={!desktop || busy} aria-busy={via("ble")} onclick={() => store.connect("ble")}>
-          {#if via("ble") && !found.some((d) => d.source === "ble")}{@render spin()}Connecting…{:else}Connect via Bluetooth{/if}
+          {#if via("ble") && !found.some((d) => d.source === "ble")}{@render spin()}{t("connect.connecting")}{:else}{t("connect.ble")}{/if}
         </button>{/if}
         <button data-testid="connect-wifi" disabled={!desktop || busy} aria-busy={via("wifi")} onclick={() => store.connect("wifi", address)}>
-          {#if via("wifi") && !found.some((d) => d.source === "wifi")}{@render spin()}Connecting…{:else}Connect via Wi-Fi{/if}
+          {#if via("wifi") && !found.some((d) => d.source === "wifi")}{@render spin()}{t("connect.connecting")}{:else}{t("connect.wifi")}{/if}
         </button>
         <button data-testid="connect-demo" disabled={busy} aria-busy={via("sim")} onclick={() => store.connect("sim")}>
-          {#if via("sim")}{@render spin()}Connecting…{:else}Try the demo{/if}
+          {#if via("sim")}{@render spin()}{t("connect.connecting")}{:else}{t("connect.demo")}{/if}
         </button>
       </div>
       <label class="addr">
-        <span class="dim small">Wi-Fi address (optional; leave empty to find the pedal on this network)</span>
+        <span class="dim small">{t("connect.wifiAddress")}</span>
         <input data-testid="wifi-address" type="text" inputmode="url" autocapitalize="off" autocomplete="off" spellcheck="false" placeholder="192.168.1.20:5555" bind:value={address} disabled={!desktop || busy} />
       </label>
     </details>
     <details class="more">
-      <summary>Having trouble connecting?</summary>
+      <summary>{t("connect.trouble")}</summary>
       <Diagnostics />
     </details>
-    <p class="dim small">Quit VoidX-Control first — only one app can talk to the pedal at a time.</p>
+    <p class="dim small">{t("connect.quitVoidx")}</p>
   </div>
 </div>
 

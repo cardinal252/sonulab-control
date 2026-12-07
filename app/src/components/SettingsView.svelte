@@ -21,6 +21,7 @@
   import Segmented from "./Segmented.svelte";
   import { updates } from "../lib/updates.svelte";
   import { inTauri } from "../lib/api";
+  import { i18n, t, nativeName, LOCALES, type LocaleChoice } from "../lib/i18n.svelte";
 
   const sections = $derived(store.tree ? settingsSections(store.tree) : []);
   const section = $derived(sections[store.settingsSection] ?? sections[0]);
@@ -151,6 +152,17 @@
                   </label>
                 </div>
                 <p class="note">Used for selected blocks, sliders, dials, focus rings and the Save button. Status colours (on, warning, error) don't change. Colours too light for white text are darkened.</p>
+              </div>
+              <div>
+                <h3>{t("settings.language")}</h3>
+                <div class="card">
+                  <div class="row"><span class="lbl">{t("settings.language")}</span>
+                    <select aria-label={t("settings.language")} data-testid="language" value={i18n.choice} onchange={(e) => i18n.set((e.currentTarget as HTMLSelectElement).value as LocaleChoice)}>
+                      <option value="auto">{t("lang.auto")}</option>
+                      {#each LOCALES.filter((l) => l !== "pseudo" || store.devMode) as l (l)}<option value={l}>{nativeName(l)}</option>{/each}
+                    </select></div>
+                </div>
+                <p class="note">{t("settings.languageNote")}</p>
               </div>
               <div>
                 <h3>Controls</h3>
