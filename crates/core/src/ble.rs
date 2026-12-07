@@ -212,6 +212,7 @@ async fn exchange(
                 if let Some(frame) = reader.push(&n.value)?.into_iter().next() {
                     return Ok(frame);
                 }
+                crate::progress::bytes(reader.pending());
             }
             Ok(Some(_)) => {}
         }
@@ -234,6 +235,7 @@ async fn open() -> Result<(Peripheral, String)> {
         .await
         .map_err(ble_err)?;
     diag::log("ble", "scanning for a StompStation (up to 30 s)");
+    crate::progress::stage("Looking for the pedal over Bluetooth");
     let deadline = tokio::time::Instant::now() + SCAN_TIMEOUT;
     loop {
         for p in adapter.peripherals().await.map_err(ble_err)? {
@@ -242,6 +244,7 @@ async fn open() -> Result<(Peripheral, String)> {
                 if by_name || props.services.contains(&NUS_SERVICE) {
                     let name = props.local_name.unwrap_or_else(|| "StompStation".into());
                     diag::log("ble", format!("found {name}; connecting"));
+                    crate::progress::stage(format!("Found {name}, connecting"));
                     let _ = adapter.stop_scan().await;
                     return connect_peripheral(p, name).await;
                 }
@@ -307,6 +310,7 @@ async fn scan_names(wait: Duration) -> Result<Vec<String>> {
 async fn connect_peripheral(p: Peripheral, name: String) -> Result<(Peripheral, String)> {
     p.connect().await.map_err(ble_err)?;
     diag::log("ble", "connected; discovering services");
+    crate::progress::stage("Connected, setting up the link");
     p.discover_services().await.map_err(ble_err)?;
     diag::log("ble", "services discovered");
     Ok((p, name))

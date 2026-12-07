@@ -58,6 +58,35 @@ describe("connecting", () => {
     await store.connect("usb");
     expect(store.error).toBe("plain");
   });
+  it("follows the backend's progress while connecting and stops listening afterwards", async () => {
+    await store.disconnect();
+    let push: (p: api.ConnectProgress) => void = () => {};
+    const off = vi.fn();
+    vi.spyOn(api, "onConnectProgress").mockImplementation(async (cb) => { push = cb; return off; });
+    let finish: (s: api.Snapshot) => void = () => {};
+    vi.spyOn(api, "connect").mockReturnValue(new Promise<api.Snapshot>((r) => { finish = r; }));
+    const done = store.connect("ble");
+    await tick();
+    push({ stage: "Found StompStation PRO, connecting" });
+    expect(store.connectStage).toBe("Found StompStation PRO, connecting");
+    push({ stage: "Receiving the pedal's settings" });
+    push({ bytes: 4096 });
+    expect(store.connectBytes).toBe(4096);
+    push({ stage: "Another step" }); // a new step starts the count again
+    expect(store.connectBytes).toBe(0);
+    finish({ source: "ble", name: "hw", version: "1", nodes: structuredClone(fx.nodes) } as api.Snapshot);
+    await done;
+    expect(off).toHaveBeenCalledOnce();
+    expect(store.connectStage).toBe("");
+    expect(store.connectBytes).toBe(0);
+  });
+  it("still connects when the progress listener cannot be set up", async () => {
+    await store.disconnect();
+    vi.spyOn(api, "onConnectProgress").mockRejectedValue(new Error("no events"));
+    vi.spyOn(api, "connect").mockResolvedValue({ source: "sim", name: "hw", version: "1", nodes: structuredClone(fx.nodes) } as api.Snapshot);
+    await store.connect("sim");
+    expect(store.status).toBe("connected");
+  });
   it("disconnect finishes even if the backend refuses", async () => {
     vi.spyOn(api, "disconnect").mockRejectedValueOnce(new Error("already gone"));
     await store.disconnect();
@@ -902,7 +931,8 @@ describe("MIDI bridge", () => {
     vi.spyOn(api, "bridgeStop").mockResolvedValue();
     vi.spyOn(api, "bridgeSetRules").mockResolvedValue();
     await store.setBridgeRules([{ channel: null, cc: 40, target: GATE, min: 0, max: 100 }, { channel: null, cc: 41, target: "", min: 0, max: 100 }]);
-    store.setBridgePort("IAC");
+    store.bridgeOff = [];
+    store.setBridgePortOn("IAC", false);
     await store.startBridge();
     return { on: () => on, off, spy };
   };
@@ -918,6 +948,20 @@ describe("MIDI bridge", () => {
     expect(store.dirty).toBe(false);
   });
 
+  it("starts on every port except the switched-off ones and reports a port that would not open", async () => {
+    const { spy } = await start();
+    expect(spy.mock.calls[0][0]).toEqual(["IAC"]);
+    store.setBridgePortOn("IAC", true);
+    expect(store.bridgeOff).toEqual([]);
+    store.setBridgePortOn("A", false);
+    store.setBridgePortOn("A", false); // switching off twice keeps one entry
+    expect(store.bridgeOff).toEqual(["A"]);
+    await store.stopBridge();
+    spy.mockImplementation(async (_e, _r, h) => { h.skipped?.(["B", "C"]); return () => {}; });
+    await store.startBridge();
+    expect(store.bridgeError).toBe("Could not open: B, C");
+  });
+
   it("sends only rules that have a parameter, and learn fills in the next CC seen", async () => {
     const { on, spy } = await start();
     expect(spy.mock.calls[0][1]).toHaveLength(1);
@@ -930,7 +974,7 @@ describe("MIDI bridge", () => {
 
   it("reports a failed start and keeps the rules; disconnect stops the bridge", async () => {
     vi.spyOn(api, "bridgeStart").mockRejectedValue(new Error("no such port"));
-    store.setBridgePort("nope");
+    store.setBridgePortOn("nope", false);
     await store.startBridge();
     expect(store.bridgeOn).toBe(false);
     expect(store.bridgeError).toBe("no such port");
@@ -942,8 +986,47 @@ describe("MIDI bridge", () => {
     expect(stop).toHaveBeenCalled();
   });
 
-  it("remembers port and rules on this computer", async () => {
+  it("remembers the switched-off ports and the rules on this computer", async () => {
     await start();
-    expect(JSON.parse(localStorage.getItem("stomp.bridge")!)).toMatchObject({ port: "IAC", rules: [{ cc: 40 }, { cc: 41 }] });
+    expect(JSON.parse(localStorage.getItem("stomp.bridge")!)).toMatchObject({ off: ["IAC"], rules: [{ cc: 40 }, { cc: 41 }] });
+  });
+});
+
+describe("switching transport", () => {
+  const snap = (source: api.Source) => ({ source, name: "hw", version: "1", nodes: structuredClone(fx.nodes) }) as api.Snapshot;
+  it("shows the new transport only once it connected, with no writes", async () => {
+    await connectAs("wifi");
+    store.looked = { found: [{ source: "usb", name: "n", address: "/dev/cu.x" }], checked: true, bluetooth: false };
+    const c = vi.spyOn(api, "connect").mockResolvedValue(snap("usb"));
+    await store.switchTo("usb");
+    expect(c).toHaveBeenCalledWith("usb", "/dev/cu.x");
+    expect(store.source).toBe("usb");
+    expect(store.status).toBe("connected");
+    expect(store.switching).toBeNull();
+  });
+  it("on failure reports it and goes back to the previous connection", async () => {
+    await connectAs("wifi");
+    store.looked = { found: [{ source: "usb", name: "n", address: "/dev/cu.x" }], checked: true, bluetooth: false };
+    vi.spyOn(api, "connect").mockRejectedValueOnce(new Error("port busy")).mockResolvedValueOnce(snap("wifi"));
+    await store.switchTo("usb");
+    expect(store.source).toBe("wifi");
+    expect(store.status).toBe("connected");
+    expect(store.notice).toMatch(/Could not switch to USB: port busy.*Still on Wi-Fi/);
+  });
+  it("says so when the previous connection cannot be reopened either", async () => {
+    await connectAs("wifi");
+    store.looked = { found: [{ source: "usb", name: "n", address: "/dev/cu.x" }], checked: true, bluetooth: false };
+    vi.spyOn(api, "connect").mockRejectedValueOnce(new Error("port busy")).mockRejectedValueOnce(new Error("gone"));
+    await store.switchTo("usb");
+    expect(store.status).toBe("idle");
+    expect(store.error).toMatch(/Could not switch to USB: port busy.*gone/);
+  });
+  it("does nothing for the active transport or the demo", async () => {
+    const c = vi.spyOn(api, "connect");
+    await store.switchTo("usb"); // demo
+    await connectAs("wifi");
+    c.mockClear();
+    await store.switchTo("wifi");
+    expect(c).not.toHaveBeenCalled();
   });
 });

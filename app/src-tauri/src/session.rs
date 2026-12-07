@@ -100,12 +100,31 @@ pub(crate) fn connect_blocking<R: Runtime>(
     source: &str,
     address: Option<&str>,
 ) -> Result<Snapshot, String> {
-    connect_in(
+    // Tell the screen which step the connect is on, and that bytes are arriving (`connect-progress` events).
+    // Byte counts are throttled: a Bluetooth reply is hundreds of notifications.
+    let events = app.clone();
+    let last_bytes = Mutex::new(Instant::now() - Duration::from_secs(1));
+    stomp_core::progress::set_sink(Some(std::sync::Arc::new(move |p| match p {
+        stomp_core::progress::Progress::Stage(s) => {
+            let _ = events.emit("connect-progress", serde_json::json!({ "stage": s }));
+        }
+        stomp_core::progress::Progress::Bytes(n) => {
+            if let Ok(mut t) = last_bytes.lock() {
+                if t.elapsed() >= Duration::from_millis(150) {
+                    *t = Instant::now();
+                    let _ = events.emit("connect-progress", serde_json::json!({ "bytes": n }));
+                }
+            }
+        }
+    })));
+    let result = connect_in(
         &app.state::<AppState>(),
         &app.state::<TunerPoll>(),
         source,
         address,
-    )
+    );
+    stomp_core::progress::set_sink(None);
+    result
 }
 
 pub(crate) fn connect_in(
@@ -174,10 +193,12 @@ pub(crate) fn open_session(
         _ => "sim",
     };
     let mut client = Client::new(Box::new(diag::Logged::new(transport, label)) as Boxed);
+    stomp_core::progress::stage("Reading the pedal's name and firmware");
     let info = client.info().map_err(|e| {
         diag::log("conn", format!("reading device info failed: {e}"));
         err(e)
     })?;
+    stomp_core::progress::stage("Receiving the pedal's settings");
     let tree = client.browse("root").map_err(|e| {
         diag::log("conn", format!("reading the tree failed: {e}"));
         err(e)

@@ -26,3 +26,9 @@ describe("shortcuts", () => {
     expect(k("z", { metaKey: true, target: { tagName: "BUTTON" } as unknown as EventTarget })).toBe("undo");
   });
 });
+
+it("Cmd/Ctrl+comma opens Settings, even from a text field", () => {
+  expect(k(",", { metaKey: true })).toBe("settings");
+  expect(k(",", { ctrlKey: true, target: { tagName: "INPUT" } as unknown as EventTarget })).toBe("settings");
+  expect(k(",")).toBeNull();
+});

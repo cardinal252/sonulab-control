@@ -47,6 +47,26 @@ describe("connect screen", () => {
     store.connectingSource = null;
     await waitFor(() => expect(screen.getByTestId("connect-status").textContent?.trim()).toBe(""));
   });
+  it("shows the step the connect is on and the data arriving, and says when nothing arrives", async () => {
+    render(App);
+    store.status = "connecting";
+    store.connectingSource = "ble";
+    store.connectStage = "Receiving the pedal's settings";
+    store.connectBytes = 54 * 1024;
+    store.connectHeard = Date.now();
+    await waitFor(() => expect(screen.getByTestId("connect-stage").textContent).toContain("Receiving the pedal's settings…"));
+    expect(screen.getByTestId("connect-stage").textContent).toContain("54 KB received");
+    expect(screen.queryByTestId("connect-quiet")).toBeNull();
+    store.connectBytes = 100; // a small reply is not worth showing
+    await waitFor(() => expect(screen.getByTestId("connect-stage").textContent).not.toContain("KB"));
+    store.connectBytes = 54 * 1024;
+    store.connectHeard = Date.now() - 6000;
+    await waitFor(() => expect(screen.getByTestId("connect-quiet")).toBeTruthy(), { timeout: 3000 });
+    store.status = "idle";
+    store.connectingSource = null;
+    store.connectStage = "";
+    await waitFor(() => expect(screen.getByTestId("connect-status").textContent?.trim()).toBe(""));
+  });
   describe("scan on open (desktop app)", () => {
     const calls: [string, any][] = [];
     const install = (scanResult: unknown[], bluetoothByDefault = false) => {
@@ -1464,6 +1484,21 @@ describe("layout: master vs preset controls", () => {
     expect(Number(store.tree!.get("root\\app\\output\\tempo_bpm")!.value)).toBe(120);
     store.tapTempo(20_000); // a long gap starts over; one tap changes nothing
     expect(Number(store.tree!.get("root\\app\\output\\tempo_bpm")!.value)).toBe(120);
+  });
+});
+
+describe("settings keyboard shortcuts", () => {
+  it("Cmd+, opens Settings and Escape returns focus to the control that had it", async () => {
+    await openDemo();
+    const tile = tileAt(2)!;
+    tile.focus();
+    await fireEvent.keyDown(window, { key: ",", metaKey: true });
+    await screen.findByTestId("settings");
+    await fireEvent.keyDown(window, { key: ",", metaKey: true }); // already open: stays open
+    expect(screen.getByTestId("settings")).toBeTruthy();
+    await fireEvent.keyDown(window, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByTestId("settings")).toBeNull());
+    await waitFor(() => expect((document.activeElement as HTMLElement).getAttribute("data-slot")).toBe("2"));
   });
 });
 

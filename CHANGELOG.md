@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Added
+- **MIDI bridge listens on all inputs.** Every computer MIDI input port is listened on at once (untick any you do not want), so several controllers, a USB hub or a chained or merged port work; rules still match channel and CC, so controllers need different channels. Not tested with two physical controllers. Whether the pedal's own USB port can host a MIDI hub is untested and not claimed.
+- **Per-band EQ resets (#20).** In the Parametric EQ block and the Global EQ, each band has **Reset gain to 0 dB** (gain only; hidden for LP/HP cuts) and **Reset band** (gain, frequency, Q, type and slope back to the pedal's defaults), as buttons and on the right-click or Menu-key menu. The block's reset is one undo step and marks the preset Edited without saving; the Global EQ is device-wide so it is not in undo. Simulator and tests only: writing the Global EQ from this app is unverified on a real pedal.
+
 ## 0.7.7 - 2026-12-06
 
 ### Added

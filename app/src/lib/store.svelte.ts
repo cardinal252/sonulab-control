@@ -1,4 +1,6 @@
+import { rememberFocus, restoreFocus } from "./focusreturn";
 import * as api from "./api";
+import type { Looked, Transport } from "./transports";
 import type { TunerSample } from "./tuner";
 import { GLOBAL_EQ } from "./globalEq";
 import { Tree, footswitchCount, currentPreset, presetList as presetListOf, presetSlots, isBlockOn, isEditable, validateWrite } from "./model";
@@ -6,6 +8,7 @@ import { LOCKED_NOTICE, inParallel, leftParallel, parallelLane, ROUTER, chainToV
 import { availability, effectiveBlock, freeInstance, type PickerEntry } from "./blocks";
 import { applyAppearance, checkedAccent, loadAccent, loadControlStyle, loadDevMode, saveDevMode, loadChainView, saveChainView, type ChainView, type BridgeRule, loadSidebar, loadTheme, saveAccent, saveControlStyle, saveSidebar, saveTheme, type ControlStyle, type Theme, type TunerStyle } from "./prefs";
 import { hardwareBlock } from "./policy";
+import { bandResetChanges, type BandReset } from "./eqBand";
 import { UndoCompare } from "./undo.svelte";
 import { pathLabel, type Snapshot } from "./snapshot";
 import { loadSetlists } from "./library";
@@ -87,8 +90,8 @@ class AppStore {
 
   /** MIDI bridge (desktop app); see bridge.svelte.ts. The members below forward to it. */
   readonly #bridge = new MidiBridge({ connected: () => !!this.tree, applyChanges: (c) => this.#applyChanges(c), setNotice: (t) => { this.notice = t; } });
-  get bridgePort() { return this.#bridge.port; }
-  set bridgePort(v) { this.#bridge.port = v; }
+  get bridgeOff() { return this.#bridge.off; }
+  set bridgeOff(v) { this.#bridge.off = v; }
   get bridgeRules() { return this.#bridge.rules; }
   set bridgeRules(v) { this.#bridge.rules = v; }
   get bridgeOn() { return this.#bridge.on; }
@@ -101,7 +104,7 @@ class AppStore {
   get bridgeLearn() { return this.#bridge.learn; }
   set bridgeLearn(v) { this.#bridge.learn = v; }
   setBridgeRules(rules: BridgeRule[]) { return this.#bridge.setRules(rules); }
-  setBridgePort(port: string) { this.#bridge.setPort(port); }
+  setBridgePortOn(port: string, on: boolean) { this.#bridge.setPortOn(port, on); }
   exportBridgeRules() { return this.#bridge.exportRules(); }
   importBridgeRules(text: string) { return this.#bridge.importRules(text); }
   startBridge() { return this.#bridge.start(); }
@@ -192,7 +195,13 @@ class AppStore {
   applySnapshot(snap: Snapshot) { return this.#undo.applySnapshot(snap); }
   importAsNew(snap: Snapshot) { return this.#undo.importAsNew(snap); }
   /** Run a keyboard shortcut chosen by `shortcutFor`; true when it did something that should stop the key's default. */
-  runShortcut(a: "undo" | "redo" | "save" | "compare"): boolean {
+  runShortcut(a: "undo" | "redo" | "save" | "compare" | "settings"): boolean {
+    if (a === "settings") {
+      if (this.status !== "connected" || !this.tree || this.prompt || this.nameDialog || this.deleteDialog) return false;
+      if (this.view === "main") this.openSettings();
+      else if (this.view !== "settings") return false;
+      return true; // already open: nothing to do, the view keeps focus
+    }
     if (this.status !== "connected" || this.view !== "main" || this.prompt || this.nameDialog || this.deleteDialog) return false;
     if (a === "undo") void this.undo();
     else if (a === "redo") void this.redo();
@@ -228,10 +237,38 @@ class AppStore {
   /** Which kind of connection is being made, for the progress indicator. */
   connectingSource = $state<api.Source | null>(null);
 
+  /** The step a connect is on and how much of the pedal's reply has arrived, from the desktop app's events. */
+  connectStage = $state("");
+  connectBytes = $state(0);
+  /** `Date.now()` of the last sign of life from the pedal's side, so the screen can say when it goes quiet. */
+  connectHeard = $state(0);
+
+  /** Where the last connect went (the Wi-Fi `host:port` or USB port), so a failed switch can go back. */
+  #connAddress: string | undefined;
+  /** What the last look for pedals found, and which transports it covered. */
+  looked = $state<Looked>({ found: [], checked: false, bluetooth: false });
+  /** The transport being switched to; set from the click until the new connection is up or has failed. */
+  switching = $state<Transport | null>(null);
+  supportedSources = $state<string[]>(["usb", "ble", "wifi"]);
+
   async connect(source: api.Source, address?: string) {
+    this.#connAddress = address;
     this.status = "connecting";
     this.connectingSource = source;
     this.error = "";
+    this.connectStage = "";
+    this.connectBytes = 0;
+    this.connectHeard = Date.now();
+    const off = await api
+      .onConnectProgress((p) => {
+        this.connectHeard = Date.now();
+        if (p.stage !== undefined) {
+          this.connectStage = p.stage;
+          this.connectBytes = 0;
+        }
+        if (p.bytes !== undefined) this.connectBytes = p.bytes;
+      })
+      .catch(() => () => {});
     try {
       const snap = await api.connect(source, address);
       const tree = new Tree(snap.nodes);
@@ -252,7 +289,45 @@ class AppStore {
       this.status = "idle";
       this.error = e instanceof Error ? e.message : String(e);
     } finally {
+      off();
       this.connectingSource = null;
+      this.connectStage = "";
+      this.connectBytes = 0;
+    }
+  }
+
+  /** Look again for the pedal over each transport (Bluetooth only where the build scans it on its own). */
+  async refreshTransports() {
+    if (this.status !== "connected" || this.source === "sim" || this.switching) return;
+    const bluetooth = this.source !== "ble" && (await api.bluetoothDefault()) === true;
+    const found = await api.scan(bluetooth).catch(() => null);
+    if (found === null || this.status !== "connected" || this.switching) return;
+    this.looked = { found, checked: true, bluetooth };
+  }
+
+  /**
+   * Move to another transport by disconnecting and connecting again. Nothing is written to the pedal and
+   * nothing switches by itself. If the new connection fails the previous one is reopened when possible.
+   */
+  async switchTo(target: Transport) {
+    const prev = this.source;
+    if (this.status !== "connected" || this.switching || prev === null || prev === "sim" || prev === target) return;
+    const address = this.looked.found.find((d) => d.source === target)?.address ?? undefined;
+    const before = this.#connAddress;
+    if (!(await this.confirmDiscard("disconnect"))) return;
+    this.switching = target;
+    try {
+      await this.disconnect();
+      await this.connect(target, address);
+      if (this.status === "connected") return;
+      const why = this.error || "no reply";
+      await this.connect(prev, before);
+      const back = this.status === "connected";
+      const is = (t: string) => api.sourceLabel(t as api.Source);
+      if (back) this.notice = `Could not switch to ${is(target)}: ${why} Still on ${is(prev)}.`;
+      else this.error = `Could not switch to ${is(target)}: ${why} Reconnecting over ${is(prev)} also failed: ${this.error}`;
+    } finally {
+      this.switching = null;
     }
   }
 
@@ -340,8 +415,8 @@ class AppStore {
   closeTuner() { this.#tl.closeTuner(); }
   enterLive() { this.#tl.enterLive(); }
   exitLive() { this.#tl.exitLive(); }
-  openSettings() { this.view = "settings"; }
-  closeSettings() { this.view = "main"; }
+  openSettings() { if (this.view === "settings") return; rememberFocus(); this.view = "settings"; }
+  closeSettings() { if (this.view !== "settings") return; this.view = "main"; void restoreFocus(); }
 
   /**
    * Device actions (Clear Chain, Load Default Chain, Factory reset). Not enabled yet in the simulator
@@ -938,6 +1013,7 @@ class AppStore {
   importPresetFiles(files: { name: string; text: () => Promise<string> }[]) { return this.#library.importPresetFiles(files); }
   cancelBackup() { this.#library.cancelBackup(); }
   backupAll() { return this.#library.backupAll(); }
+  exportPresets(names: string[]) { return this.#library.exportPresets(names); }
   exportBackup() { return this.#library.exportBackup(); }
 
   // ---- Effect templates (templates.svelte.ts) ----
@@ -959,6 +1035,17 @@ class AppStore {
   renameTemplate(id: string, name: string) { this.#templates.rename(id, name); }
   exportTemplate(t: BlockTemplate) { return this.#templates.export(t); }
   templateBlocked() { return this.#templates.blocked(); }
+  /** Reset one EQ band: just its gain to 0 dB, or the whole band to its defaults. One undo step (not for the device-wide Global EQ). */
+  async resetEqBand(base: string, index: number, what: BandReset): Promise<boolean> {
+    const tree = this.tree;
+    if (!tree || !this.requireEditing(what === "gain" ? "reset the band's gain" : "reset the band")) return false;
+    const changes = bandResetChanges(tree, base, index, what);
+    if (!changes.length) { this.notice = what === "gain" ? `Band ${index + 1} has no gain to reset or is already at 0 dB.` : `Band ${index + 1} is already at its defaults.`; return true; }
+    const label = `${what === "gain" ? "Reset gain" : "Reset band"} ${index + 1}`;
+    const ok = await this.#undo.applyGroup(label, changes, affectsPreset(changes[0].path));
+    this.notice = ok ? `${label}.` : `${label} stopped early.`;
+    return ok;
+  }
   recallTemplate(entry: TemplateEntry, target: string) { return this.#undo.recallTemplate(entry, target); }
   placeTemplate(entry: TemplateEntry, slot: number, wire?: number) { return this.#templates.place(entry, slot, wire); }
 

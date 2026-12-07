@@ -16,6 +16,7 @@ pub mod irfile;
 pub mod net;
 pub mod node;
 pub mod policy;
+pub mod progress;
 #[cfg(feature = "serial")]
 pub mod serial;
 pub mod sim;

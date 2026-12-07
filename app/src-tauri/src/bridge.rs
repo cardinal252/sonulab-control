@@ -1,10 +1,14 @@
-//! The MIDI bridge: listens on an OS MIDI input port and turns control changes into ordinary checked parameter
+//! The MIDI bridge: listens on every OS MIDI input port (except those the user switched off) and turns control changes into ordinary checked parameter
 //! writes, so any CC can drive any parameter (the pedal's own controllers are limited to 6 CCs with 3 links each).
 //!
 //! Preset safety: a bridged change is a live change of the working preset, exactly like a slider. Nothing here saves,
 //! nothing is re-applied after a preset change (a value is written only when a CC arrives), and pending values are
 //! dropped when the app switches preset. Writes go through `write_in`, so the hardware write policy and the editing
 //! lock apply as for any other write.
+//!
+//! Several controllers: every port feeds the same queue and rules are matched on channel and CC only, so controllers
+//! are told apart by their MIDI channel (a merged or chained port works the same way). Two controllers on the same
+//! channel and CC cannot be separated, and a message does not say which port it came from.
 
 use crate::{write_in, AppState, ValueChange};
 use serde::{Deserialize, Serialize};
@@ -210,7 +214,7 @@ pub fn check_rules(state: &AppState, rules: &[BridgeRule]) -> Result<(), String>
 pub struct BridgeState {
     shared: Arc<Shared>,
     generation: Arc<AtomicU64>,
-    conn: Mutex<Option<Conn>>,
+    conn: Mutex<Vec<Conn>>,
 }
 
 impl Default for BridgeState {
@@ -218,7 +222,7 @@ impl Default for BridgeState {
         BridgeState {
             shared: Arc::new(Shared::default()),
             generation: Arc::new(AtomicU64::new(0)),
-            conn: Mutex::new(None),
+            conn: Mutex::new(Vec::new()),
         }
     }
 }
@@ -230,10 +234,8 @@ impl BridgeState {
     }
 }
 
-#[cfg(not(target_os = "android"))]
-type Conn = midir::MidiInputConnection<()>;
-#[cfg(target_os = "android")]
-type Conn = ();
+/// An open input (dropping it closes it). Boxed so tests can stand in for a real MIDI connection.
+type Conn = Box<dyn std::any::Any + Send>;
 
 #[cfg(not(target_os = "android"))]
 fn input_names() -> Result<Vec<String>, String> {
@@ -244,17 +246,31 @@ fn input_names() -> Result<Vec<String>, String> {
         .collect())
 }
 
+/// Open the port at `index` of the current list, provided it still has this `name` (the list can change between
+/// listing and opening). Two identical controllers share a name, so ports are opened by position.
 #[cfg(not(target_os = "android"))]
-fn connect(port: &str, shared: Arc<Shared>) -> Result<Conn, String> {
+fn connect_at(index: usize, name: &str, shared: Arc<Shared>) -> Result<Conn, String> {
     let mut m = midir::MidiInput::new("stompstation-control").map_err(|e| e.to_string())?;
     m.ignore(midir::Ignore::All);
     let p = m
         .ports()
         .into_iter()
-        .find(|p| m.port_name(p).is_ok_and(|n| n == port))
-        .ok_or_else(|| format!("MIDI input {port:?} not found"))?;
+        .nth(index)
+        .filter(|p| m.port_name(p).is_ok_and(|n| n == name))
+        .ok_or_else(|| format!("MIDI input {name:?} not found"))?;
     m.connect(&p, "bridge", move |_, msg, _| shared.on_message(msg), ())
+        .map(|c| Box::new(c) as Conn)
         .map_err(|e| e.to_string())
+}
+
+/// Open the first port with this name (tests).
+#[cfg(all(test, not(target_os = "android")))]
+fn connect(port: &str, shared: Arc<Shared>) -> Result<Conn, String> {
+    let index = input_names()?
+        .iter()
+        .position(|n| n == port)
+        .ok_or_else(|| format!("MIDI input {port:?} not found"))?;
+    connect_at(index, port, shared)
 }
 
 #[cfg(target_os = "android")]
@@ -263,6 +279,11 @@ fn input_names() -> Result<Vec<String>, String> {
 }
 
 #[cfg(target_os = "android")]
+fn connect_at(_index: usize, _name: &str, _shared: Arc<Shared>) -> Result<Conn, String> {
+    Err("MIDI input is not available on Android yet".into())
+}
+
+#[cfg(all(test, target_os = "android"))]
 fn connect(_port: &str, _shared: Arc<Shared>) -> Result<Conn, String> {
     Err("MIDI input is not available on Android yet".into())
 }
@@ -309,23 +330,56 @@ fn spawn_worker(app: AppHandle, shared: Arc<Shared>, generation: Arc<AtomicU64>,
     });
 }
 
-/// Replace the running bridge: check the rules, stop the old connection, install the rules and connect.
-/// Returns the new generation for the worker.
+/// What `start_in` did: the generation for the worker, and the ports that could not be opened.
+struct Started {
+    generation: u64,
+    skipped: Vec<String>,
+}
+
+/// Replace the running bridge: check the rules, stop the old connections, install the rules and open every input
+/// port whose name is not in `exclude`. A port that fails to open is skipped and reported; with none open it is an
+/// error and nothing is left running.
 fn start_in(
     state: &AppState,
     b: &BridgeState,
-    port: &str,
+    exclude: &[String],
     rules: Vec<BridgeRule>,
-    connect: impl FnOnce(&str, Arc<Shared>) -> Result<Conn, String>,
-) -> Result<u64, String> {
+    list: impl FnOnce() -> Result<Vec<String>, String>,
+    connect: impl Fn(usize, &str, Arc<Shared>) -> Result<Conn, String>,
+) -> Result<Started, String> {
     check_rules(state, &rules)?;
     b.generation.fetch_add(1, Ordering::SeqCst);
     b.shared.wake_up(); // the old worker leaves now rather than at its next check
-    b.conn.lock().map_err(|e| e.to_string())?.take();
+    b.conn.lock().map_err(|e| e.to_string())?.clear();
     b.shared.set_rules(rules);
-    let conn = connect(port, b.shared.clone())?;
-    *b.conn.lock().map_err(|e| e.to_string())? = Some(conn);
-    Ok(b.generation.fetch_add(1, Ordering::SeqCst) + 1)
+    let names = list()?;
+    let mut conns = Vec::new();
+    let mut skipped = Vec::new();
+    let mut last_error = String::new();
+    for (i, name) in names.iter().enumerate() {
+        if exclude.contains(name) {
+            continue;
+        }
+        match connect(i, name, b.shared.clone()) {
+            Ok(c) => conns.push(c),
+            Err(e) => {
+                last_error = e;
+                skipped.push(name.clone());
+            }
+        }
+    }
+    if conns.is_empty() {
+        return Err(if skipped.is_empty() {
+            "No MIDI input to listen on".into()
+        } else {
+            last_error
+        });
+    }
+    *b.conn.lock().map_err(|e| e.to_string())? = conns;
+    Ok(Started {
+        generation: b.generation.fetch_add(1, Ordering::SeqCst) + 1,
+        skipped,
+    })
 }
 
 fn set_rules_in(state: &AppState, b: &BridgeState, rules: Vec<BridgeRule>) -> Result<(), String> {
@@ -337,7 +391,7 @@ fn set_rules_in(state: &AppState, b: &BridgeState, rules: Vec<BridgeRule>) -> Re
 pub(crate) fn stop_in(b: &BridgeState) -> Result<(), String> {
     b.generation.fetch_add(1, Ordering::SeqCst);
     b.shared.wake_up();
-    b.conn.lock().map_err(|e| e.to_string())?.take();
+    b.conn.lock().map_err(|e| e.to_string())?.clear();
     b.shared.clear();
     Ok(())
 }
@@ -350,16 +404,33 @@ pub async fn bridge_ports() -> Result<Vec<String>, String> {
         .map_err(|e| e.to_string())?
 }
 
-/// Start listening on `port` with these rules (replacing any running bridge).
+/// Start listening on every MIDI input except those named in `exclude`, with these rules (replacing any running
+/// bridge). Returns the names of ports that could not be opened.
 #[tauri::command]
-pub async fn bridge_start(port: String, rules: Vec<RuleDto>, app: AppHandle) -> Result<(), String> {
+pub async fn bridge_start(
+    exclude: Vec<String>,
+    rules: Vec<RuleDto>,
+    app: AppHandle,
+) -> Result<Vec<String>, String> {
     // coverage: needs an AppHandle and a real MIDI port; `start_in` is tested.
     tauri::async_runtime::spawn_blocking(move || {
         let rules: Vec<BridgeRule> = rules.into_iter().map(Into::into).collect();
         let b = app.state::<BridgeState>();
-        let mine = start_in(&app.state::<AppState>(), &b, &port, rules, connect)?;
-        spawn_worker(app.clone(), b.shared.clone(), b.generation.clone(), mine);
-        Ok(())
+        let started = start_in(
+            &app.state::<AppState>(),
+            &b,
+            &exclude,
+            rules,
+            input_names,
+            connect_at,
+        )?;
+        spawn_worker(
+            app.clone(),
+            b.shared.clone(),
+            b.generation.clone(),
+            started.generation,
+        );
+        Ok(started.skipped)
     })
     .await
     .map_err(|e| e.to_string())?
@@ -613,13 +684,16 @@ mod tests {
         // a bad rule is refused before anything changes
         let bad = vec![rule(40, "root\\sys\\key", 0.0, 100.0)];
         let g0 = b.generation.load(Ordering::SeqCst);
-        assert!(start_in(&st, &b, "p", bad, |_, _| Err("unused".into())).is_err());
+        let names = || Ok(vec!["nope".to_string()]);
+        let none: [String; 0] = [];
+        assert!(start_in(&st, &b, &none, bad, names, |_, _, _| Err("unused".into())).is_err());
         assert_eq!(b.generation.load(Ordering::SeqCst), g0);
-        // a port that cannot be opened: the old connection is gone and the error is passed on
-        let e = start_in(&st, &b, "nope", good(), |p, _| {
+        // a port that cannot be opened: the old connections are gone and the error is passed on
+        let e = start_in(&st, &b, &none, good(), names, |_, p, _| {
             Err(format!("{p} not found"))
         })
-        .unwrap_err();
+        .err()
+        .unwrap();
         assert_eq!(e, "nope not found");
         assert_eq!(b.generation.load(Ordering::SeqCst), g0 + 1);
         // the rules were installed, so a CC that arrives is queued
@@ -638,6 +712,52 @@ mod tests {
             .all(|o| !matches!(o, Out::Changes(_))));
         assert_eq!(b.generation.load(Ordering::SeqCst), g0 + 2);
         b.clear_pending();
+    }
+
+    #[test]
+    fn every_port_is_opened_except_the_excluded_ones_and_a_failing_port_is_skipped() {
+        let st = state(true);
+        let b = BridgeState::default();
+        let rules = || vec![rule(40, "root\\app\\delay\\fdbk", 0.0, 100.0)];
+        let names = || {
+            Ok(vec![
+                "A".into(),
+                "B".into(),
+                "B".into(),
+                "C".into(),
+                "D".into(),
+            ])
+        };
+        let opened = std::cell::RefCell::new(Vec::new());
+        let open = |i: usize, n: &str, _: Arc<Shared>| {
+            if n == "D" {
+                return Err("busy".to_string());
+            }
+            opened.borrow_mut().push((i, n.to_string()));
+            Ok(Box::new(()) as Conn)
+        };
+        let r = start_in(&st, &b, &["C".to_string()], rules(), names, open).unwrap();
+        // identical names are opened by position; the excluded name is left out; the busy one is reported
+        assert_eq!(
+            *opened.borrow(),
+            vec![(0, "A".into()), (1, "B".into()), (2, "B".into())]
+        );
+        assert_eq!(r.skipped, vec!["D".to_string()]);
+        assert_eq!(b.conn.lock().unwrap().len(), 3);
+        stop_in(&b).unwrap();
+        assert!(b.conn.lock().unwrap().is_empty());
+        // everything excluded: nothing to listen on
+        let e = start_in(
+            &st,
+            &b,
+            &["A".into()],
+            rules(),
+            || Ok(vec!["A".into()]),
+            |_, _, _| Err("x".into()),
+        )
+        .err()
+        .unwrap();
+        assert_eq!(e, "No MIDI input to listen on");
     }
 
     /// Listing inputs needs a MIDI service, which a headless machine may not have: either answer is fine, and a

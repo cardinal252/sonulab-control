@@ -2,6 +2,7 @@
   import { store } from "../lib/store.svelte";
   import { formatFloat } from "../lib/model";
   import Slider from "./Slider.svelte";
+  import ValueEdit from "./ValueEdit.svelte";
   const vol = $derived(store.tree?.get("root\\app\\output\\vol"));
   const tempo = $derived(store.tree?.get("root\\app\\output\\tempo_bpm"));
   const vtext = $derived.by(() => { void store.rev; return vol ? formatFloat(vol) : "–"; });
@@ -13,10 +14,10 @@
   {#if vol}
     <span class="lbl">Volume</span>
     <div class="ctl"><Slider node={vol} tone="neutral" label="Global volume" /></div>
-    <span class="val">{vtext}</span>
+    <span class="val"><ValueEdit node={vol} label="Global volume" testid="master-volume" text={vtext} /></span>
   {/if}
   {#if tempo}
-    <span class="lbl">Tempo</span><span class="val t" data-testid="master-tempo">{ttext}</span>
+    <span class="lbl">Tempo</span><span class="val t"><ValueEdit node={tempo} label="Global tempo" testid="master-tempo" text={ttext} /></span>
     <button type="button" class="pill-btn" data-testid="tap" onclick={() => store.tapTempo()}>Tap</button>
   {/if}
 </div>

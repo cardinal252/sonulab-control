@@ -41,6 +41,16 @@ export async function connect(source: Source, address?: string): Promise<Snapsho
   return { source, ...data };
 }
 
+/** What a connect in progress is doing: a new step (`stage`) or bytes of the current reply received so far (`bytes`). */
+export type ConnectProgress = { stage?: string; bytes?: number };
+
+/** Listen for `connect-progress` events (desktop app only); returns the function that stops listening. */
+export async function onConnectProgress(cb: (p: ConnectProgress) => void): Promise<() => void> {
+  if (!inTauri()) return () => {};
+  const { listen } = await import("@tauri-apps/api/event");
+  return listen<ConnectProgress>("connect-progress", (e) => cb(e.payload));
+}
+
 export async function refresh(): Promise<ValueChange[]> {
   return inTauri() ? invoke<ValueChange[]>("refresh") : [];
 }
@@ -416,10 +426,11 @@ export async function bridgePorts(): Promise<string[]> {
 }
 
 /**
- * Listen on a MIDI input port and write each CC that matches a rule straight to its parameter. Live only: nothing is
- * stored on the pedal. Returns a function that stops listening for the events (the bridge itself is stopped with `bridgeStop`).
+ * Listen on every MIDI input port except those named in `exclude` and write each CC that matches a rule straight to its
+ * parameter. Live only: nothing is stored on the pedal. `on.skipped` gets the ports that could not be opened. Returns a
+ * function that stops listening for the events (the bridge itself is stopped with `bridgeStop`).
  */
-export async function bridgeStart(port: string, rules: BridgeRuleDto[], on: { change: (c: ValueChange[]) => void; seen: (s: MidiSeen) => void; error: (m: string) => void }): Promise<() => void> {
+export async function bridgeStart(exclude: string[], rules: BridgeRuleDto[], on: { change: (c: ValueChange[]) => void; seen: (s: MidiSeen) => void; error: (m: string) => void; skipped?: (ports: string[]) => void }): Promise<() => void> {
   if (!inTauri()) throw new Error("The MIDI bridge needs the desktop app");
   const { listen } = await import("@tauri-apps/api/event");
   const offs: (() => void)[] = [];
@@ -427,7 +438,8 @@ export async function bridgeStart(port: string, rules: BridgeRuleDto[], on: { ch
     offs.push(await listen<ValueChange[]>("bridge-change", (e) => on.change(e.payload)));
     offs.push(await listen<MidiSeen>("bridge-midi", (e) => on.seen(e.payload)));
     offs.push(await listen<string>("bridge-error", (e) => on.error(String(e.payload))));
-    await invoke("bridge_start", { port, rules });
+    const skipped = await invoke<string[] | undefined>("bridge_start", { exclude, rules });
+    if (skipped?.length) on.skipped?.(skipped);
   } catch (e) {
     offs.forEach((f) => f());
     throw e;

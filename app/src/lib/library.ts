@@ -34,7 +34,7 @@ export function addToLibrary(items: LibraryEntry[], snapshot: Snapshot, now = ne
 }
 
 /** A whole-pedal backup: every preset's snapshot in slot order, in one file. */
-export interface Backup { format: "stompstation-backup"; version: 1; created: string; device: string; firmware: string; presets: Snapshot[] }
+export interface Backup { format: "stompstation-backup"; version: 1; created: string; device: string; firmware: string; presets: Snapshot[]; /** Slot index of each preset, when a subset was exported. */ slots?: number[] }
 
 export const serializeBackup = (b: Backup) => JSON.stringify(b, null, 2) + "\n";
 export function parseBackup(text: string): Backup {

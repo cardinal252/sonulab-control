@@ -19,7 +19,7 @@ describe("MIDI bridge in the browser", () => {
   beforeEach(() => setTauri(false));
   it("has no ports, will not start, and stop and set-rules do nothing", async () => {
     expect(await api.bridgePorts()).toEqual([]);
-    await expect(api.bridgeStart("p", [], { change() {}, seen() {}, error() {} })).rejects.toThrow(/desktop app/);
+    await expect(api.bridgeStart(["p"], [], { change() {}, seen() {}, error() {} })).rejects.toThrow(/desktop app/);
     await api.bridgeSetRules([]);
     await api.bridgeStop();
     expect(invoke).not.toHaveBeenCalled();
@@ -44,8 +44,8 @@ describe("MIDI bridge in the desktop app", () => {
     listen.mockImplementation(async (name: string, h: (e: { payload: unknown }) => void) => { handlers[name] = h; const off = vi.fn(); offs.push(off); return off; });
     invoke.mockResolvedValue(undefined);
     const on = { change: vi.fn(), seen: vi.fn(), error: vi.fn() };
-    const stop = await api.bridgeStart("IAC", [], on);
-    expect(invoke).toHaveBeenCalledWith("bridge_start", { port: "IAC", rules: [] });
+    const stop = await api.bridgeStart(["IAC"], [], on);
+    expect(invoke).toHaveBeenCalledWith("bridge_start", { exclude: ["IAC"], rules: [] });
     handlers["bridge-change"]({ payload: [{ path: "a", value: 1 }] });
     handlers["bridge-midi"]({ payload: { channel: 1, cc: 2, value: 3 } });
     handlers["bridge-error"]({ payload: 42 });
@@ -60,7 +60,7 @@ describe("MIDI bridge in the desktop app", () => {
   it("releases the listeners it did register when a later one cannot be set up", async () => {
     const off = vi.fn();
     listen.mockResolvedValueOnce(off).mockRejectedValueOnce(new Error("no events"));
-    await expect(api.bridgeStart("IAC", [], { change() {}, seen() {}, error() {} })).rejects.toThrow("no events");
+    await expect(api.bridgeStart(["IAC"], [], { change() {}, seen() {}, error() {} })).rejects.toThrow("no events");
     expect(off).toHaveBeenCalledTimes(1);
     expect(invoke).not.toHaveBeenCalled();
   });
@@ -84,7 +84,7 @@ describe("MIDI bridge in the desktop app", () => {
     const off = vi.fn();
     listen.mockResolvedValue(off);
     invoke.mockRejectedValueOnce(new Error("port busy"));
-    await expect(api.bridgeStart("IAC", [], { change() {}, seen() {}, error() {} })).rejects.toThrow("port busy");
+    await expect(api.bridgeStart(["IAC"], [], { change() {}, seen() {}, error() {} })).rejects.toThrow("port busy");
     expect(off).toHaveBeenCalledTimes(3);
   });
 });

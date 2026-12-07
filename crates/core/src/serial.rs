@@ -48,6 +48,7 @@ impl SerialTransport {
     // coverage: the success path needs a real USB CDC-ACM device (a pty cannot be reopened by
     // path on macOS, see the pseudo-terminal test); only the error path is unit tested.
     pub fn open(path: &str) -> Result<Self> {
+        crate::progress::stage("Opening the USB port");
         let mut port = serialport::new(path, 115_200)
             .timeout(Duration::from_millis(50))
             .open()
@@ -91,6 +92,7 @@ impl Transport for SerialTransport {
                     if let Some(frame) = self.reader.push(&buf[..n])?.into_iter().next() {
                         return Ok(frame);
                     }
+                    crate::progress::bytes(self.reader.pending());
                 }
                 Err(e) if e.kind() == std::io::ErrorKind::TimedOut => {}
                 Err(e) => return Err(e.into()),

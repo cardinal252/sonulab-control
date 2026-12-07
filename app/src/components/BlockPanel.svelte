@@ -11,6 +11,9 @@
   import { faceFor, facePaths } from "../lib/faceplates";
   import { globalEq } from "../lib/globalEq";
   import GlobalEq from "./GlobalEq.svelte";
+  import EqBandActions from "./EqBandActions.svelte";
+  import EqBandMenu from "./EqBandMenu.svelte";
+  import { bandOf } from "../lib/eqBand";
   const sel = $derived(store.selected);
   /** Where this block's controls live: the Expression block shows only its active effect's folder. */
   const shown = $derived.by(() => { void store.rev; return store.tree && sel ? effectiveBlock(store.tree, sel) : null; });
@@ -25,6 +28,27 @@
   /** Dual Amp: the second amp's switch, model and pans, and its own plate (only while it is on). */
   const dual = $derived.by(() => { void store.rev; return face?.dual && store.tree ? { ...face.dual, on: isBlockOn(store.tree, face.dual.power) === true, model: face.dual.model ? store.tree.get(face.dual.model) : undefined, pans: face.dual.pans.flatMap((p) => store.tree!.get(p) ?? []) } : null; });
   const skip = $derived(face || geq ? new Set([...(face ? facePaths(face) : []), ...(geq?.paths ?? [])]) : undefined);
+  /** A block with parametric bands (the Parametric EQ): its `eq_par` module, for the per-band resets. */
+  const bands = $derived.by(() => {
+    void store.rev;
+    const base = shown ? `${shown}\\eq_par` : "";
+    const t = store.tree;
+    if (!t || !base) return [];
+    const out: number[] = [];
+    for (let i = 0; t.get(`${base}\\band_${i}`); i++) out.push(i);
+    return out.length ? out.map((i) => ({ base, index: i })) : [];
+  });
+  let menu = $state<{ x: number; y: number; base: string; index: number } | null>(null);
+  /** Right-click (or the Menu key) on any control of a band opens that band's reset menu. */
+  function bandMenu(e: MouseEvent) {
+    const path = (e.target as Element).closest<HTMLElement>("[data-path]")?.dataset.path;
+    const b = path ? bandOf(path) : null;
+    if (!b) return;
+    e.preventDefault();
+    const keyboard = e.clientX === 0 && e.clientY === 0;
+    const r = (e.target as Element).getBoundingClientRect();
+    menu = { x: Math.min(keyboard ? r.left : e.clientX, window.innerWidth - 220), y: Math.min(keyboard ? r.bottom : e.clientY, window.innerHeight - 120), ...b };
+  }
   const sections = $derived(view?.map((s) => ({ ...s, params: s.params.filter((vp) => !skip?.has(vp.node.path)) })).filter((s) => s.params.length));
 </script>
 
@@ -53,7 +77,18 @@
       </section>
     {/if}
     {#if geq}<GlobalEq eq={geq} />{/if}
-    <div class="cols">
+    {#if bands.length && !geq}
+      <section class="sec" data-testid="eq-bands" aria-label="Band resets">
+        <h3>Bands</h3>
+        <div class="inset bandrows">
+          {#each bands as b (b.index)}
+            <div class="bandrow"><span>Band {b.index + 1}</span><EqBandActions base={b.base} index={b.index} /></div>
+          {/each}
+        </div>
+      </section>
+    {/if}
+    <!-- svelte-ignore a11y_no_static_element_interactions -->
+    <div class="cols" oncontextmenu={bandMenu}>
       {#if sections}
         {#each sections as sec (sec.title)}
           <section class="sec">
@@ -69,6 +104,7 @@
     <p class="dim">Select a block in the signal chain.</p>
   {/if}
 </section>
+<EqBandMenu bind:menu />
 
 <style>
   .panel { flex: 1; overflow: auto; padding: 16px 28px; min-height: 0; display: flex; flex-direction: column; gap: 16px; }
@@ -76,6 +112,8 @@
   .title { display: flex; align-items: center; gap: 14px; flex: none; padding-right: 100px; }
   h2 { margin: 0; font-size: 28px; font-weight: 700; letter-spacing: -0.02em; }
   .cols { display: block; }
+  .bandrows { padding: 4px 14px; }
+  .bandrow { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 40px; font-size: 13px; }
   .dual { display: flex; flex-direction: column; gap: 10px; }
   .dualhead { display: flex; align-items: center; gap: 10px; }
   .dualhead h3 { margin: 0; font-size: 15px; color: var(--color-text, inherit); }

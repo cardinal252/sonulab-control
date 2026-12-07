@@ -14,7 +14,8 @@ export interface BridgeHost {
 }
 
 export class MidiBridge {
-  port = $state(loadBridge().port);
+  /** Input ports switched off; every other port is listened on (so a controller plugged in later is included). */
+  off = $state<string[]>(loadBridge().off);
   rules = $state<BridgeRule[]>(loadBridge().rules);
   on = $state(false);
   error = $state("");
@@ -25,7 +26,7 @@ export class MidiBridge {
   #host: BridgeHost;
   constructor(host: BridgeHost) { this.#host = host; }
 
-  #save() { saveBridge({ port: this.port, rules: this.rules.map((r) => ({ ...r })) }); }
+  #save() { saveBridge({ off: [...this.off], rules: this.rules.map((r) => ({ ...r })) }); }
   #dto() { return this.rules.filter((r) => r.target).map((r) => ({ ...r })); }
   async setRules(rules: BridgeRule[]) {
     this.rules = rules;
@@ -33,7 +34,7 @@ export class MidiBridge {
     if (!this.on) return;
     try { await api.bridgeSetRules(this.#dto()); this.error = ""; } catch (e) { this.error = e instanceof Error ? e.message : String(e); }
   }
-  /** Write the rules (not the port, which is specific to this device) to a file the user chooses. */
+  /** Write the rules (not the ports, which are specific to this device) to a file the user chooses. */
   async exportRules(): Promise<string | null> {
     if (!this.rules.length) { this.#host.setNotice("There are no rules to export."); return null; }
     const where = await api.saveTextFile(bridgeRulesFileName(), serializeBridgeRules(this.rules));
@@ -47,12 +48,15 @@ export class MidiBridge {
     this.#host.setNotice(added ? `Added ${added} rule${added === 1 ? "" : "s"}. Check each parameter: a rule for a block this pedal lacks does nothing.` : "Those rules are already here.");
     return added;
   }
-  setPort(port: string) { this.port = port; this.#save(); }
+  setPortOn(port: string, on: boolean) {
+    this.off = on ? this.off.filter((p) => p !== port) : this.off.includes(port) ? this.off : [...this.off, port];
+    this.#save();
+  }
   async start() {
     if (!this.#host.connected() || this.on) return;
     this.error = "";
     try {
-      this.#off = await api.bridgeStart(this.port, this.#dto(), {
+      this.#off = await api.bridgeStart(this.off, this.#dto(), {
         change: (c) => this.#host.applyChanges(c),
         seen: (s) => {
           this.seen = s;
@@ -63,6 +67,7 @@ export class MidiBridge {
           }
         },
         error: (m) => (this.error = m),
+        skipped: (p) => (this.error = `Could not open: ${p.join(", ")}`),
       });
       this.on = true;
     } catch (e) {

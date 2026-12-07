@@ -287,6 +287,26 @@ export class UndoCompare {
     return ok;
   }
 
+  /**
+   * Write a group of values (an EQ band reset) through the checked writes. With `record` it is ONE undo step and
+   * leaves the preset "Edited"; without it (the Global EQ is device-wide, not part of the preset) nothing is
+   * recorded. Nothing is saved either way.
+   */
+  async applyGroup(label: string, changes: Change[], record: boolean): Promise<boolean> {
+    const h = this.#host;
+    const tree = h.tree();
+    if (!tree || h.busy() || !changes.length) return false;
+    const before = changes.map((c) => ({ path: c.path, before: structuredClone(tree.get(c.path)?.value) }));
+    const ok = await this.#replay(changes);
+    if (record) {
+      const after = before.map((b) => ({ ...b, after: structuredClone(tree.get(b.path)?.value) }));
+      this.history.recordMany(after, label);
+      h.setDirty(true);
+      this.recorded();
+    }
+    return ok;
+  }
+
   /** Store `snap` as a new preset in the first empty slot (its own name, made unique), apply it, and save. */
   async importAsNew(snap: Snapshot): Promise<boolean> {
     const h = this.#host;

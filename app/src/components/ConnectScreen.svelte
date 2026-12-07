@@ -2,6 +2,7 @@
   import { onMount } from "svelte";
   import { store } from "../lib/store.svelte";
   import Diagnostics from "./Diagnostics.svelte";
+  import { fastest } from "../lib/transports";
   import { availableSources, bluetoothDefault, inTauri, scan, type Discovered } from "../lib/api";
   const desktop = inTauri();
   let address = $state("");
@@ -10,6 +11,16 @@
   const WHAT: Record<string, string> = { usb: "over USB", ble: "over Bluetooth", wifi: "over Wi-Fi", sim: "to the demo" };
   // After a few seconds say what to check, so a slow Bluetooth connection doesn't look like a hang.
   let slow = $state(false);
+  // A clock for "no reply for a while", only ticking while connecting.
+  let now = $state(Date.now());
+  $effect(() => {
+    if (!busy) return;
+    now = Date.now();
+    const t = setInterval(() => (now = Date.now()), 1000);
+    return () => clearInterval(t);
+  });
+  const quiet = $derived(busy && store.connectStage !== "" && now - store.connectHeard > 5000);
+  const received = $derived(store.connectBytes >= 2048 ? `${Math.round(store.connectBytes / 1024)} KB received` : "");
   $effect(() => {
     slow = false;
     if (!busy) return;
@@ -43,6 +54,7 @@
   /** How a found pedal is reached, in words: "USB cable", "Bluetooth", "Wi-Fi 192.168.1.20:5555". */
   const how = (d: Discovered) => d.source === "usb" ? "USB cable" : d.source === "wifi" ? `Wi-Fi ${d.address ?? ""}`.trim() : "Bluetooth";
   const key = (d: Discovered) => `${d.source}:${d.address ?? d.name}`;
+  const quickest = $derived(fastest(found));
   const connecting = (d: Discovered) => via(d.source);
 </script>
 
@@ -62,8 +74,8 @@
         <ul class="list" data-testid="found-list">
           {#each found as d (key(d))}
             <li>
-              <span class="nm"><strong>{d.name}</strong><span class="dim small">{how(d)}</span></span>
-              <button class="primary" data-testid="connect-found" data-source={d.source} disabled={busy} aria-busy={connecting(d)} onclick={() => store.connect(d.source, d.address ?? undefined)}>
+              <span class="nm"><strong>{d.name}</strong><span class="dim small">{how(d)}{#if found.length > 1 && d === quickest} · fastest{/if}</span></span>
+              <button class:primary={found.length < 2 || d === quickest} data-testid="connect-found" data-source={d.source} disabled={busy} aria-busy={connecting(d)} onclick={() => store.connect(d.source, d.address ?? undefined)}>
                 {#if connecting(d)}{@render spin()}Connecting…{:else}Connect{/if}
               </button>
             </li>
@@ -80,7 +92,11 @@
     {/if}
 
     <p class="dim small status" role="status" data-testid="connect-status">
-      {#if busy}Connecting {WHAT[store.connectingSource ?? "usb"]}… {slow ? "Still looking: check the pedal is on and not connected to another app. This can take up to 30 seconds." : "This can take a few seconds."}{/if}
+      {#if busy && store.connectStage}
+        <span data-testid="connect-stage">{store.connectStage}…{#if received} <span class="rx">{received}</span>{/if}</span>
+        {#if quiet && store.connectBytes > 0}<span data-testid="connect-quiet">Nothing has arrived for a few seconds; still waiting.</span>
+        {:else if slow && store.connectBytes === 0}Still looking: check the pedal is on and not connected to another app. This can take up to 30 seconds.{/if}
+      {:else if busy}Connecting {WHAT[store.connectingSource ?? "usb"]}… {slow ? "Still looking: check the pedal is on and not connected to another app. This can take up to 30 seconds." : "This can take a few seconds."}{/if}
     </p>
 
     <details class="more" open={!desktop}>
@@ -136,6 +152,7 @@
   input:focus-visible { outline: 2px solid var(--color-accent); }
   .small { font-size: 12px; margin: 6px 0 0; }
   .status { min-height: 1.4em; }
+  .rx { font-variant-numeric: tabular-nums; }
   button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
   .spin { width: 14px; height: 14px; border-radius: 50%; border: 2px solid currentColor; border-right-color: transparent; animation: spin 0.8s linear infinite; }
   @keyframes spin { to { transform: rotate(360deg); } }

@@ -11,8 +11,8 @@
   const label = (p: string) => targets.find((t) => t.path === p)?.label ?? p;
   async function refreshPorts() {
     try { ports = await bridgePorts(); portError = ""; } catch (e) { portError = e instanceof Error ? e.message : String(e); }
-    if (!store.bridgePort && ports.length) store.setBridgePort(ports[0]);
   }
+  const listening = $derived(ports.filter((p) => !store.bridgeOff.includes(p)).length);
   onMount(() => { if (desktop) void refreshPorts(); });
   const set = (i: number, patch: Partial<(typeof store.bridgeRules)[number]>) => store.setBridgeRules(store.bridgeRules.map((r, k) => (k === i ? { ...r, ...patch } : r)));
   const add = () => store.setBridgeRules([...store.bridgeRules, { channel: null, cc: 1, target: "", min: 0, max: 100 }]);
@@ -42,17 +42,20 @@
   {:else}
     <div class="card">
       <div class="row">
-        <select aria-label="MIDI input port" data-testid="bridge-port" disabled={store.bridgeOn} value={store.bridgePort} onchange={(e) => store.setBridgePort(e.currentTarget.value)}>
-          {#if !ports.length}<option value="">No MIDI input found</option>{/if}
-          {#each ports as p (p)}<option value={p}>{p}</option>{/each}
-        </select>
+        <span class="grow">{ports.length ? "Listen on these MIDI inputs:" : "No MIDI input found"}</span>
         <button type="button" data-testid="bridge-rescan" disabled={store.bridgeOn} onclick={refreshPorts}>Rescan</button>
         {#if store.bridgeOn}
           <button type="button" data-testid="bridge-toggle" onclick={() => store.stopBridge()}>Stop</button>
         {:else}
-          <button type="button" data-testid="bridge-toggle" disabled={!store.bridgePort || !store.tree} onclick={() => store.startBridge()}>Start</button>
+          <button type="button" data-testid="bridge-toggle" disabled={!listening || !store.tree} onclick={() => store.startBridge()}>Start</button>
         {/if}
       </div>
+      {#each ports as p, i (i)}
+        <div class="row" data-testid="bridge-port-row">
+          <label class="ed grow"><input type="checkbox" class="chk" data-testid="bridge-port" aria-label={`Listen on ${p}`} disabled={store.bridgeOn} checked={!store.bridgeOff.includes(p)}
+            onchange={(e) => store.setBridgePortOn(p, e.currentTarget.checked)} />{p}</label>
+        </div>
+      {/each}
       {#each store.bridgeRules as r, i (i)}
         <div class="row" data-testid="bridge-rule">
           <label class="num ed">Ch <input type="number" min="1" max="16" aria-label="Channel (empty for any)" value={r.channel ?? ""} placeholder="any"
@@ -74,7 +77,7 @@
         {#if store.bridgeSeen}<span class="num" data-testid="bridge-seen">Last: ch {store.bridgeSeen.channel} CC {store.bridgeSeen.cc} = {store.bridgeSeen.value}</span>{/if}</div>
     </div>
     {#if store.bridgeError || portError || fileError}<p class="note err" data-testid="bridge-error">{fileError || store.bridgeError || portError}</p>{/if}
-    <p class="note" data-testid="bridge-note">While this runs, a CC on the chosen port moves its parameter in real time, with no limit of three. Nothing is saved to the pedal and the preset is not marked as changed: choose the preset again (or another) and what is stored comes back. It only works while this app is open and connected. Mapping a CC to a block's on/off turns it on at half or more. Export saves the rules (not the port) as a file; import on another device adds them after the ones there.</p>
+    <p class="note" data-testid="bridge-note">While this runs, a CC on any ticked port moves its parameter in real time, with no limit of three. Nothing is saved to the pedal and the preset is not marked as changed: choose the preset again (or another) and what is stored comes back. It only works while this app is open and connected. Controllers are told apart by their MIDI channel, so give each its own channel (or chain them on one port): two controllers on the same channel and CC cannot be separated. Ports plugged in after Start are picked up at the next Start. Mapping a CC to a block's on/off turns it on at half or more. Export saves the rules (not the port) as a file; import on another device adds them after the ones there.</p>
   {/if}
 </div>
 
@@ -87,6 +90,7 @@
   .num { flex: none; color: var(--muted); font-size: 13px; }
   .ed { display: flex; align-items: center; gap: 6px; }
   .grow { flex: 1; }
+  .chk { width: auto; min-height: 0; }
   input { width: 56px; min-height: 30px; padding: 0 6px; border: 0; border-radius: var(--radius-control); background: var(--fill); color: inherit; font: inherit; }
   select { flex: 1; min-width: 0; min-height: 36px; padding: 0 8px; border: 0; border-radius: var(--radius-control); background: var(--fill); color: inherit; font: inherit; }
   button { min-height: 36px; padding: 0 14px; border: 0; border-radius: var(--radius-control); background: var(--fill); color: inherit; font: inherit; }

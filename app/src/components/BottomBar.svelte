@@ -2,8 +2,11 @@
   import { store } from "../lib/store.svelte";
   import { viewport } from "../lib/viewport.svelte";
   import { formatFloat } from "../lib/model";
-  import { sourceLabel } from "../lib/api";
+  import { availableSources } from "../lib/api";
+  import { transportInfo, type TransportState } from "../lib/transports";
+  import { onMount } from "svelte";
   import Slider from "./Slider.svelte";
+  import ValueEdit from "./ValueEdit.svelte";
   import EditToggle from "./EditToggle.svelte";
   const volume = $derived(store.tree?.get("root\\app\\output\\vol"));
   const level = $derived(store.tree?.get("root\\app\\output\\pst\\level"));
@@ -12,36 +15,54 @@
   const fmt = (n: typeof volume) => { void store.rev; return n ? formatFloat(n) : "–"; };
   const bpm = (n: typeof volume) => { void store.rev; return n ? `${Number(n.value).toFixed(1)} BPM` : "–"; };
   /** Wide screens show the master controls in the title bar; here only preset-scoped ones remain. */
+  const STATE_WORD: Record<TransportState, string> = { active: "in use", available: "available", unavailable: "not found", unsupported: "not supported", unknown: "not checked" };
+  const infos = $derived(transportInfo(store.source, store.supportedSources, store.looked));
+  // Look for the other transports now and every few seconds; nothing switches unless one is clicked.
+  onMount(() => {
+    void availableSources().then((s) => (store.supportedSources = s));
+    void store.refreshTransports();
+    const t = setInterval(() => void store.refreshTransports(), 8000);
+    return () => clearInterval(t);
+  });
   const compact = $derived(!viewport.wide);
 </script>
 
 <footer data-testid="bottom-bar">
   {#if compact && volume}
-    <div class="lvl"><span class="lbl">Global volume</span><div class="ctl"><Slider node={volume} tone="neutral" /></div><span class="val">{fmt(volume)}</span></div>
+    <div class="lvl"><span class="lbl">Global volume</span><div class="ctl"><Slider node={volume} tone="neutral" /></div><span class="val"><ValueEdit node={volume} label="Global volume" testid="global-volume" text={fmt(volume)} /></span></div>
   {/if}
   {#if level}
-    <div class="lvl"><span class="lbl">Preset level</span><div class="ctl"><Slider node={level} tone="neutral" /></div><span class="val">{fmt(level)}</span></div>
+    <div class="lvl"><span class="lbl">Preset level</span><div class="ctl"><Slider node={level} tone="neutral" /></div><span class="val"><ValueEdit node={level} label="Preset level" testid="preset-level" text={fmt(level)} /></span></div>
   {/if}
   {#if compact && gtempo}
-    <div class="tempo"><span class="lbl">Tempo</span><span class="val t" data-testid="tempo">{bpm(gtempo)}</span><button type="button" class="pill-btn" data-testid="tap" onclick={() => store.tapTempo()}>Tap</button></div>
+    <div class="tempo"><span class="lbl">Tempo</span><span class="val t"><ValueEdit node={gtempo} label="Global tempo" testid="tempo" text={bpm(gtempo)} /></span><button type="button" class="pill-btn" data-testid="tap" onclick={() => store.tapTempo()}>Tap</button></div>
   {:else if !compact && ptempo}
-    <div class="tempo"><span class="lbl">Preset tempo</span><span class="val t" data-testid="tempo">{bpm(ptempo)}</span></div>
+    <div class="tempo"><span class="lbl">Preset tempo</span><span class="val t"><ValueEdit node={ptempo} label="Preset tempo" testid="tempo" text={bpm(ptempo)} /></span></div>
   {/if}
   <span class="grow"></span>
   {#if store.source}
-    <span class="src" data-testid="conn-icon" data-source={store.source} title={sourceLabel(store.source)} role="img" aria-label={`Connection: ${sourceLabel(store.source)}`}>
-      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-        {#if store.source === "usb"}
-          <circle cx="6" cy="14" r="2.5" /><path d="M8.5 14H20" /><path d="M10 14l3-6h4" /><path d="M13 14l3 5h3" /><path d="M17 6.5v3" /><rect x="19" y="17" width="3" height="3" />
-        {:else if store.source === "ble"}
-          <path d="M7 7l10 10-5 4V3l5 4L7 17" />
-        {:else if store.source === "wifi"}
-          <path d="M2 9a15 15 0 0 1 20 0" /><path d="M5.5 12.5a10 10 0 0 1 13 0" /><path d="M9 16a5 5 0 0 1 6 0" /><path d="M12 19.5h.01" />
-        {:else}
-          <rect x="3" y="5" width="18" height="12" rx="2" /><path d="M8 21h8M12 17v4" />
-        {/if}
-      </svg>
-    </span>
+    <div class="src" role="group" aria-label="Connection" data-testid="conn-icon" data-source={store.source}>
+      {#each infos as t (t.id)}
+        <button type="button" class="tr {t.state}" data-testid={`transport-${t.id}`} data-state={t.state}
+          aria-pressed={t.state === "active"} aria-busy={store.switching === t.id}
+          aria-disabled={t.state === "unsupported" || t.state === "unavailable" || undefined}
+          disabled={store.source === "sim" || t.state === "active" || t.state === "unsupported" || t.state === "unavailable" || store.switching !== null}
+          title={`${t.label}: ${STATE_WORD[t.state]}. ${t.detail}`} aria-label={`${t.label}: ${STATE_WORD[t.state]}. ${t.detail}`}
+          onclick={() => store.switchTo(t.id)}>
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            {#if t.id === "usb"}
+              <circle cx="6" cy="14" r="2.5" /><path d="M8.5 14H20" /><path d="M10 14l3-6h4" /><path d="M13 14l3 5h3" /><path d="M17 6.5v3" /><rect x="19" y="17" width="3" height="3" />
+            {:else if t.id === "ble"}
+              <path d="M7 7l10 10-5 4V3l5 4L7 17" />
+            {:else}
+              <path d="M2 9a15 15 0 0 1 20 0" /><path d="M5.5 12.5a10 10 0 0 1 13 0" /><path d="M9 16a5 5 0 0 1 6 0" /><path d="M12 19.5h.01" />
+            {/if}
+          </svg>
+          <span class="tn">{#if store.switching === t.id}Switching…{:else}{t.label}{/if}</span><span class="ts">{STATE_WORD[t.state]}</span>
+        </button>
+      {/each}
+      {#if store.source === "sim"}<span class="demo" title="Demo (simulator)">Demo</span>{/if}
+    </div>
   {/if}
   <div class="lock"><button type="button" class="pill-btn tuner" data-testid="tuner" onclick={() => store.openTuner()}>Tuner</button><EditToggle /></div>
 </footer>
@@ -51,7 +72,19 @@
   .lvl { display: flex; align-items: center; gap: 12px; flex: 0 1 340px; min-width: 0; }
   .grow { flex: 1; }
   .lock { margin-left: auto; display: flex; align-items: center; gap: 8px; }
-  .src { display: inline-flex; align-items: center; color: var(--muted); }
+  .src { display: inline-flex; align-items: center; gap: 4px; color: var(--muted); }
+  .tr { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 10px; border-radius: 99px; border: 1px solid transparent; color: var(--muted); font-size: 12px; white-space: nowrap; }
+  .tr .ts { font-size: 11px; opacity: 0.85; }
+  .tr.active { background: var(--fill); color: var(--color-success); border-color: var(--color-success); font-weight: 600; }
+  .tr.available { color: var(--color-accent); border-color: var(--color-accent); }
+  .tr.unknown { border-style: dashed; border-color: var(--hairline); }
+  .tr.unavailable, .tr.unsupported { opacity: 0.55; text-decoration: line-through; text-decoration-thickness: 1px; }
+  .tr.unavailable .ts, .tr.unsupported .ts, .tr.active .ts { text-decoration: none; display: inline-block; }
+  .tr:disabled { cursor: default; }
+  .tr[aria-busy="true"] { opacity: 1; }
+  .demo { font-size: 12px; padding: 2px 8px; border-radius: 99px; background: var(--fill); }
+  @media (max-width: 899px) { .tr .ts { display: none; } .tr { padding: 0 8px; } }
+  @media (max-width: 599px) { .tr .tn { display: none; } }
   .lbl { color: var(--muted); white-space: nowrap; }
   .ctl { flex: 1; min-width: 0; }
   .val { width: 56px; text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }

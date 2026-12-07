@@ -121,11 +121,14 @@ export class SnapshotLibrary {
    * Read every stored preset into one backup file by selecting each in turn (read only: nothing is written but the
    * preset selection), then go back to the preset that was active. Needs no unsaved edits.
    */
-  async backupAll(): Promise<Backup | null> {
+  async backupAll(only?: string[]): Promise<Backup | null> {
     const tree = this.#host.tree();
     if (!tree || this.backup) return null;
     if (this.#host.dirty()) { this.#host.setNotice("Save or discard your edits before backing up."); return null; }
-    const names = presetListOf(tree).map((p) => p.name);
+    const listed = presetListOf(tree);
+    const picked = only ? listed.filter((p) => only.includes(p.name)) : listed;
+    const names = picked.map((p) => p.name);
+    const slots = only ? picked.map((p) => p.index) : undefined;
     const original = currentPreset(tree);
     const out: Snapshot[] = [];
     this.#cancelBackup = false;
@@ -149,7 +152,15 @@ export class SnapshotLibrary {
     if (!ran) { this.#host.setNotice("The pedal is busy; try again in a moment."); return null; }
     if (failed) { this.#host.setWriteError(`Backup stopped: ${failed}`); return null; }
     if (this.#cancelBackup) { this.#host.setNotice("Backup cancelled."); return null; }
-    return { format: "stompstation-backup", version: 1, created: new Date().toISOString(), device: this.#host.deviceName(), firmware: this.#host.version(), presets: out };
+    return { format: "stompstation-backup", version: 1, created: new Date().toISOString(), device: this.#host.deviceName(), firmware: this.#host.version(), presets: out, ...(slots ? { slots } : {}) };
+  }
+  /** Export just these presets (by name) as one file, in slot order, with their slot numbers. Read only, like a backup. */
+  async exportPresets(names: string[]): Promise<string | null> {
+    const b = await this.backupAll(names);
+    if (!b) return null;
+    const where = await api.saveTextFile(`StompStation ${b.presets.length} presets ${b.created.slice(0, 10)}.stompbackup.json`, serializeBackup(b));
+    if (where) this.#host.setNotice(`Exported ${b.presets.length} presets: ${where}`);
+    return where;
   }
   async exportBackup(): Promise<string | null> {
     const b = await this.backupAll();

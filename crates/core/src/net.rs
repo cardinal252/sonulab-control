@@ -48,6 +48,7 @@ pub struct TcpTransport {
 impl TcpTransport {
     /// Connect to `host:port` (see [`parse_address`] for accepted forms).
     pub fn connect(address: &str) -> Result<Self> {
+        crate::progress::stage("Connecting over Wi-Fi");
         let address = parse_address(address)?;
         let addrs: Vec<SocketAddr> = address
             .to_socket_addrs()
@@ -106,6 +107,7 @@ impl Transport for TcpTransport {
                     if let Some(frame) = self.reader.push(&buf[..n])?.into_iter().next() {
                         return Ok(frame);
                     }
+                    crate::progress::bytes(self.reader.pending());
                 }
                 Err(e)
                     if matches!(

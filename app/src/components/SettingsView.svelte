@@ -54,9 +54,19 @@
     pending = null;
     store.runAction(p.node.path);
   };
+  // Escape closes the innermost layer first: the confirm dialog, then Settings (sheets and pickers handle their own).
+  function leave(e: KeyboardEvent) {
+    if (e.key !== "Escape" || e.defaultPrevented || models.open || librarySheet.open) return;
+    const t = (e.target as HTMLElement | null)?.tagName?.toLowerCase();
+    if (t === "input" || t === "textarea" || t === "select") return;
+    e.preventDefault();
+    if (pending) pending = null; else store.closeSettings();
+  }
   function key(e: KeyboardEvent) { if (e.key === "Escape") { e.preventDefault(); pending = null; } }
   const label = (_g: SettingsGroup, n: Node) => `${n.desc}…`;
 </script>
+
+<svelte:window onkeydown={leave} />
 
 <div class="settings" data-testid="settings">
   <header>

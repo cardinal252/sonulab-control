@@ -154,6 +154,34 @@ describe("Library sheet: snapshots", () => {
 });
 
 describe("Preset list: import and export", () => {
+  it("selects non-adjacent presets, deselects one and exports only the rest without switching", async () => {
+    render(App);
+    const before = store.tree!.get("root\\presets")!.value.slice();
+    const active = (await import("./lib/model")).currentPreset(store.tree!);
+    const rows = () => screen.getAllByTestId("preset-item");
+    await fireEvent.click(rows()[0], { metaKey: true });
+    await fireEvent.click(rows()[2], { metaKey: true });
+    await fireEvent.click(rows()[4], { ctrlKey: true });
+    expect(screen.getByTestId("select-count").textContent).toContain("3 selected");
+    await fireEvent.click(rows()[2], { metaKey: true });
+    expect(screen.getByTestId("select-count").textContent).toContain("2 selected");
+    expect((await import("./lib/model")).currentPreset(store.tree!)).toBe(active);
+    const save = vi.spyOn(api, "saveTextFile").mockResolvedValue("/Downloads/sel.json");
+    await fireEvent.click(screen.getByTestId("export-selected"));
+    await waitFor(() => expect(save).toHaveBeenCalled(), { timeout: 8000 });
+    const body = JSON.parse(save.mock.calls[0][1]);
+    expect(body.presets.map((p: { name: string }) => p.name)).toEqual([names()[0], names()[4]]);
+    expect(body.slots).toHaveLength(2);
+    expect((await import("./lib/model")).currentPreset(store.tree!)).toBe(active);
+    expect(store.tree!.get("root\\presets")!.value).toEqual(before);
+  }, 15000);
+  it("shift-click selects a range", async () => {
+    render(App);
+    const rows = () => screen.getAllByTestId("preset-item");
+    await fireEvent.click(rows()[1], { metaKey: true });
+    await fireEvent.click(rows()[3], { shiftKey: true });
+    expect(screen.getByTestId("select-count").textContent).toContain("3 selected");
+  });
   const file = (name: string, text: string) => new File([text], name, { type: "application/json" });
   it("exports a preset from its menu, loading it first when it is not the active one", async () => {
     render(App);
@@ -533,7 +561,6 @@ describe("Settings: appearance and backup controls", () => {
       await fireEvent.click(Array.from(group.querySelectorAll("button")).find((b) => b.textContent === label)!);
     }
     expect(store.controlStyle).toBe("sliders");
-    await fireEvent.keyDown(window, { key: "Escape" });
     await fireEvent.click(screen.getByRole("button", { name: "Device" }));
     const save = vi.spyOn(api, "saveTextFile").mockRejectedValue(new Error("no disk"));
     await fireEvent.click(await screen.findByTestId("backup"));

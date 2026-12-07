@@ -1,5 +1,5 @@
 // Global keyboard shortcuts for the main editing view. Pure: the caller decides what to do with the answer.
-export type ShortcutAction = "undo" | "redo" | "save" | "compare";
+export type ShortcutAction = "undo" | "redo" | "save" | "compare" | "settings";
 
 export interface KeyLike {
   key: string;
@@ -24,6 +24,7 @@ export function shortcutFor(e: KeyLike): ShortcutAction | null {
   const mod = e.metaKey || e.ctrlKey;
   if (!mod || e.altKey) return null;
   const k = e.key.toLowerCase();
+  if (k === "," && !e.shiftKey) return "settings"; // Cmd+, (the macOS Settings key), Ctrl+, elsewhere
   if (k === "s" && !e.shiftKey) return "save";
   if (k === "b" && e.shiftKey) return "compare";
   if (typing(e.target)) return null;

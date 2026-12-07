@@ -43,8 +43,28 @@
   const closeMenu = () => (menu = null);
   // Lifting the finger after a long-press clicks what appeared under it; that must not close the menu.
   const scrimClick = () => { if (Date.now() - menuOpenedAt > 400) closeMenu(); };
-  function rowClick(p: { index: number; name: string }) {
+  // Selection is separate from the active preset: it only chooses what to export and never switches or writes.
+  let picking = $state(false);
+  let chosen = $state<number[]>([]);
+  let anchor: number | null = null;
+  const count = $derived(chosen.length);
+  const namesChosen = () => all.filter((p) => p.name && chosen.includes(p.index)).map((p) => p.name);
+  function toggle(index: number) { chosen = chosen.includes(index) ? chosen.filter((i) => i !== index) : [...chosen, index]; anchor = index; }
+  function range(index: number) {
+    const from = anchor ?? index;
+    const [a, b] = from < index ? [from, index] : [index, from];
+    const span = shown.filter((p) => p.name && p.index >= a && p.index <= b).map((p) => p.index);
+    chosen = [...new Set([...chosen, ...span])];
+  }
+  function clearPick() { chosen = []; anchor = null; picking = false; }
+  async function exportChosen() { const n = namesChosen(); if (n.length) { const where = await store.exportPresets(n); if (where) clearPick(); } }
+  function rowClick(p: { index: number; name: string }, e?: MouseEvent) {
     if (swallowClick) { swallowClick = false; return; }
+    if (p.name && e && (e.shiftKey || e.metaKey || e.ctrlKey || picking)) {
+      picking = true;
+      if (e.shiftKey) range(p.index); else toggle(p.index);
+      return;
+    }
     if (p.name) void store.selectPreset(p.name);
     else store.beginStore(p.index); // an Empty slot: create a preset here
   }
@@ -81,6 +101,7 @@
     <label><span class="sr-only">Search presets</span><input type="search" placeholder="Search" bind:value={query} /></label>
   </div>
   <div class="heading"><span>Presets</span>
+    <button type="button" class="imp" data-testid="select-presets" aria-pressed={picking} title="Select presets to export (or Cmd/Ctrl-click, Shift-click a range)" onclick={() => (picking ? clearPick() : (picking = true))}>{picking ? "Done" : "Select"}</button>
     <button type="button" class="imp" data-testid="import-preset" title="Import a preset file (.stomppreset.json) as a new preset, or a backup into the Library" onclick={() => importInput?.click()}>Import…</button>
     <input bind:this={importInput} type="file" accept=".json,application/json" multiple hidden data-testid="import-preset-file" onchange={picked} />
   </div>
@@ -91,16 +112,23 @@
       {/if}
       {@const empty = !p.name}
       <li class="item" class:swap={over?.index === p.index && over.mode === "swap" && dragFrom !== p.index} class:before={over?.index === p.index && over.mode === "before"} class:after={over?.index === p.index && over.mode === "after"} data-testid="preset-drop" ondragover={(e) => { if (dragFrom !== null) { e.preventDefault(); over = hit(e, p.index); } }} ondrop={(e) => { e.preventDefault(); drop(hit(e, p.index)); }}>
-        <button type="button" class="row" class:current={p.name === current} class:empty aria-current={p.name === current ? "true" : undefined} data-testid={empty ? "preset-empty" : "preset-item"}
+        <button type="button" class="row" class:current={p.name === current} class:empty aria-current={p.name === current ? "true" : undefined} aria-pressed={picking && !empty ? chosen.includes(p.index) : undefined} class:picked={chosen.includes(p.index)} data-testid={empty ? "preset-empty" : "preset-item"}
           aria-label={empty ? `Empty slot ${presetLabel(p.index, store.footswitches)}: create a preset here` : undefined}
           draggable={canReorder && !empty} ondragstart={(e) => { if (!canReorder || empty) return; if (e.dataTransfer) { e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", String(p.index)); } setDragGhost(e, e.currentTarget as HTMLElement, "var(--color-surface)"); dragFrom = p.index; }} ondragend={end}
           oncontextmenu={(e) => ctxMenu(e, p.index, p.name)} onpointerdown={(e) => pressStart(e, p.index, p.name)} onpointerup={pressEnd} onpointercancel={pressEnd} onpointerleave={pressEnd}
-          onclick={() => rowClick(p)}>
-          <span class="nm">{empty ? "Empty" : p.name}</span>{#if p.name === current && store.dirty}<i class="dot" data-testid="preset-dirty" title="Unsaved changes"></i>{/if}{#if banked}<span class="lbl">{["A", "B", "C"][p.index % 3]}</span>{/if}<span class="sr-only">{presetLabel(p.index, store.footswitches)}</span>
+          onclick={(e) => rowClick(p, e)}>
+          {#if picking && !empty}<input type="checkbox" class="pick" tabindex="-1" aria-label={`Select ${p.name}`} checked={chosen.includes(p.index)} data-testid="preset-check" />{/if}<span class="nm">{empty ? "Empty" : p.name}</span>{#if p.name === current && store.dirty}<i class="dot" data-testid="preset-dirty" title="Unsaved changes"></i>{/if}{#if banked}<span class="lbl">{["A", "B", "C"][p.index % 3]}</span>{/if}<span class="sr-only">{presetLabel(p.index, store.footswitches)}</span>
         </button>
       </li>
     {/each}
   </ol>
+  {#if picking}
+    <div class="selbar" data-testid="select-bar">
+      <span data-testid="select-count">{count} selected</span>
+      <button type="button" class="imp" data-testid="export-selected" disabled={!count || !!store.backup} onclick={exportChosen}>Export…</button>
+      <button type="button" class="imp" data-testid="clear-selected" disabled={!count} onclick={() => { chosen = []; anchor = null; }}>Clear</button>
+    </div>
+  {/if}
 </aside>
 
 <svelte:window onkeydown={(e) => { if (e.key === "Escape") closeMenu(); }} onscroll={closeMenu} onresize={closeMenu} />
@@ -130,6 +158,9 @@
   .search { padding: 14px 12px 8px; }
   input { width: 100%; height: 36px; padding: 0 12px; border-radius: var(--radius-control); border: 0; background: var(--fill); color: var(--color-text); font: inherit; }
   .heading { padding: 6px 20px 4px; font-size: 11px; font-weight: 600; color: var(--muted); display: flex; align-items: center; justify-content: space-between; }
+  .row.picked { background: var(--fill); }
+  .pick { width: 16px; height: 16px; flex: none; margin: 0 8px 0 0; pointer-events: none; }
+  .selbar { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 16px; border-top: 1px solid var(--hairline); font-size: 12px; color: var(--muted); }
   .imp { font-size: 12px; font-weight: 600; color: var(--color-accent); min-height: 28px; padding: 0 6px; border-radius: 6px; }
   ol { list-style: none; margin: 0; padding: 0 8px 12px; flex: 1; overflow: auto; }
   .bank { padding: 12px 10px 4px; font-size: 11px; font-weight: 600; color: var(--muted); }

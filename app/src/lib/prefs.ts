@@ -88,15 +88,16 @@ export type ChainView = "grid" | "faces";
 export const loadChainView = (): ChainView => (get("stomp.chainview") === "faces" ? "faces" : "grid");
 export const saveChainView = (v: ChainView) => set("stomp.chainview", v);
 
-/** MIDI bridge: the rules, port and channel are remembered on this computer (never sent to the pedal). */
+/** MIDI bridge: the rules and the input ports switched off are remembered on this computer (never sent to the pedal). Every other port is listened on. */
 export interface BridgeRule { channel: number | null; cc: number; target: string; min: number; max: number }
-export interface BridgePrefs { port: string; rules: BridgeRule[] }
+export interface BridgePrefs { off: string[]; rules: BridgeRule[] }
 export const loadBridge = (): BridgePrefs => {
   try {
     const v = JSON.parse(get("stomp.bridge") ?? "null");
     const rules = Array.isArray(v?.rules) ? v.rules.filter((r: BridgeRule) => Number.isInteger(r?.cc) && typeof r?.target === "string" && Number.isFinite(r?.min) && Number.isFinite(r?.max)) : [];
-    return { port: typeof v?.port === "string" ? v.port : "", rules };
-  } catch { return { port: "", rules: [] }; }
+    const off = Array.isArray(v?.off) ? v.off.filter((n: unknown) => typeof n === "string") : [];
+    return { off, rules };
+  } catch { return { off: [], rules: [] }; }
 };
 export const saveBridge = (v: BridgePrefs) => set("stomp.bridge", JSON.stringify(v));
 

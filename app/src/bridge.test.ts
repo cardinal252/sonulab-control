@@ -16,7 +16,7 @@ beforeEach(async () => {
   vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify(fx))));
   await store.connect("sim");
   store.bridgeRules = [];
-  store.bridgePort = "";
+  store.bridgeOff = [];
   store.bridgeError = "";
   store.bridgeSeen = null;
 });
@@ -40,23 +40,30 @@ describe("in the browser", () => {
 describe("in the desktop app", () => {
   beforeEach(() => setTauri(true));
 
-  it("lists the ports and picks the first one", async () => {
-    vi.spyOn(api, "bridgePorts").mockResolvedValue(["IAC Bus 1", "USB MIDI"]);
+  it("lists every port ticked, lets one be switched off, and needs at least one ticked to start", async () => {
+    vi.spyOn(api, "bridgePorts").mockResolvedValue(["IAC Bus 1", "USB MIDI", "USB MIDI"]);
     render(MidiBridge);
-    await waitFor(() => expect(store.bridgePort).toBe("IAC Bus 1"));
-    const sel = screen.getByTestId("bridge-port") as HTMLSelectElement;
-    expect(sel.options).toHaveLength(2);
-    await fireEvent.change(sel, { target: { value: "USB MIDI" } });
-    expect(store.bridgePort).toBe("USB MIDI");
+    await waitFor(() => expect(screen.getAllByTestId("bridge-port")).toHaveLength(3));
+    const boxes = screen.getAllByTestId("bridge-port") as HTMLInputElement[];
+    expect(boxes.every((b) => b.checked)).toBe(true);
+    expect((screen.getByTestId("bridge-toggle") as HTMLButtonElement).disabled).toBe(false);
+    await fireEvent.click(boxes[0]);
+    expect(store.bridgeOff).toEqual(["IAC Bus 1"]);
+    await fireEvent.click(boxes[1]); // same name as the third: both go off together
+    expect(store.bridgeOff).toEqual(["IAC Bus 1", "USB MIDI"]);
+    expect((screen.getByTestId("bridge-toggle") as HTMLButtonElement).disabled).toBe(true);
+    await fireEvent.click(boxes[0]);
+    expect(store.bridgeOff).toEqual(["USB MIDI"]);
     expect((screen.getByTestId("bridge-toggle") as HTMLButtonElement).disabled).toBe(false);
   });
 
-  it("keeps the port already chosen, and says so when none is found", async () => {
-    store.bridgePort = "Mine";
+  it("keeps the ports already switched off, and says so when none is found", async () => {
+    store.bridgeOff = ["Mine"];
     const ports = vi.spyOn(api, "bridgePorts").mockResolvedValue([]);
     render(MidiBridge);
     await waitFor(() => expect(ports).toHaveBeenCalled());
-    expect(store.bridgePort).toBe("Mine");
+    expect(store.bridgeOff).toEqual(["Mine"]);
+    expect((screen.getByTestId("bridge-toggle") as HTMLButtonElement).disabled).toBe(true);
     expect(screen.getByText("No MIDI input found")).toBeTruthy();
   });
 
@@ -113,11 +120,11 @@ describe("in the desktop app", () => {
     vi.spyOn(api, "bridgeSetRules").mockResolvedValue();
     store.bridgeRules = [{ channel: null, cc: 1, target: "", min: 0, max: 100 }];
     render(MidiBridge);
-    await waitFor(() => expect(store.bridgePort).toBe("P"));
+    await waitFor(() => expect(screen.getByTestId("bridge-port")).toBeTruthy());
     expect((screen.getByTestId("bridge-learn") as HTMLButtonElement).disabled).toBe(true);
     await fireEvent.click(screen.getByTestId("bridge-toggle"));
     await waitFor(() => expect(screen.getByTestId("bridge-toggle").textContent).toBe("Stop"));
-    expect((screen.getByTestId("bridge-port") as HTMLSelectElement).disabled).toBe(true);
+    expect((screen.getByTestId("bridge-port") as HTMLInputElement).disabled).toBe(true);
     await fireEvent.click(screen.getByTestId("bridge-learn"));
     expect(screen.getByTestId("bridge-learn").textContent).toBe("Listening…");
     on.seen({ channel: 4, cc: 21, value: 99 });

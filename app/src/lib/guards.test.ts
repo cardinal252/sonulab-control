@@ -36,7 +36,7 @@ describe("MidiBridge", () => {
     const setRules = vi.spyOn(api, "bridgeSetRules").mockResolvedValue();
     vi.spyOn(api, "bridgeStop").mockResolvedValue();
     const { b, applied } = make();
-    b.setPort("IAC");
+    b.setPortOn("IAC", false);
     await b.setRules([{ channel: null, cc: 1, target: "root\\a", min: 0, max: 100 }, { channel: null, cc: 2, target: "", min: 0, max: 100 }]);
     expect(setRules).not.toHaveBeenCalled(); // not running yet: only remembered
     await b.start();

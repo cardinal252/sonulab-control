@@ -1,7 +1,9 @@
 <script lang="ts">
   import { store } from "../lib/store.svelte";
   import { isEditable, formatFloat, type Node } from "../lib/model";
-  import { bandDb, freqAt, freqPos, hasGain, slopeDb, type GlobalEq } from "../lib/globalEq";
+  import EqBandActions from "./EqBandActions.svelte";
+  import EqBandMenu from "./EqBandMenu.svelte";
+  import { GLOBAL_EQ_BANDS, bandDb, freqAt, freqPos, hasGain, slopeDb, type GlobalEq } from "../lib/globalEq";
   import PowerSwitch from "./PowerSwitch.svelte";
   import Param from "./Param.svelte";
   import Segmented from "./Segmented.svelte";
@@ -77,6 +79,15 @@
       store.setValue(band.freq!.path, Math.round(clamp(band.freq!, freqAt(pos, fMin, fMax))));
     }
   }
+  let menu = $state<{ x: number; y: number; base: string; index: number } | null>(null);
+  /** Right-click (or the Menu key) on a band's handle or tab: select it and offer its two resets. */
+  function bandMenu(e: MouseEvent, i: number) {
+    e.preventDefault();
+    sel = i;
+    const r = (e.currentTarget as Element).getBoundingClientRect();
+    const keyboard = e.clientX === 0 && e.clientY === 0;
+    menu = { x: Math.min(keyboard ? r.left + r.width / 2 : e.clientX, window.innerWidth - 220), y: Math.min(keyboard ? r.bottom : e.clientY, window.innerHeight - 120), base: GLOBAL_EQ_BANDS, index: i };
+  }
   const flatten = () => {
     if (!store.requireEditing("flatten the Global EQ")) return;
     for (const b of eq.bands) if (b.gain) store.setValue(b.gain.path, typeof b.gain.meta.def === "number" ? b.gain.meta.def : 0);
@@ -114,17 +125,18 @@
       {#each vals as v (v.i)}
         <g class="handle" class:sel={sel === v.i} transform="translate({x(v.freq)} {handleY(v)})" role="slider" tabindex="0"
           aria-label="Band {v.i + 1}" aria-valuetext={summary(v.i)} aria-valuemin={gMin} aria-valuemax={gMax} aria-valuenow={v.gain}
-          data-testid="geq-handle" onpointerdown={(e) => drag(e, v.i)} onfocus={() => (sel = v.i)} onkeydown={(e) => key(e, v.i)}>
+          data-testid="geq-handle" onpointerdown={(e) => drag(e, v.i)} onfocus={() => (sel = v.i)} onkeydown={(e) => key(e, v.i)} oncontextmenu={(e) => bandMenu(e, v.i)}>
           <circle r="18" class="hit" /><circle r="9" class="dot" /><text y="3.5" text-anchor="middle">{v.i + 1}</text>
         </g>
       {/each}
     </svg>
     <div class="tabs" role="tablist" aria-label="Band">
       {#each eq.bands as b (b.index)}
-        <button type="button" role="tab" class="tab" aria-selected={sel === b.index} data-testid="geq-band" onclick={() => (sel = b.index)}>{b.index + 1}</button>
+        <button type="button" role="tab" class="tab" aria-selected={sel === b.index} data-testid="geq-band" onclick={() => (sel = b.index)} oncontextmenu={(e) => bandMenu(e, b.index)}>{b.index + 1}</button>
       {/each}
     </div>
-    <div class="ctrls" data-testid="geq-controls">
+    <!-- svelte-ignore a11y_no_static_element_interactions -->
+    <div class="ctrls" data-testid="geq-controls" oncontextmenu={(e) => bandMenu(e, cur.index)}>
       {#each shown as n (n.path)}
         {#if n.name.startsWith("slope_")}
           <div class="cell slope" data-testid="param" data-path={n.path}>
@@ -134,8 +146,10 @@
         {:else}<div class="cell"><Param node={n} /></div>{/if}
       {/each}
     </div>
+    <div class="resets"><EqBandActions base={GLOBAL_EQ_BANDS} index={cur.index} /></div>
   </div>
 </section>
+<EqBandMenu bind:menu />
 
 <style>
   .geq { margin-bottom: 20px; break-inside: avoid; }
@@ -167,6 +181,7 @@
   .slope :global(.seg) { flex: none; }
   .slope :global(.seg button) { min-height: 30px; }
   .slope .lbl { font-size: 11px; color: var(--muted); }
+  .resets { display: flex; justify-content: center; margin: 4px 0 2px; }
   .ctrls { display: grid; grid-template-columns: repeat(4, 1fr); }
   @media (max-width: 899px) { .ctrls { grid-template-columns: repeat(2, 1fr); } }
 </style>
