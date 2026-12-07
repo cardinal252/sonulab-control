@@ -1,0 +1,81 @@
+// Nederlands. Concept: moet door een moedertaalspreker worden nagekeken.
+import type { BaseKey, Messages } from "./en";
+import { nlChrome } from "./areas/chrome.nl";
+import { nlPrefs } from "./areas/prefs.nl";
+import { nlLibrary } from "./areas/library.nl";
+import { nlEditor } from "./areas/editor.nl";
+
+const base: Record<BaseKey, string> = {
+  "lang.name": "Nederlands",
+  "lang.auto": "Zoals systeem",
+  "lang.pseudo": "Pseudo (om te testen)",
+
+  "settings.language": "Taal",
+  "settings.languageNote": "Wordt alleen op deze computer bewaard. Namen van effecten, modellen en parameters komen van de pedal en worden niet vertaald.",
+
+  "header.sidebarToggle": "Presetzijbalk tonen of verbergen",
+  "header.undo": "Ongedaan maken",
+  "header.undoTip": "Ongedaan maken: {label}",
+  "header.undoNone": "Niets om ongedaan te maken",
+  "header.redo": "Opnieuw",
+  "header.redoTip": "Opnieuw: {label}",
+  "header.redoNone": "Niets om opnieuw te doen",
+  "header.compare": "A/B vergelijken",
+  "header.compareSaved": "De opgeslagen preset wordt getoond (A). Druk om je wijzigingen te tonen (B).",
+  "header.compareEdited": "Je wijzigingen worden getoond (B). Druk om de opgeslagen preset te tonen (A).",
+  "header.compareIdle": "Wisselen tussen de opgeslagen preset en je wijzigingen",
+  "header.prevPreset": "Vorige preset",
+  "header.nextPreset": "Volgende preset",
+  "header.presetNamed": "Preset {label}",
+  "header.preset": "Preset",
+  "header.edited": "Gewijzigd",
+  "header.library": "Bibliotheek en setlists",
+  "header.libraryTip": "Bibliotheek, wijzigingen en setlists",
+  "header.live": "Livemodus",
+  "header.settings": "Instellingen",
+  "header.save": "Opslaan",
+  "header.saveTip": "De huidige staat in deze preset opslaan",
+  "header.saveTipClean": "Opslaan (geen niet-opgeslagen wijzigingen)",
+  "header.saveTipSim": "Opslaan kan voorlopig alleen in de simulator",
+  "header.disconnect": "Verbinding verbreken",
+
+  "source.usb": "USB",
+  "source.ble": "Bluetooth",
+  "source.wifi": "Wifi",
+  "source.sim": "Demo",
+
+  "connect.title": "StompStation Control",
+  "connect.looking": "Zoeken naar je StompStation…",
+  "connect.found": "Gevonden",
+  "connect.none": "Nog niets gevonden",
+  "connect.rescan": "Opnieuw zoeken",
+  "connect.viaUsbCable": "USB-kabel",
+  "connect.viaWifi": "Wifi {address}",
+  "connect.viaBluetooth": "Bluetooth",
+  "connect.fastest": "snelst",
+  "connect.connect": "Verbinden",
+  "connect.connecting": "Verbinden…",
+  "connect.emptyNoBt": "Geen StompStation gevonden via USB of wifi. Controleer of hij aanstaat en, bij USB, of VoidX-Control gesloten is. Na het verbreken van de verbinding kan het tot 30 seconden duren voordat de pedal weer gevonden wordt.",
+  "connect.emptyBt": "Geen StompStation gevonden via USB, wifi of Bluetooth. Controleer of hij aanstaat en, bij USB, of VoidX-Control gesloten is. Na het verbreken van de verbinding kan het tot 30 seconden duren voordat de pedal weer gevonden wordt.",
+  "connect.alsoBluetooth": "Ook via Bluetooth zoeken",
+  "connect.browserOnly": "USB, Bluetooth en wifi vereisen de desktop-app; deze browserversie biedt alleen de demo.",
+  "connect.kbReceived": "{kb} KB ontvangen",
+  "connect.stage": "{stage}…",
+  "connect.quiet": "Er is al enkele seconden niets binnengekomen; ik blijf wachten.",
+  "connect.stillLooking": "Nog aan het zoeken: controleer of de pedal aanstaat en niet met een andere app verbonden is. Dit kan tot 30 seconden duren.",
+  "connect.overUsb": "Verbinden via USB…",
+  "connect.overBle": "Verbinden via Bluetooth…",
+  "connect.overWifi": "Verbinden via wifi…",
+  "connect.toDemo": "Verbinden met de demo…",
+  "connect.fewSeconds": "Dit kan een paar seconden duren.",
+  "connect.other": "Andere manieren om te verbinden",
+  "connect.usb": "Verbinden via USB",
+  "connect.ble": "Verbinden via Bluetooth",
+  "connect.wifi": "Verbinden via wifi",
+  "connect.demo": "Probeer de demo",
+  "connect.wifiAddress": "Wifi-adres (optioneel; laat leeg om de pedal op dit netwerk te zoeken)",
+  "connect.trouble": "Problemen met verbinden?",
+  "connect.quitVoidx": "Sluit eerst VoidX-Control af — maar één app tegelijk kan met de pedal praten.",
+};
+
+export const nl: Messages = { ...base, ...nlChrome, ...nlPrefs, ...nlLibrary, ...nlEditor };

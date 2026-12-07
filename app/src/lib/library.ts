@@ -1,6 +1,7 @@
 // The offline library and setlists, kept on this computer (localStorage; never sent anywhere and never written to the
 // pedal by themselves). Snapshots are the sound of a preset; a setlist is an ordered list of preset names with notes.
 import { getPref, setPref } from "./prefs";
+import { t } from "./i18n.svelte";
 import { parseSnapshot, serializeSnapshot, type Snapshot } from "./snapshot";
 
 export interface LibraryEntry { id: string; snapshot: Snapshot; note: string; added: string }
@@ -28,7 +29,7 @@ export const saveLibrary = (items: LibraryEntry[]): boolean => setPref(KEY, JSON
 
 /** Add a snapshot; the oldest entry is not dropped silently: a full library is an error the caller shows. */
 export function addToLibrary(items: LibraryEntry[], snapshot: Snapshot, now = new Date()): { items: LibraryEntry[]; entry: LibraryEntry } {
-  if (items.length >= MAX_ENTRIES) throw new Error(`The library holds ${MAX_ENTRIES} snapshots; delete some first, or keep the rest as files.`);
+  if (items.length >= MAX_ENTRIES) throw new Error(t("library.err.libraryFull", { max: MAX_ENTRIES }));
   const entry: LibraryEntry = { id: newId(), snapshot, note: "", added: now.toISOString() };
   return { items: [entry, ...items], entry };
 }
@@ -38,12 +39,12 @@ export interface Backup { format: "stompstation-backup"; version: 1; created: st
 
 export const serializeBackup = (b: Backup) => JSON.stringify(b, null, 2) + "\n";
 export function parseBackup(text: string): Backup {
-  if (text.length > 100_000_000) throw new Error("That file is too large to be a backup.");
+  if (text.length > 100_000_000) throw new Error(t("library.err.backupTooLarge"));
   let raw: any;
-  try { raw = JSON.parse(text); } catch { throw new Error("That file is not a backup (it is not valid JSON)."); }
-  if (raw?.format !== "stompstation-backup") throw new Error("That file is not a backup.");
-  if (raw.version !== 1) throw new Error(`That backup is version ${String(raw.version)}; this app reads version 1.`);
-  if (!Array.isArray(raw.presets) || raw.presets.length > 1000) throw new Error("The backup has no valid list of presets.");
+  try { raw = JSON.parse(text); } catch { throw new Error(t("library.err.backupBadJson")); }
+  if (raw?.format !== "stompstation-backup") throw new Error(t("library.err.backupNot"));
+  if (raw.version !== 1) throw new Error(t("library.err.backupVersion", { found: String(raw.version) }));
+  if (!Array.isArray(raw.presets) || raw.presets.length > 1000) throw new Error(t("library.err.backupNoPresets"));
   return {
     format: "stompstation-backup", version: 1,
     created: typeof raw.created === "string" ? raw.created.slice(0, 40) : "",
@@ -55,7 +56,7 @@ export function parseBackup(text: string): Backup {
 /** Either file the app writes: one snapshot, or a backup of many. */
 export function parseImport(text: string): Snapshot[] {
   let head: any;
-  try { head = JSON.parse(text); } catch { throw new Error("That file is not a preset snapshot or backup (it is not valid JSON)."); }
+  try { head = JSON.parse(text); } catch { throw new Error(t("library.err.importBadJson")); }
   return head?.format === "stompstation-backup" ? parseBackup(text).presets : [parseSnapshot(text)];
 }
 export { serializeSnapshot };

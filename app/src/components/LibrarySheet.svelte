@@ -7,15 +7,16 @@
   import { missingModels, type DiffRow, type SnapshotDiff } from "../lib/snapshot";
   import TemplatesPane from "./TemplatesPane.svelte";
   import { currentPreset, presetLabel, presetList } from "../lib/model";
+import { t, tn } from "../lib/i18n.svelte";
 
   /** Effects (templates) is a development feature until recalling is confirmed on a pedal. */
-  const TABS = $derived<[LibraryTab, string][]>([["library", "Snapshots"], ["changes", "Changes"], ["setlists", "Setlists"], ...(store.devMode ? [["templates", "Effects"] as [LibraryTab, string]] : [])]);
+  const TABS = $derived<[LibraryTab, string][]>([["library", t("library.tab.snapshots")], ["changes", t("library.tab.changes")], ["setlists", t("library.tab.setlists")], ...(store.devMode ? [["templates", t("library.tab.effects")] as [LibraryTab, string]] : [])]);
   const MAX_ROWS = 60;
   const fail = (e: unknown) => (sheet.error = e instanceof Error ? e.message : String(e));
   const fmt = (v: unknown) => (v === undefined ? "–" : typeof v === "number" ? String(Math.round(v * 1000) / 1000) : String(v));
   const day = (iso: string) => (iso ? iso.slice(0, 10) : "");
 
-  const applyBlock = $derived.by(() => { void store.rev; return hardwareBlock(store.source, "presetImport") ?? (store.editing ? null : "Turn editing on (unlock) first."); });
+  const applyBlock = $derived.by(() => { void store.rev; return hardwareBlock(store.source, "presetImport") ?? (store.editing ? null : t("library.needEditing")); });
   const presets = $derived.by(() => { void store.rev; return store.tree ? presetList(store.tree) : []; });
   const saved = $derived.by(() => { void store.rev; void store.compare; return store.diffFromSaved(); });
   const cmp = $derived.by(() => {
@@ -40,11 +41,11 @@
     let added = 0;
     for (const f of files) {
       try {
-        if (f.size > 100_000_000) throw new Error(`${f.name} is too large.`);
+        if (f.size > 100_000_000) throw new Error(t("library.fileTooLarge", { name: f.name }));
         added += store.addToLibrary(parseImport(await f.text())).length;
       } catch (err) { fail(err); }
     }
-    if (added) store.notice = `Added ${added} snapshot${added === 1 ? "" : "s"} to the library.`;
+    if (added) store.notice = tn("library.snapshotsAdded", added);
     if (store.libraryError) sheet.error = store.libraryError;
   }
   let slFile = $state<HTMLInputElement>();
@@ -54,7 +55,7 @@
     sheet.error = "";
     for (const f of files) {
       try {
-        if (f.size > SETLIST_MAX_BYTES) throw new Error(`${f.name} is too large.`);
+        if (f.size > SETLIST_MAX_BYTES) throw new Error(t("library.fileTooLarge", { name: f.name }));
         const ids = store.importSetlists(await f.text());
         listId = ids[0] ?? listId;
       } catch (err) { fail(err); }
@@ -67,8 +68,8 @@
   function keep() {
     sheet.error = "";
     const e = store.saveToLibrary();
-    if (!e) sheet.error = store.libraryError || "Nothing to keep.";
-    else store.notice = `Kept “${e.snapshot.name}” in the library.`;
+    if (!e) sheet.error = store.libraryError || t("library.nothingToKeep");
+    else store.notice = t("library.kept", { name: e.snapshot.name });
   }
   const rows = (d: SnapshotDiff | null): DiffRow[] => (d ? [...d.models, ...d.rows] : []);
   const addToList = () => { if (list && pick) store.addToSetlist(list.id, pick); };
@@ -86,34 +87,34 @@
   <div class="scrim" data-testid="library-scrim" onclick={(e) => { if (e.target === e.currentTarget) sheet.close(); }}>
     <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="ls-title" data-testid="library-sheet">
       <header>
-        <h2 id="ls-title">Library</h2>
+        <h2 id="ls-title">{t("library.title")}</h2>
         <div class="tabs" role="tablist">
           {#each TABS as [k, l] (k)}
             <button type="button" role="tab" aria-selected={sheet.tab === k} class:on={sheet.tab === k} data-testid="ls-tab-{k}" onclick={() => { sheet.tab = k; sheet.error = ""; }}>{l}</button>
           {/each}
         </div>
-        <button type="button" class="x" aria-label="Close" data-testid="ls-close" onclick={() => sheet.close()}>×</button>
+        <button type="button" class="x" aria-label={t("library.close")} data-testid="ls-close" onclick={() => sheet.close()}>×</button>
       </header>
       {#if sheet.error}<p class="err" role="alert" data-testid="ls-error">{sheet.error}</p>{/if}
 
       <div class="content">
         {#if sheet.tab === "library"}
           <div class="bar">
-            <button type="button" class="pill-btn primary" data-testid="ls-keep" onclick={keep}>Keep current sound</button>
-            <button type="button" class="pill-btn" data-testid="ls-import" onclick={() => fileInput?.click()}>Import file…</button>
+            <button type="button" class="pill-btn primary" data-testid="ls-keep" onclick={keep}>{t("library.keepCurrent")}</button>
+            <button type="button" class="pill-btn" data-testid="ls-import" onclick={() => fileInput?.click()}>{t("library.importFile")}</button>
             <input bind:this={fileInput} type="file" accept=".json,application/json" multiple hidden data-testid="ls-file" onchange={readFile} />
             <span class="grow"></span>
-            <span class="muted small" data-testid="ls-count">{store.library.length} of {store.libraryLimit}</span>
+            <span class="muted small" data-testid="ls-count">{t("library.ofTotal", { n: store.library.length, total: store.libraryLimit })}</span>
           </div>
-          <p class="muted small">A snapshot is the sound of one preset: every parameter, the chain and the models. Kept on this computer; export a file to share or keep it safe. Import also takes a whole-pedal backup (made in Settings > Device).</p>
+          <p class="muted small">{t("library.snapshotHelp")}</p>
           {#if store.applyReport}
             {@const r = store.applyReport}
             <div class="report" data-testid="ls-report">
-              <b>Applied “{r.name}”</b>: {r.applied} value{r.applied === 1 ? "" : "s"}{r.chain ? " and the chain" : ""}. Save to keep it, or undo.
+              <b>{t("library.appliedHead", { name: r.name })}</b>{tn(r.chain ? "library.appliedBodyChain" : "library.appliedBody", r.applied)}
               {#if r.skipped.length}
-                <details><summary>{r.skipped.length} skipped</summary><ul>{#each r.skipped as k, i (i)}<li>{k.label}: {k.why}</li>{/each}</ul></details>
+                <details><summary>{t("library.skippedCount", { count: r.skipped.length })}</summary><ul>{#each r.skipped as k, i (i)}<li>{k.label}: {k.why}</li>{/each}</ul></details>
               {/if}
-              <button type="button" class="pill-btn" onclick={() => (store.applyReport = null)}>Dismiss</button>
+              <button type="button" class="pill-btn" onclick={() => (store.applyReport = null)}>{t("library.dismiss")}</button>
             </div>
           {/if}
           <ul class="items" data-testid="ls-items">
@@ -122,28 +123,28 @@
               <li data-testid="ls-item">
                 <div class="head">
                   <span class="name">{e.snapshot.name}</span>
-                  <span class="muted small">{day(e.added)}{e.snapshot.firmware ? ` · firmware ${e.snapshot.firmware}` : ""}</span>
+                  <span class="muted small">{day(e.added)}{e.snapshot.firmware ? ` · ${t("library.firmwareInfo", { version: e.snapshot.firmware })}` : ""}</span>
                 </div>
-                <input class="note" aria-label="Note for {e.snapshot.name}" placeholder="Note" maxlength="500" value={e.note} data-testid="ls-note" onchange={(ev) => store.setLibraryNote(e.id, ev.currentTarget.value)} />
-                {#if miss.length}<p class="warn small" data-testid="ls-missing">Uses {miss.length} model{miss.length === 1 ? "" : "s"} or IR{miss.length === 1 ? "" : "s"} this pedal does not hold: {miss.map((m) => m.name).join(", ")}. Those choices are skipped when applied.</p>{/if}
+                <input class="note" aria-label={t("library.noteFor", { name: e.snapshot.name })} placeholder={t("library.note")} maxlength="500" value={e.note} data-testid="ls-note" onchange={(ev) => store.setLibraryNote(e.id, ev.currentTarget.value)} />
+                {#if miss.length}<p class="warn small" data-testid="ls-missing">{tn("library.missing", miss.length, { list: miss.map((m) => m.name).join(", ") })}</p>{/if}
                 <div class="acts">
-                  <button type="button" class="pill-btn" aria-pressed={sheet.compareId === e.id} data-testid="ls-compare" onclick={() => (sheet.compareId = sheet.compareId === e.id ? null : e.id)}>Compare</button>
-                  <button type="button" class="pill-btn" disabled={!!applyBlock} title={applyBlock ?? "Make the current preset sound like this (you can undo, or save it)"} data-testid="ls-apply" onclick={() => store.applySnapshot(e.snapshot)}>Apply to this preset</button>
-                  <button type="button" class="pill-btn" disabled={!!applyBlock} title={applyBlock ?? "Store this as a new preset in the first empty slot"} data-testid="ls-new" onclick={() => store.importAsNew(e.snapshot)}>Create preset</button>
-                  <button type="button" class="pill-btn" data-testid="ls-export" onclick={() => store.exportSnapshot(e.snapshot).catch(fail)}>Export…</button>
+                  <button type="button" class="pill-btn" aria-pressed={sheet.compareId === e.id} data-testid="ls-compare" onclick={() => (sheet.compareId = sheet.compareId === e.id ? null : e.id)}>{t("library.compare")}</button>
+                  <button type="button" class="pill-btn" disabled={!!applyBlock} title={applyBlock ?? t("library.applyTip")} data-testid="ls-apply" onclick={() => store.applySnapshot(e.snapshot)}>{t("library.applyToPreset")}</button>
+                  <button type="button" class="pill-btn" disabled={!!applyBlock} title={applyBlock ?? t("library.createTip")} data-testid="ls-new" onclick={() => store.importAsNew(e.snapshot)}>{t("library.createPreset")}</button>
+                  <button type="button" class="pill-btn" data-testid="ls-export" onclick={() => store.exportSnapshot(e.snapshot).catch(fail)}>{t("library.export")}</button>
                   {#if sheet.confirmDelete === e.id}
-                    <button type="button" class="pill-btn danger" data-testid="ls-delete-yes" onclick={() => { store.removeFromLibrary(e.id); sheet.confirmDelete = null; if (sheet.compareId === e.id) sheet.compareId = null; }}>Delete</button>
-                    <button type="button" class="pill-btn" onclick={() => (sheet.confirmDelete = null)}>Keep</button>
+                    <button type="button" class="pill-btn danger" data-testid="ls-delete-yes" onclick={() => { store.removeFromLibrary(e.id); sheet.confirmDelete = null; if (sheet.compareId === e.id) sheet.compareId = null; }}>{t("library.delete")}</button>
+                    <button type="button" class="pill-btn" onclick={() => (sheet.confirmDelete = null)}>{t("library.keep")}</button>
                   {:else}
-                    <button type="button" class="pill-btn" aria-label="Delete {e.snapshot.name}" data-testid="ls-delete" onclick={() => (sheet.confirmDelete = e.id)}>Delete</button>
+                    <button type="button" class="pill-btn" aria-label={t("library.deleteName", { name: e.snapshot.name })} data-testid="ls-delete" onclick={() => (sheet.confirmDelete = e.id)}>{t("library.delete")}</button>
                   {/if}
                 </div>
                 {#if cmp && cmp.entry.id === e.id}
-                  {@render diffTable(cmp.diff, "Now", "Snapshot")}
+                  {@render diffTable(cmp.diff, t("library.colNow"), t("library.colSnapshot"))}
                 {/if}
               </li>
             {:else}
-              <li class="muted" data-testid="ls-empty">Nothing kept yet. “Keep current sound” stores the preset on screen, edits included.</li>
+              <li class="muted" data-testid="ls-empty">{t("library.emptyKept")}</li>
             {/each}
           </ul>
           {#if applyBlock && hardwareBlock(store.source, "presetImport")}<p class="muted small" data-testid="ls-blocked">{hardwareBlock(store.source, "presetImport")}</p>{/if}
@@ -152,31 +153,31 @@
           <TemplatesPane />
         {:else if sheet.tab === "changes"}
           <div class="bar">
-            <span data-testid="ls-changes-title"><b>{currentPreset(store.tree)}</b>: {store.dirty ? "edited" : "same as saved"}</span>
+            <span data-testid="ls-changes-title"><b>{currentPreset(store.tree)}</b>: {store.dirty ? t("library.changesEdited") : t("library.changesSame")}</span>
             <span class="grow"></span>
-            <button type="button" class="pill-btn" data-testid="ls-ab" disabled={!store.dirty && !store.compare} onclick={() => store.toggleCompare()}>{store.compare === "saved" ? "Show my edits (B)" : store.compare === "edited" ? "Show saved (A)" : "Compare A/B"}</button>
+            <button type="button" class="pill-btn" data-testid="ls-ab" disabled={!store.dirty && !store.compare} onclick={() => store.toggleCompare()}>{store.compare === "saved" ? t("library.showMyEdits") : store.compare === "edited" ? t("library.showSaved") : t("library.compareAB")}</button>
           </div>
-          <p class="muted small">What differs from the preset as it was last loaded or saved here. A/B flips the pedal between the two without storing anything.</p>
-          {@render diffTable(saved, "Saved", "Now", true)}
+          <p class="muted small">{t("library.changesHelp")}</p>
+          {@render diffTable(saved, t("library.colSaved"), t("library.colNow"), true)}
 
         {:else}
           <div class="bar">
-            <select aria-label="Setlist" data-testid="sl-select" value={list?.id ?? ""} onchange={(e) => (listId = e.currentTarget.value || null)}>
-              {#each lists as l (l.id)}<option value={l.id}>{l.name}{store.setlists.active === l.id ? " (in Live)" : ""}</option>{:else}<option value="">No setlists</option>{/each}
+            <select aria-label={t("library.setlist")} data-testid="sl-select" value={list?.id ?? ""} onchange={(e) => (listId = e.currentTarget.value || null)}>
+              {#each lists as l (l.id)}<option value={l.id}>{store.setlists.active === l.id ? t("library.setlistInLive", { name: l.name }) : l.name}</option>{:else}<option value="">{t("library.noSetlists")}</option>{/each}
             </select>
             {#if list}
-              <label class="inline"><input type="checkbox" checked={store.setlists.active === list.id} data-testid="sl-active" onchange={(e) => store.setActiveSetlist(e.currentTarget.checked ? list.id : null)} /> Use in Live</label>
-              <input class="rename" aria-label="Setlist name" value={list.name} maxlength="60" data-testid="sl-name" onchange={(e) => store.renameSetlist(list.id, e.currentTarget.value)} />
-              <button type="button" class="pill-btn" data-testid="sl-delete" onclick={() => store.deleteSetlist(list.id)}>Delete setlist</button>
+              <label class="inline"><input type="checkbox" checked={store.setlists.active === list.id} data-testid="sl-active" onchange={(e) => store.setActiveSetlist(e.currentTarget.checked ? list.id : null)} /> {t("library.useInLive")}</label>
+              <input class="rename" aria-label={t("library.setlistName")} value={list.name} maxlength="60" data-testid="sl-name" onchange={(e) => store.renameSetlist(list.id, e.currentTarget.value)} />
+              <button type="button" class="pill-btn" data-testid="sl-delete" onclick={() => store.deleteSetlist(list.id)}>{t("library.deleteSetlist")}</button>
             {/if}
           </div>
           <form class="bar" onsubmit={(e) => { e.preventDefault(); createList(); }}>
-            <input placeholder="New setlist name" aria-label="New setlist name" maxlength="60" bind:value={newName} data-testid="sl-new-name" />
-            <button type="submit" class="pill-btn primary" data-testid="sl-create">Create</button>
-            <button type="button" class="pill-btn" data-testid="sl-import" onclick={() => slFile?.click()}>Import…</button>
+            <input placeholder={t("library.newSetlistName")} aria-label={t("library.newSetlistName")} maxlength="60" bind:value={newName} data-testid="sl-new-name" />
+            <button type="submit" class="pill-btn primary" data-testid="sl-create">{t("library.create")}</button>
+            <button type="button" class="pill-btn" data-testid="sl-import" onclick={() => slFile?.click()}>{t("library.importShort")}</button>
             <input bind:this={slFile} type="file" accept=".json,application/json" multiple hidden data-testid="sl-file" onchange={readSetlists} />
-            {#if list}<button type="button" class="pill-btn" data-testid="sl-export" onclick={() => exportSetlists([list.id])}>Export this</button>{/if}
-            {#if lists.length > 1}<button type="button" class="pill-btn" data-testid="sl-export-all" onclick={() => exportSetlists()}>Export all</button>{/if}
+            {#if list}<button type="button" class="pill-btn" data-testid="sl-export" onclick={() => exportSetlists([list.id])}>{t("library.exportThis")}</button>{/if}
+            {#if lists.length > 1}<button type="button" class="pill-btn" data-testid="sl-export-all" onclick={() => exportSetlists()}>{t("library.exportAll")}</button>{/if}
           </form>
           {#if list}
             <ol class="songs" data-testid="sl-items">
@@ -185,35 +186,35 @@
                 <li data-testid="sl-item">
                   <span class="n">{i + 1}</span>
                   <span class="sn" class:gone={!exists}>
-                    <input class="song" aria-label="Song name for {it.preset}" placeholder="Song name" maxlength="60" value={it.song} data-testid="sl-song" onchange={(e) => store.setSetlistSong(list.id, i, e.currentTarget.value)} />
-                    <span class="small pn">{it.preset}{#if !exists} (not on the pedal){/if}</span>
+                    <input class="song" aria-label={t("library.songNameFor", { preset: it.preset })} placeholder={t("library.songName")} maxlength="60" value={it.song} data-testid="sl-song" onchange={(e) => store.setSetlistSong(list.id, i, e.currentTarget.value)} />
+                    <span class="small pn">{exists ? it.preset : t("library.presetMissing", { preset: it.preset })}</span>
                   </span>
-                  <textarea class="snote" rows="2" aria-label="Note for {songName(it)}" placeholder="Notes (capo, tuning, cue, lyrics, chords…)" maxlength={SONG_NOTE_MAX} value={it.note} data-testid="sl-note" onchange={(e) => store.setSetlistNote(list.id, i, e.currentTarget.value)}></textarea>
+                  <textarea class="snote" rows="2" aria-label={t("library.noteFor", { name: songName(it) })} placeholder={t("library.notesPlaceholder")} maxlength={SONG_NOTE_MAX} value={it.note} data-testid="sl-note" onchange={(e) => store.setSetlistNote(list.id, i, e.currentTarget.value)}></textarea>
                   {#if it.pdf}
-                    <span class="pdf" data-testid="sl-pdf-name" title={it.pdf.name}>PDF: {it.pdf.name.slice(0, 24)}</span>
-                    <button type="button" class="mini" aria-label="Remove the PDF from {songName(it)}" data-testid="sl-pdf-remove" onclick={() => store.removeSetlistPdf(list.id, i)}>🗑</button>
+                    <span class="pdf" data-testid="sl-pdf-name" title={it.pdf.name}>{t("library.pdfName", { name: it.pdf.name.slice(0, 24) })}</span>
+                    <button type="button" class="mini" aria-label={t("library.removePdf", { song: songName(it) })} data-testid="sl-pdf-remove" onclick={() => store.removeSetlistPdf(list.id, i)}>🗑</button>
                   {:else}
-                    <label class="mini attach" title="Attach a PDF chart or lyrics"><span aria-hidden="true">PDF</span>
-                      <input type="file" accept="application/pdf,.pdf" class="sr" aria-label="Attach a PDF to {songName(it)}" data-testid="sl-pdf-input" onchange={(e) => { const f = e.currentTarget.files?.[0]; e.currentTarget.value = ""; if (f) void store.attachSetlistPdf(list.id, i, f); }} />
+                    <label class="mini attach" title={t("library.attachPdfTip")}><span aria-hidden="true">PDF</span>
+                      <input type="file" accept="application/pdf,.pdf" class="sr" aria-label={t("library.attachPdfLabel", { song: songName(it) })} data-testid="sl-pdf-input" onchange={(e) => { const f = e.currentTarget.files?.[0]; e.currentTarget.value = ""; if (f) void store.attachSetlistPdf(list.id, i, f); }} />
                     </label>
                   {/if}
-                  <button type="button" class="mini" aria-label="Open the note for {songName(it)} large" title="Edit the note full size" data-testid="sl-note-expand" onclick={() => (big = i)}>⤢</button>
-                  <button type="button" class="mini" aria-label="Move {songName(it)} up" disabled={i === 0} onclick={() => store.moveInSetlist(list.id, i, i - 1)}>↑</button>
-                  <button type="button" class="mini" aria-label="Move {songName(it)} down" disabled={i === list.items.length - 1} onclick={() => store.moveInSetlist(list.id, i, i + 1)}>↓</button>
-                  <button type="button" class="mini" aria-label="Remove {songName(it)}" data-testid="sl-remove" onclick={() => store.removeFromSetlist(list.id, i)}>×</button>
+                  <button type="button" class="mini" aria-label={t("library.openNoteLarge", { song: songName(it) })} title={t("library.editNoteTip")} data-testid="sl-note-expand" onclick={() => (big = i)}>⤢</button>
+                  <button type="button" class="mini" aria-label={t("library.moveUp", { song: songName(it) })} disabled={i === 0} onclick={() => store.moveInSetlist(list.id, i, i - 1)}>↑</button>
+                  <button type="button" class="mini" aria-label={t("library.moveDown", { song: songName(it) })} disabled={i === list.items.length - 1} onclick={() => store.moveInSetlist(list.id, i, i + 1)}>↓</button>
+                  <button type="button" class="mini" aria-label={t("library.removeSong", { song: songName(it) })} data-testid="sl-remove" onclick={() => store.removeFromSetlist(list.id, i)}>×</button>
                 </li>
               {:else}
-                <li class="muted">Empty. Add presets below.</li>
+                <li class="muted">{t("library.emptyList")}</li>
               {/each}
             </ol>
             <div class="bar">
-              <select aria-label="Preset to add" data-testid="sl-pick" bind:value={pick}>
-                <option value="">Choose a preset…</option>
+              <select aria-label={t("library.presetToAdd")} data-testid="sl-pick" bind:value={pick}>
+                <option value="">{t("library.choosePreset")}</option>
                 {#each presets as p (p.index)}<option value={p.name}>{presetLabel(p.index, store.footswitches)} {p.name}</option>{/each}
               </select>
-              <button type="button" class="pill-btn" disabled={!pick} data-testid="sl-add" onclick={addToList}>Add</button>
+              <button type="button" class="pill-btn" disabled={!pick} data-testid="sl-add" onclick={addToList}>{t("library.add")}</button>
             </div>
-            <p class="muted small">In Live mode the setlist steps with the arrows and shows each song's note; the Notes view shows it full screen, large enough for lyrics or a chart. The pedal's own footswitches keep working as before.</p>
+            <p class="muted small">{t("library.setlistHelp")}</p>
           {/if}
         {/if}
       </div>
@@ -222,15 +223,15 @@
 {/if}
   {#if sheet.open && bigItem && list}
     <div class="bigscrim" data-testid="note-editor">
-      <div class="bigbox" role="dialog" aria-modal="true" aria-label="Note for {songName(bigItem)}">
+      <div class="bigbox" role="dialog" aria-modal="true" aria-label={t("library.noteFor", { name: songName(bigItem) })}>
         <header>
           <h2>{songName(bigItem)}</h2>
-          <span class="muted small">{bigItem.preset} · {bigItem.note.length} of {SONG_NOTE_MAX}</span>
+          <span class="muted small">{bigItem.preset} · {t("library.ofTotal", { n: bigItem.note.length, total: SONG_NOTE_MAX })}</span>
           <span class="grow"></span>
-          <button type="button" class="pill-btn primary" data-testid="note-editor-done" onclick={() => (big = null)}>Done</button>
+          <button type="button" class="pill-btn primary" data-testid="note-editor-done" onclick={() => (big = null)}>{t("library.done")}</button>
         </header>
         <!-- svelte-ignore a11y_autofocus -->
-        <textarea class="bigta" autofocus aria-label="Note text" placeholder="Lyrics, chords, a chart, cues…" maxlength={SONG_NOTE_MAX} value={bigItem.note} data-testid="note-editor-text" oninput={(e) => store.setSetlistNote(list.id, big!, e.currentTarget.value)}></textarea>
+        <textarea class="bigta" autofocus aria-label={t("library.noteText")} placeholder={t("library.lyricsPlaceholder")} maxlength={SONG_NOTE_MAX} value={bigItem.note} data-testid="note-editor-text" oninput={(e) => store.setSetlistNote(list.id, big!, e.currentTarget.value)}></textarea>
       </div>
     </div>
   {/if}
@@ -240,16 +241,16 @@
   {@const all = rows(d)}
   <div class="diff" data-testid="ls-diff">
     {#if !d || (!all.length && !d.chainChanged)}
-      <p class="muted" data-testid="ls-nodiff">No differences.</p>
+      <p class="muted" data-testid="ls-nodiff">{t("library.noDiff")}</p>
     {:else}
-      {#if d.chainChanged}<p class="chg" data-testid="ls-chain-changed">The signal chain differs.</p>{/if}
+      {#if d.chainChanged}<p class="chg" data-testid="ls-chain-changed">{t("library.chainDiffers")}</p>{/if}
       <table>
-        <thead><tr><th>Parameter</th><th>{aLabel}</th><th>{bLabel}</th></tr></thead>
+        <thead><tr><th>{t("library.colParameter")}</th><th>{aLabel}</th><th>{bLabel}</th></tr></thead>
         <tbody>
           {#each all.slice(0, MAX_ROWS) as r (r.path)}<tr data-testid="ls-diffrow"><td>{r.label}</td><td>{fmt(r.a)}</td><td>{fmt(r.b)}</td></tr>{/each}
         </tbody>
       </table>
-      {#if all.length > MAX_ROWS}<p class="muted small">…and {all.length - MAX_ROWS} more.</p>{/if}
+      {#if all.length > MAX_ROWS}<p class="muted small">{t("library.moreRows", { n: all.length - MAX_ROWS })}</p>{/if}
     {/if}
   </div>
 {/snippet}

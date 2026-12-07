@@ -3,6 +3,7 @@
   import { store } from "../lib/store.svelte";
   import { blockKind, templatesFor } from "../lib/blockTemplate";
   import { blockName } from "../lib/blocks";
+  import { t } from "../lib/i18n.svelte";
   let { path }: { path: string } = $props();
 
   const kind = $derived.by(() => { void store.rev; return store.tree ? blockKind(store.tree, path) : null; });
@@ -30,28 +31,28 @@
 <svelte:window onkeydown={(e) => { if (open && e.key === "Escape") { open = false; saving = false; } }} />
 {#if kind && store.devMode}
   <div class="wrap">
-    <button type="button" class="pill-btn" data-testid="tpl-menu" aria-haspopup="true" aria-expanded={open} onclick={() => { open = !open; saving = false; store.templateError = ""; }}>Templates</button>
+    <button type="button" class="pill-btn" data-testid="tpl-menu" aria-haspopup="true" aria-expanded={open} onclick={() => { open = !open; saving = false; store.templateError = ""; }}>{t("library.tpMenu")}</button>
     {#if open}
       <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
       <div class="backdrop" onclick={() => { open = false; saving = false; }}></div>
-      <div class="pop" role="menu" aria-label="Effect templates" data-testid="tpl-pop">
+      <div class="pop" role="menu" aria-label={t("library.tpMenuLabel")} data-testid="tpl-pop">
         {#if saving}
-          <label class="row">Name
+          <label class="row">{t("library.tpName")}
             <input type="text" maxlength="32" bind:value={name} data-testid="tpl-name" onkeydown={(e) => { if (e.key === "Enter") save(); }} />
           </label>
-          <label class="row chk"><input type="checkbox" bind:checked={withPower} data-testid="tpl-power" /> Include the on/off switch</label>
+          <label class="row chk"><input type="checkbox" bind:checked={withPower} data-testid="tpl-power" /> {t("library.tpPower")}</label>
           {#if store.templateError}<p class="err" data-testid="tpl-error">{store.templateError}</p>{/if}
-          <div class="row"><button type="button" class="pill-btn primary" data-testid="tpl-save" disabled={!name.trim()} onclick={save}>Save</button>
-            <button type="button" class="pill-btn" onclick={() => (saving = false)}>Cancel</button></div>
+          <div class="row"><button type="button" class="pill-btn primary" data-testid="tpl-save" disabled={!name.trim()} onclick={save}>{t("library.save")}</button>
+            <button type="button" class="pill-btn" onclick={() => (saving = false)}>{t("library.cancel")}</button></div>
         {:else}
-          <button type="button" class="item" role="menuitem" data-testid="tpl-save-as" onclick={startSave}>Save as template…</button>
+          <button type="button" class="item" role="menuitem" data-testid="tpl-save-as" onclick={startSave}>{t("library.tpSaveAs")}</button>
           <div class="sep" role="separator"></div>
           {#if mine.length}
             {#each mine as e (e.id)}
-              <button type="button" class="item" role="menuitem" data-testid="tpl-recall" disabled={!!blocked} title={blocked ?? `Recall “${e.template.name}” onto this effect`} onclick={() => recall(e.id)}>{e.template.name}</button>
+              <button type="button" class="item" role="menuitem" data-testid="tpl-recall" disabled={!!blocked} title={blocked ?? t("library.tpRecall", { name: e.template.name })} onclick={() => recall(e.id)}>{e.template.name}</button>
             {/each}
           {:else}
-            <p class="none">No templates for this effect yet.</p>
+            <p class="none">{t("library.tpNone")}</p>
           {/if}
           {#if blocked}<p class="none" data-testid="tpl-blocked">{blocked}</p>{/if}
         {/if}

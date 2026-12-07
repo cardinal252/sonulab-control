@@ -2,7 +2,7 @@
   import { store } from "../lib/store.svelte";
   import { sourceLabel } from "../lib/api";
   import Diagnostics from "./Diagnostics.svelte";
-  import { SECTION_LABELS, maskId, settingsSections, type SettingsGroup } from "../lib/settings";
+  import { SECTION_LABELS, groupNote, groupTitle, maskId, sectionLabel, settingsSections, type SettingsGroup } from "../lib/settings";
   import type { Node } from "../lib/model";
   import SettingsRow from "./SettingsRow.svelte";
   import MidiMap from "./MidiMap.svelte";
@@ -21,6 +21,7 @@
   import Segmented from "./Segmented.svelte";
   import { updates } from "../lib/updates.svelte";
   import { inTauri } from "../lib/api";
+  import { i18n, t, nativeName, LOCALES, type LocaleChoice, type MessageKey } from "../lib/i18n.svelte";
 
   const sections = $derived(store.tree ? settingsSections(store.tree) : []);
   const section = $derived(sections[store.settingsSection] ?? sections[0]);
@@ -36,7 +37,8 @@
     mq.addEventListener?.("change", on);
     return () => mq.removeEventListener?.("change", on);
   });
-  const THEME_LABEL: Record<Theme, string> = { dark: "Dark", light: "Light", system: "Match system" };
+  const themeLabel = (th: Theme) => t(th === "dark" ? "prefs.theme.dark" : th === "light" ? "prefs.theme.light" : "prefs.theme.system");
+  const accentLabel = (l: string) => t(`prefs.theme.accent.${l.toLowerCase()}` as MessageKey);
   const previewTheme = $derived(store.theme === "system" ? (osLight ? "light" : "dark") : store.theme);
   const customOn = $derived(!ACCENTS.some((a) => a.hex.toLowerCase() === store.accent.toLowerCase()));
   const PV_TILES = [["Gate", false, false], ["Comp", true, false], ["Drive", true, false], ["Amp", true, true], ["Chorus", true, false]] as const;
@@ -56,30 +58,31 @@
     store.runAction(p.node.path);
   };
   function key(e: KeyboardEvent) { if (e.key === "Escape") { e.preventDefault(); pending = null; } }
+  const styleLabel = (o: string) => t(o === "Sliders" ? "prefs.theme.sliders" : o === "Faceplates" ? "prefs.theme.faceplates" : "prefs.theme.dials");
   const label = (_g: SettingsGroup, n: Node) => `${n.desc}…`;
 </script>
 
 <div class="settings" data-testid="settings">
   <header>
     <div class="side"></div>
-    <div class="ttl">Settings</div>
-    <div class="side end"><EditToggle /><button type="button" class="pill-btn primary" data-testid="settings-done" onclick={() => store.closeSettings()}>Done</button></div>
+    <div class="ttl">{t("prefs.settings.title")}</div>
+    <div class="side end"><EditToggle /><button type="button" class="pill-btn primary" data-testid="settings-done" onclick={() => store.closeSettings()}>{t("prefs.settings.done")}</button></div>
   </header>
   <div class="body">
-    <nav aria-label="Settings sections">
+    <nav aria-label={t("prefs.settings.sections")}>
       {#each SECTION_LABELS as l, i (l)}
         {#if l !== "Chain" || store.unconfirmedUi}
-        <button type="button" class:cur={store.settingsSection === i} aria-current={store.settingsSection === i ? "true" : undefined} onclick={() => (store.settingsSection = i)}>{l}</button>
+        <button type="button" class:cur={store.settingsSection === i} aria-current={store.settingsSection === i ? "true" : undefined} onclick={() => (store.settingsSection = i)}>{sectionLabel(l)}</button>
         {/if}
       {/each}
-      <button type="button" data-testid="nav-models" onclick={() => models.show("library")}>Models and IRs…</button>
+      <button type="button" data-testid="nav-models" onclick={() => models.show("library")}>{t("prefs.settings.models")}</button>
     </nav>
     <main>
-      <h1 data-testid="settings-title">{SECTION_LABELS[store.settingsSection]}</h1>
+      <h1 data-testid="settings-title">{sectionLabel(SECTION_LABELS[store.settingsSection])}</h1>
       <div class="col">
         {#each (section?.groups ?? []).filter((x) => x.kind === "rows" || store.unconfirmedUi) as g (g.title)}
           <div>
-            <h3>{g.title}</h3>
+            <h3>{groupTitle(g.title)}</h3>
             <div class="card">
               {#each g.nodes as n (n.path)}
                 {#if g.kind === "rows"}<SettingsRow node={n} />
@@ -88,57 +91,57 @@
                 {/if}
               {/each}
             </div>
-            {#if g.note}<p class="note">{g.note}</p>{/if}
+            {#if g.note}<p class="note">{groupNote(g.note)}</p>{/if}
           </div>
         {/each}
 
         {#if store.settingsSection === 2}<MidiMap /><ControllerAssign /><MidiBridge />{#if store.unconfirmedUi}<MidiTest /><KnobAssign />{/if}{/if}
 
         {#if store.settingsSection === 5}
-          <div><h3>Connection</h3><div class="card">
-            <div class="row"><span class="lbl">Connected via</span><span class="val">{store.source === "sim" ? "Demo (simulator)" : sourceLabel(store.source)}</span></div>
-            <div class="row"><span class="lbl">Name</span><span class="val">{sys("_name")}</span></div>
-            <div class="row"><span class="lbl">Architecture</span><span class="val">{sys("_arch")}</span></div>
-            <div class="row"><span class="lbl">Author</span><span class="val">{sys("_author")}</span></div>
+          <div><h3>{t("prefs.device.connection")}</h3><div class="card">
+            <div class="row"><span class="lbl">{t("prefs.device.connectedVia")}</span><span class="val">{store.source === "sim" ? t("prefs.device.demo") : sourceLabel(store.source)}</span></div>
+            <div class="row"><span class="lbl">{t("prefs.device.name")}</span><span class="val">{sys("_name")}</span></div>
+            <div class="row"><span class="lbl">{t("prefs.device.arch")}</span><span class="val">{sys("_arch")}</span></div>
+            <div class="row"><span class="lbl">{t("prefs.device.author")}</span><span class="val">{sys("_author")}</span></div>
           </div></div>
           <WifiCard />
-          <div><h3>Backup</h3><div class="card">
+          <div><h3>{t("prefs.device.backup")}</h3><div class="card">
             {#if store.backup}
-              <div class="row" role="status" data-testid="backup-progress"><span class="lbl">Reading “{store.backup.name}”</span><span class="val">{store.backup.done + 1} of {store.backup.total}</span></div>
-              <div class="act"><button type="button" data-testid="backup-cancel" onclick={() => store.cancelBackup()}>Cancel backup</button></div>
+              <div class="row" role="status" data-testid="backup-progress"><span class="lbl">{t("prefs.device.reading", { name: store.backup.name })}</span><span class="val">{t("prefs.device.progress", { done: store.backup.done + 1, total: store.backup.total })}</span></div>
+              <div class="act"><button type="button" data-testid="backup-cancel" onclick={() => store.cancelBackup()}>{t("prefs.device.cancelBackup")}</button></div>
             {:else}
-              <div class="act"><button type="button" data-testid="backup" disabled={store.busy} onclick={() => store.exportBackup().catch((e) => (store.writeError = e instanceof Error ? e.message : String(e)))}>Back up whole pedal…</button></div>
-              <div class="act"><button type="button" data-testid="backup-restore" onclick={() => librarySheet.show("library")}>Restore from a backup file…</button></div>
+              <div class="act"><button type="button" data-testid="backup" disabled={store.busy} onclick={() => store.exportBackup().catch((e) => (store.writeError = e instanceof Error ? e.message : String(e)))}>{t("prefs.device.backupAll")}</button></div>
+              <div class="act"><button type="button" data-testid="backup-restore" onclick={() => librarySheet.show("library")}>{t("prefs.device.restoreFile")}</button></div>
             {/if}
-          </div><p class="note">Reads every preset in turn (nothing on the pedal is changed), then goes back to the preset you had and saves one <code>.stompbackup.json</code> file wherever you choose (you are asked once it has been read). Needs no unsaved edits. To restore, import the file in the Library: its presets become snapshots you can apply to a preset or create as new presets (not on a real pedal yet; see the write policy).</p></div>
-          {#if store.devMode}<div><h3>Whole setup</h3><div class="card"><PortableBackup /></div><p class="note">Development feature, not yet tried on a real pedal. One <code>.stompbundle.json</code> file with your Library snapshots and notes, setlists with their notes and PDFs, MIDI bridge rules, model and IR notes and effect templates, and optionally every pedal preset. It lists what it holds and what it leaves out. To restore, you see a preview first; nothing is replaced and nothing is written to the pedal. The files above still work on their own.</p></div>{/if}
-          <div><h3>Models and IRs</h3><div class="card"><div class="act"><button type="button" data-testid="open-models" onclick={() => models.show("library")}>Manage models and IRs…</button></div></div><p class="note">Browse and download from TONE3000 into a library on this computer, and see what the pedal holds.</p></div>
+          </div><p class="note">{t("prefs.device.backupNote", { file: ".stompbackup.json" })}</p></div>
+          {#if store.devMode}<div><h3>{t("prefs.device.wholeSetup")}</h3><div class="card"><PortableBackup /></div><p class="note">{t("prefs.device.wholeNote", { file: ".stompbundle.json" })}</p></div>{/if}
+          <div><h3>{t("prefs.device.modelsAndIrs")}</h3><div class="card"><div class="act"><button type="button" data-testid="open-models" onclick={() => models.show("library")}>{t("prefs.device.manageModels")}</button></div></div><p class="note">{t("prefs.device.modelsNote")}</p></div>
         {:else if store.settingsSection === 6}
           <div class="appearance">
             <div class="left">
               <div>
-                <h3>Theme</h3>
-                <div class="themes" role="radiogroup" aria-label="Theme">
-                  {#each THEMES as t (t)}
-                    <button type="button" role="radio" class="tcard" class:on={store.theme === t} aria-checked={store.theme === t} data-testid="theme-{t}" onclick={() => store.setTheme(t)}>
+                <h3>{t("prefs.theme.title")}</h3>
+                <div class="themes" role="radiogroup" aria-label={t("prefs.theme.title")}>
+                  {#each THEMES as th (th)}
+                    <button type="button" role="radio" class="tcard" class:on={store.theme === th} aria-checked={store.theme === th} data-testid="theme-{th}" onclick={() => store.setTheme(th)}>
                       <span class="thumb">
-                        {#if t === "system"}
+                        {#if th === "system"}
                           <span class="half" data-preview="dark"><i class="tbar"></i></span><span class="half r" data-preview="light"><i class="tbar"></i></span>
                           <span class="ta"></span>
                         {:else}
-                          <span class="full" data-preview={t}><i class="tbar"></i><span class="ta"></span><span class="tb"></span></span>
+                          <span class="full" data-preview={th}><i class="tbar"></i><span class="ta"></span><span class="tb"></span></span>
                         {/if}
                       </span>
-                      <span class="tl">{THEME_LABEL[t]}</span>
+                      <span class="tl">{themeLabel(th)}</span>
                     </button>
                   {/each}
                 </div>
               </div>
               <div>
-                <h3>Accent colour</h3>
-                <div class="card swatches" role="radiogroup" aria-label="Accent colour">
+                <h3>{t("prefs.theme.accent")}</h3>
+                <div class="card swatches" role="radiogroup" aria-label={t("prefs.theme.accent")}>
                   {#each ACCENTS as a (a.hex)}
-                    <button type="button" role="radio" class="sw" class:on={store.accent.toLowerCase() === a.hex.toLowerCase()} aria-checked={store.accent.toLowerCase() === a.hex.toLowerCase()} aria-label={a.label} data-testid="accent-{a.label.toLowerCase()}"
+                    <button type="button" role="radio" class="sw" class:on={store.accent.toLowerCase() === a.hex.toLowerCase()} aria-checked={store.accent.toLowerCase() === a.hex.toLowerCase()} aria-label={accentLabel(a.label)} data-testid="accent-{a.label.toLowerCase()}"
                       style="--sw: {a.hex}" onclick={() => store.setAccent(a.hex)}>
                       {#if store.accent.toLowerCase() === a.hex.toLowerCase()}<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--color-white)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5L20 7"/></svg>{/if}
                     </button>
@@ -146,26 +149,37 @@
                   <span class="vr"></span>
                   <label class="custom" class:on={customOn}>
                     <span class="well" style={customOn ? `background: ${store.accent}` : ""}></span>
-                    <input type="color" aria-label="Custom colour" data-testid="accent-custom" value={store.accent} onchange={(e) => store.setAccent((e.currentTarget as HTMLInputElement).value)} />
-                    <span class="cl">Custom</span>
+                    <input type="color" aria-label={t("prefs.theme.customColour")} data-testid="accent-custom" value={store.accent} onchange={(e) => store.setAccent((e.currentTarget as HTMLInputElement).value)} />
+                    <span class="cl">{t("prefs.theme.custom")}</span>
                   </label>
                 </div>
-                <p class="note">Used for selected blocks, sliders, dials, focus rings and the Save button. Status colours (on, warning, error) don't change. Colours too light for white text are darkened.</p>
+                <p class="note">{t("prefs.theme.accentNote")}</p>
               </div>
               <div>
-                <h3>Controls</h3>
+                <h3>{t("settings.language")}</h3>
                 <div class="card">
-                  <div class="row"><span class="lbl">Control style</span>
-                    <div class="seg"><Segmented options={["Sliders", "Dials", "Faceplates"]} value={store.controlStyle === "sliders" ? "Sliders" : store.controlStyle === "faceplates" ? "Faceplates" : "Dials"} label="Default control style"
+                  <div class="row"><span class="lbl">{t("settings.language")}</span>
+                    <select aria-label={t("settings.language")} data-testid="language" value={i18n.choice} onchange={(e) => i18n.set((e.currentTarget as HTMLSelectElement).value as LocaleChoice)}>
+                      <option value="auto">{t("lang.auto")}</option>
+                      {#each LOCALES.filter((l) => l !== "pseudo" || store.devMode) as l (l)}<option value={l}>{nativeName(l)}</option>{/each}
+                    </select></div>
+                </div>
+                <p class="note">{t("settings.languageNote")}</p>
+              </div>
+              <div>
+                <h3>{t("prefs.theme.controls")}</h3>
+                <div class="card">
+                  <div class="row"><span class="lbl">{t("prefs.theme.controlStyle")}</span>
+                    <div class="seg"><Segmented options={["Sliders", "Dials", "Faceplates"]} text={styleLabel} value={store.controlStyle === "sliders" ? "Sliders" : store.controlStyle === "faceplates" ? "Faceplates" : "Dials"} label={t("prefs.theme.defaultControlStyle")}
                       onpick={(o) => store.setControlStyle(o === "Faceplates" ? "faceplates" : o === "Dials" ? "dials" : "sliders")} /></div></div>
                 </div>
-                <p class="note">These are kept on this computer only; nothing is sent to the pedal.</p>
+                <p class="note">{t("prefs.theme.controlsNote")}</p>
               </div>
             </div>
             <div class="right">
-              <h3>Preview</h3>
-              <div class="pv" role="img" aria-label="Preview of the selected theme and accent colour" data-preview={previewTheme} data-testid="appearance-preview">
-                <div class="pvbar"><span class="pvname">Standard Clean Stereo - CR</span><span class="pvsave">Save</span></div>
+              <h3>{t("prefs.theme.preview")}</h3>
+              <div class="pv" role="img" aria-label={t("prefs.theme.previewLabel")} data-preview={previewTheme} data-testid="appearance-preview">
+                <div class="pvbar"><span class="pvname">Standard Clean Stereo - CR</span><span class="pvsave">{t("header.save")}</span></div>
                 <div class="pvtiles">
                   {#each PV_TILES as [name, onl, sel] (name)}
                     <span class="pvt" class:sel><i class="pvled" class:on={onl}></i><span>{name}</span></span>
@@ -177,32 +191,32 @@
                   {/each}
                 </div>
               </div>
-              <span class="sr-only" data-testid="appearance">{THEME_LABEL[store.theme]}</span>
+              <span class="sr-only" data-testid="appearance">{themeLabel(store.theme)}</span>
             </div>
           </div>
         {:else if store.settingsSection === 7}
-          <div><h3>About</h3><div class="card" data-testid="about">
-            <div class="row"><span class="lbl">Device</span><span class="val">{sys("_name")}</span></div>
-            <div class="row"><span class="lbl">Firmware</span><span class="val">{sys("_ver")}</span></div>
-            <div class="row"><span class="lbl">Device ID</span><span class="val" data-testid="device-id">{deviceId}</span></div>
+          <div><h3>{t("prefs.about.title")}</h3><div class="card" data-testid="about">
+            <div class="row"><span class="lbl">{t("prefs.about.device")}</span><span class="val">{sys("_name")}</span></div>
+            <div class="row"><span class="lbl">{t("prefs.about.firmware")}</span><span class="val">{sys("_ver")}</span></div>
+            <div class="row"><span class="lbl">{t("prefs.about.deviceId")}</span><span class="val" data-testid="device-id">{deviceId}</span></div>
           </div></div>
           {#if inTauri()}
-            <div><h3>Updates</h3><div class="card" data-testid="updates">
-              <div class="row"><span class="lbl">Check for updates at start</span><Switch on={updates.auto} label="Check for updates at start" testid="update-auto" onchange={(v) => updates.setAuto(v)} /></div>
+            <div><h3>{t("prefs.about.updates")}</h3><div class="card" data-testid="updates">
+              <div class="row"><span class="lbl">{t("prefs.about.checkAtStart")}</span><Switch on={updates.auto} label={t("prefs.about.checkAtStart")} testid="update-auto" onchange={(v) => updates.setAuto(v)} /></div>
               <div class="row">
-                <span class="lbl" data-testid="update-status">{updates.available ? `Version ${updates.available.version} is available` : updates.status || "Nothing downloads until you ask."}</span>
+                <span class="lbl" data-testid="update-status">{updates.available ? t("prefs.about.available", { version: updates.available.version }) : updates.status || t("prefs.about.nothingDownloads")}</span>
                 {#if updates.available}
-                  <button type="button" class="upbt primary" data-testid="update-install" disabled={updates.installing} onclick={() => updates.install()}>{updates.installing ? "Installing…" : "Install and restart"}</button>
+                  <button type="button" class="upbt primary" data-testid="update-install" disabled={updates.installing} onclick={() => updates.install()}>{updates.installing ? t("prefs.about.installing") : t("prefs.about.installRestart")}</button>
                 {:else}
-                  <button type="button" class="upbt" data-testid="update-check" disabled={updates.checking} onclick={() => updates.check()}>{updates.checking ? "Checking…" : "Check now"}</button>
+                  <button type="button" class="upbt" data-testid="update-check" disabled={updates.checking} onclick={() => updates.check()}>{updates.checking ? t("prefs.about.checking") : t("prefs.about.checkNow")}</button>
                 {/if}
               </div>
             </div>{#if updates.available?.notes}<p class="note" data-testid="update-notes">{updates.available.notes}</p>{/if}</div>
           {/if}
-          <div><h3>Diagnostics</h3><div class="card"><Diagnostics /></div></div>
-          <div><h3>Development</h3><div class="card">
-            <div class="row" data-testid="dev-row"><span class="lbl">Development features</span><Switch on={store.devMode} label="Development features" testid="dev-switch" onchange={(v) => store.setDevMode(v)} /></div>
-          </div><p class="note">Shows features that aren't confirmed on the pedal yet: choosing models, the Settings actions (clear chain, load default, factory reset), the MIDI test, assigning the Live knobs and editing MIDI assignments. They work in the demo and simulator without this switch. The pedal's own protections stay on: writes it hasn't been shown to take are still refused over USB, Bluetooth and Wi-Fi.</p></div>
+          <div><h3>{t("prefs.about.diagnostics")}</h3><div class="card"><Diagnostics /></div></div>
+          <div><h3>{t("prefs.about.development")}</h3><div class="card">
+            <div class="row" data-testid="dev-row"><span class="lbl">{t("prefs.about.devFeatures")}</span><Switch on={store.devMode} label={t("prefs.about.devFeatures")} testid="dev-switch" onchange={(v) => store.setDevMode(v)} /></div>
+          </div><p class="note">{t("prefs.about.devNote")}</p></div>
         {/if}
       </div>
     </main>
@@ -212,19 +226,19 @@
     <!-- svelte-ignore a11y_no_static_element_interactions -->
     <div class="scrim" onkeydown={key}>
       <div class="dlg" role="alertdialog" aria-modal="true" aria-labelledby="sc-t" data-testid="action-confirm">
-        <div id="sc-t" class="t">{pending.node.desc}?</div>
+        <div id="sc-t" class="t">{t("prefs.confirm.title", { desc: pending.node.desc })}</div>
         <div class="b">
           {#if pending.danger}
-            This erases every preset and setting on the pedal and cannot be undone. Type RESET to confirm.
-            <input aria-label="Type RESET to confirm" data-testid="reset-input" bind:value={typed} autocomplete="off" />
+            {t("prefs.confirm.danger")}
+            <input aria-label={t("prefs.confirm.dangerInput")} data-testid="reset-input" bind:value={typed} autocomplete="off" />
           {:else}
-            This changes the signal chain of the current preset. Saved presets stay as they are until you save.
+            {t("prefs.confirm.chain")}
           {/if}
         </div>
         <div class="btns">
           <button type="button" class="bt" class:primary={!pending.danger} class:red={pending.danger} data-testid="action-confirm-ok"
             disabled={pending.danger && typed.trim().toUpperCase() !== "RESET"} onclick={confirm}>{pending.node.desc}</button>
-          <button type="button" class="bt" data-testid="action-confirm-cancel" onclick={() => (pending = null)}>Cancel</button>
+          <button type="button" class="bt" data-testid="action-confirm-cancel" onclick={() => (pending = null)}>{t("prefs.cancel")}</button>
         </div>
       </div>
     </div>

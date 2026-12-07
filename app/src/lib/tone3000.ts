@@ -2,6 +2,7 @@
 // app these call Rust (sign-in, tokens and downloads stay there); in a plain browser a small
 // in-memory demo stands in so the screen can be previewed and tested. See docs/tone3000.md.
 import { inTauri } from "./api";
+import { t as tr, type MessageKey } from "./i18n.svelte";
 
 export interface T3kUser { username: string | null; display_name: string | null; avatar_url: string | null; url: string | null }
 export interface T3kStatus { configured: boolean; signedIn: boolean; user: T3kUser | null; libraryDir: string }
@@ -21,15 +22,15 @@ export interface LibraryItem { id: string; kind: "models" | "irs"; file: string;
 export type ListTab = "favorites" | "created" | "downloaded";
 export interface SignInOpts { select: boolean; format?: "nam" | "ir" | ""; architecture?: "1" | "2" | "custom" }
 
-export const GEAR_LABEL: Record<string, string> = {
-  amp: "Amp", "amp-cab": "Amp + Cab", "full-rig": "Amp + Cab", pedal: "Pedal", outboard: "Outboard", cab: "Cabinet", space: "Space", experimental: "Experimental",
+export const GEAR_LABEL: Record<string, MessageKey> = {
+  amp: "library.gear.amp", "amp-cab": "library.gear.ampCab", "full-rig": "library.gear.ampCab", pedal: "library.gear.pedal", outboard: "library.gear.outboard", cab: "library.gear.cab", space: "library.gear.space", experimental: "library.gear.experimental",
 };
-export const gearLabel = (g: string, format?: string) => (format === "ir" ? "Cabinet" : GEAR_LABEL[g] ?? g);
+export const gearLabel = (g: string, format?: string) => (format === "ir" ? tr("library.gear.cab") : GEAR_LABEL[g] ? tr(GEAR_LABEL[g]) : g);
 export const formatLabel = (f: string) => (f === "nam" ? "NAM" : f === "ir" ? "IR" : f.toUpperCase());
 const LICENSES: Record<string, string> = {
-  t3k: "TONE3000 licence", "cc-by": "CC BY", "cc-by-sa": "CC BY-SA", "cc-by-nc": "CC BY-NC", "cc-by-nc-sa": "CC BY-NC-SA", "cc-by-nd": "CC BY-ND", "cc-by-nc-nd": "CC BY-NC-ND", cco: "CC0",
+  "cc-by": "CC BY", "cc-by-sa": "CC BY-SA", "cc-by-nc": "CC BY-NC", "cc-by-nc-sa": "CC BY-NC-SA", "cc-by-nd": "CC BY-ND", "cc-by-nc-nd": "CC BY-NC-ND", cco: "CC0",
 };
-export const licenseLabel = (l: string | null | undefined) => (l ? LICENSES[l] ?? l : "");
+export const licenseLabel = (l: string | null | undefined) => (l ? (l === "t3k" ? tr("library.licenseT3k") : LICENSES[l] ?? l) : "");
 export const creatorName = (u: { username: string; display_name: string | null }) => u.display_name || u.username;
 export const fmtBytes = (n: number) => (n >= 1048576 ? `${(n / 1048576).toFixed(1)} MB` : n >= 1024 ? `${Math.round(n / 1024)} KB` : `${n} B`);
 /** A name the pedal's list can show: plain printable ASCII, at most 32 characters, no edge spaces. */
@@ -82,13 +83,13 @@ export async function tones(tab: ListTab, query: string, page: number): Promise<
 export async function tone(id: number): Promise<T3kSelection> {
   if (inTauri()) return invoke<T3kSelection>("tone3000_tone", { toneId: id });
   const t = demoTones.find((x) => x.id === id);
-  if (!t) throw new Error("TONE3000 does not have that (it may be private or deleted).");
+  if (!t) throw new Error(tr("library.toneNotFound"));
   return { tone: t, models: demoModels[id] ?? [] };
 }
 export async function download(toneId: number, modelId: number): Promise<LibraryItem> {
   if (inTauri()) return invoke<LibraryItem>("tone3000_download", { toneId, modelId });
   const t = demoTones.find((x) => x.id === toneId), m = (demoModels[toneId] ?? []).find((x) => x.id === modelId);
-  if (!t || !m) throw new Error("That model is not part of this tone.");
+  if (!t || !m) throw new Error(tr("library.modelNotInTone"));
   const ir = t.format === "ir";
   const item: LibraryItem = {
     id: `${ir ? "irs" : "models"}/${t.title} - ${m.name} [${m.id}].${ir ? "wav" : "nam"}`, kind: ir ? "irs" : "models", file: `${t.title} - ${m.name} [${m.id}].${ir ? "wav" : "nam"}`, bytes: 2_400_000,

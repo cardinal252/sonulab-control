@@ -2,6 +2,7 @@
 // the volume, program changes (PC) per preset, and the clock that sets the tempo. Read-only: the writes are
 // not confirmed on a real pedal, and `root\_ccN` / `root\cpst` are outside what the hardware gate allows.
 import { blockName } from "./blocks";
+import { t as tr } from "./i18n.svelte";
 import { footswitchCount, isEditable, presetLabel, type Node, type Tree } from "./model";
 
 export interface CcRow { cc: number; target: string; path: string }
@@ -23,19 +24,19 @@ function blockLabel(t: Tree, blockPath: string): string {
 
 /** "Overdrive on/off", "Output volume", "Next preset": a person's name for a MIDI target path. */
 export function midiTargetName(t: Tree, path: string): string {
-  if (path === "root\\pst_up") return "Next preset";
-  if (path === "root\\pst_down") return "Previous preset";
-  if (path === "root\\settings\\tuner\\on_off") return "Tuner on/off";
-  if (path === "root\\app\\output\\vol") return "Global volume";
+  if (path === "root\\pst_up") return tr("prefs.target.nextPreset");
+  if (path === "root\\pst_down") return tr("prefs.target.prevPreset");
+  if (path === "root\\settings\\tuner\\on_off") return tr("prefs.target.tuner");
+  if (path === "root\\app\\output\\vol") return tr("prefs.target.volume");
   const band = /^root\\app\\([^\\]+)\\eq_nbands\\band_\d+$/.exec(path);
-  if (band && t.get(path)) return `${blockLabel(t, APP + band[1])} ${t.get(path)!.desc} Hz`;
+  if (band && t.get(path)) return tr("prefs.target.band", { block: blockLabel(t, APP + band[1]), name: t.get(path)!.desc });
   if (path.startsWith(APP)) {
     const parts = path.slice(APP.length).split("\\");
     const leaf = parts[parts.length - 1];
     const blockPath = APP + parts[0];
     const owner = parts.length > 2 ? t.get(APP + parts.slice(0, -1).join("\\"))?.desc ?? titleCase(parts[parts.length - 2]) : blockLabel(t, blockPath);
-    const what = leaf === "on_off" ? "on/off" : t.get(path)?.desc ?? titleCase(leaf);
-    return `${owner} ${what}`;
+    const what = leaf === "on_off" ? tr("prefs.target.onOff") : t.get(path)?.desc ?? titleCase(leaf);
+    return tr("prefs.target.owner", { owner, what });
   }
   return t.get(path)?.desc ?? path;
 }
@@ -81,7 +82,7 @@ export function controllers(t: Tree): Controller[] {
     const global = n.path.startsWith("root\\settings\\");
     out.push({
       path: n.path,
-      label: global ? n.desc : `Preset ${n.desc.toLowerCase()}`,
+      label: global ? n.desc : tr("prefs.target.presetController", { name: n.desc.toLowerCase() }),
       source: (t.get(`${n.path}\\src`)?.meta.options as string[] | undefined)?.find((o) => o === t.get(`${n.path}\\src`)?.value) ?? "",
       // The address is a float on the pedal (one capture read 39.600002 for a CC shown as 40): it is a whole number once rounded.
       cc: (() => { const v = Math.round(Number(t.get(`${n.path}\\opt1_address`)?.value)); return v >= 32 && v <= 127 ? v : null; })(),
@@ -112,7 +113,7 @@ const TUNER_ON = "root\\settings\\tuner\\on_off";
 export function bridgeTargets(t: Tree): ParamTarget[] {
   const out = linkTargets(t);
   const tuner = t.get(TUNER_ON);
-  if (tuner && isLinkable(tuner)) out.unshift({ path: TUNER_ON, label: "Tuner on/off (global)" });
+  if (tuner && isLinkable(tuner)) out.unshift({ path: TUNER_ON, label: tr("prefs.target.tunerGlobal") });
   return out;
 }
 

@@ -1,0 +1,81 @@
+// Français. Brouillon : à faire relire par une personne dont le français est la langue maternelle.
+import type { BaseKey, Messages } from "./en";
+import { frChrome } from "./areas/chrome.fr";
+import { frPrefs } from "./areas/prefs.fr";
+import { frLibrary } from "./areas/library.fr";
+import { frEditor } from "./areas/editor.fr";
+
+const base: Record<BaseKey, string> = {
+  "lang.name": "Français",
+  "lang.auto": "Comme le système",
+  "lang.pseudo": "Pseudo (pour les tests)",
+
+  "settings.language": "Langue",
+  "settings.languageNote": "Enregistrée uniquement sur cet ordinateur. Les noms des effets, modèles et paramètres viennent de la pédale et ne sont pas traduits.",
+
+  "header.sidebarToggle": "Afficher ou masquer la barre latérale des presets",
+  "header.undo": "Annuler",
+  "header.undoTip": "Annuler : {label}",
+  "header.undoNone": "Rien à annuler",
+  "header.redo": "Rétablir",
+  "header.redoTip": "Rétablir : {label}",
+  "header.redoNone": "Rien à rétablir",
+  "header.compare": "Comparer A/B",
+  "header.compareSaved": "Le preset enregistré est affiché (A). Appuie pour voir tes modifications (B).",
+  "header.compareEdited": "Tes modifications sont affichées (B). Appuie pour voir le preset enregistré (A).",
+  "header.compareIdle": "Basculer entre le preset enregistré et tes modifications",
+  "header.prevPreset": "Preset précédent",
+  "header.nextPreset": "Preset suivant",
+  "header.presetNamed": "Preset {label}",
+  "header.preset": "Preset",
+  "header.edited": "Modifié",
+  "header.library": "Bibliothèque et setlists",
+  "header.libraryTip": "Bibliothèque, modifications et setlists",
+  "header.live": "Mode Live",
+  "header.settings": "Réglages",
+  "header.save": "Enregistrer",
+  "header.saveTip": "Enregistrer l'état actuel dans ce preset",
+  "header.saveTipClean": "Enregistrer (aucune modification en attente)",
+  "header.saveTipSim": "Pour l'instant, l'enregistrement n'est possible que dans le simulateur",
+  "header.disconnect": "Déconnecter",
+
+  "source.usb": "USB",
+  "source.ble": "Bluetooth",
+  "source.wifi": "Wi-Fi",
+  "source.sim": "Démo",
+
+  "connect.title": "StompStation Control",
+  "connect.looking": "Recherche de ta StompStation…",
+  "connect.found": "Trouvée",
+  "connect.none": "Rien de trouvé pour l'instant",
+  "connect.rescan": "Relancer la recherche",
+  "connect.viaUsbCable": "Câble USB",
+  "connect.viaWifi": "Wi-Fi {address}",
+  "connect.viaBluetooth": "Bluetooth",
+  "connect.fastest": "le plus rapide",
+  "connect.connect": "Connecter",
+  "connect.connecting": "Connexion…",
+  "connect.emptyNoBt": "Aucune StompStation trouvée en USB ou en Wi-Fi. Vérifie qu'elle est allumée et, en USB, que VoidX-Control est fermé. Après une déconnexion, la pédale peut mettre jusqu'à 30 secondes à être retrouvée.",
+  "connect.emptyBt": "Aucune StompStation trouvée en USB, Wi-Fi ou Bluetooth. Vérifie qu'elle est allumée et, en USB, que VoidX-Control est fermé. Après une déconnexion, la pédale peut mettre jusqu'à 30 secondes à être retrouvée.",
+  "connect.alsoBluetooth": "Chercher aussi en Bluetooth",
+  "connect.browserOnly": "L'USB, le Bluetooth et le Wi-Fi demandent l'app de bureau ; cette version navigateur ne propose que la démo.",
+  "connect.kbReceived": "{kb} Ko reçus",
+  "connect.stage": "{stage}…",
+  "connect.quiet": "Rien n'est arrivé depuis quelques secondes ; j'attends toujours.",
+  "connect.stillLooking": "Recherche en cours : vérifie que la pédale est allumée et pas connectée à une autre app. Cela peut prendre jusqu'à 30 secondes.",
+  "connect.overUsb": "Connexion en USB…",
+  "connect.overBle": "Connexion en Bluetooth…",
+  "connect.overWifi": "Connexion en Wi-Fi…",
+  "connect.toDemo": "Connexion à la démo…",
+  "connect.fewSeconds": "Cela peut prendre quelques secondes.",
+  "connect.other": "Autres moyens de se connecter",
+  "connect.usb": "Connecter en USB",
+  "connect.ble": "Connecter en Bluetooth",
+  "connect.wifi": "Connecter en Wi-Fi",
+  "connect.demo": "Essayer la démo",
+  "connect.wifiAddress": "Adresse Wi-Fi (facultative ; laisse vide pour chercher la pédale sur ce réseau)",
+  "connect.trouble": "Un problème de connexion ?",
+  "connect.quitVoidx": "Quitte d'abord VoidX-Control — une seule app à la fois peut parler à la pédale.",
+};
+
+export const fr: Messages = { ...base, ...frChrome, ...frPrefs, ...frLibrary, ...frEditor };

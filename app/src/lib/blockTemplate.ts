@@ -6,6 +6,7 @@ import { Tree, isModelPicker, type Node } from "./model";
 import { isSnapshotValue, planApply, SNAPSHOT_FORMAT, SNAPSHOT_VERSION, type ApplyPlan, type Snapshot } from "./snapshot";
 import { blockName } from "./blocks";
 import { getPref, setPref } from "./prefs";
+import { t as tr } from "./i18n.svelte";
 
 export const TEMPLATE_FORMAT = "stompstation-effect";
 export const TEMPLATE_VERSION = 1;
@@ -44,7 +45,7 @@ export const blockKind = (tree: Tree, path: string): string | null => {
 
 export function captureTemplate(tree: Tree, path: string, opts: { name: string; includePower?: boolean; firmware?: string; now?: Date }): BlockTemplate {
   const kind = blockKind(tree, path);
-  if (!kind) throw new Error("That is not an effect block.");
+  if (!kind) throw new Error(tr("library.notBlock"));
   const values: Record<string, number | string> = {};
   const models: Record<string, string> = {};
   const prefix = `${path}\\`;
@@ -66,25 +67,25 @@ export function captureTemplate(tree: Tree, path: string, opts: { name: string; 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 
 export function parseTemplate(text: string): BlockTemplate {
-  if (text.length > MAX_TEMPLATE_BYTES) throw new Error("That file is too large to be an effect template.");
+  if (text.length > MAX_TEMPLATE_BYTES) throw new Error(tr("library.err.tplTooLarge"));
   let raw: unknown;
-  try { raw = JSON.parse(text); } catch { throw new Error("That file is not an effect template (it is not valid JSON)."); }
-  if (!isObj(raw) || raw.format !== TEMPLATE_FORMAT) throw new Error("That file is not an effect template.");
-  if (raw.version !== TEMPLATE_VERSION) throw new Error(`That template is version ${String(raw.version)}; this app reads version ${TEMPLATE_VERSION}.`);
+  try { raw = JSON.parse(text); } catch { throw new Error(tr("library.err.tplBadJson")); }
+  if (!isObj(raw) || raw.format !== TEMPLATE_FORMAT) throw new Error(tr("library.err.tplNot"));
+  if (raw.version !== TEMPLATE_VERSION) throw new Error(tr("library.err.tplVersion", { found: String(raw.version), expected: TEMPLATE_VERSION }));
   const name = typeof raw.name === "string" ? raw.name.trim() : "";
-  if (!name || name.length > 32) throw new Error("The template has no valid name (1 to 32 characters).");
+  if (!name || name.length > 32) throw new Error(tr("library.err.tplName"));
   const kind = typeof raw.kind === "string" ? raw.kind.trim() : "";
-  if (!kind || kind.length > 60) throw new Error("The template does not say which effect it is for.");
-  if (!isObj(raw.values) || !isObj(raw.models)) throw new Error("The template is missing its values.");
+  if (!kind || kind.length > 60) throw new Error(tr("library.err.tplKind"));
+  if (!isObj(raw.values) || !isObj(raw.models)) throw new Error(tr("library.err.tplValues"));
   const values: Record<string, number | string> = {};
   for (const [p, v] of Object.entries(raw.values)) {
-    if (!relOk(p)) throw new Error(`Unexpected path in template: ${p.slice(0, 60)}`);
-    if (typeof v === "number" ? !Number.isFinite(v) : typeof v !== "string") throw new Error(`Bad value for ${p.slice(0, 60)}`);
+    if (!relOk(p)) throw new Error(tr("library.err.tplPath", { path: p.slice(0, 60) }));
+    if (typeof v === "number" ? !Number.isFinite(v) : typeof v !== "string") throw new Error(tr("library.err.badValue", { path: p.slice(0, 60) }));
     values[p] = v as number | string;
   }
   const models: Record<string, string> = {};
   for (const [p, v] of Object.entries(raw.models)) {
-    if (!relOk(p) || typeof v !== "string" || v.length > 200) throw new Error(`Bad model entry for ${p.slice(0, 60)}`);
+    if (!relOk(p) || typeof v !== "string" || v.length > 200) throw new Error(tr("library.err.badModel", { path: p.slice(0, 60) }));
     models[p] = v;
   }
   return {
@@ -110,8 +111,8 @@ export function templateFileName(name: string): string {
  */
 export function planRecall(tree: Tree, t: BlockTemplate, target: string): ApplyPlan {
   const kind = blockKind(tree, target);
-  if (!kind) throw new Error("That is not an effect block.");
-  if (kind !== t.kind) throw new Error(`“${t.name}” is for a ${t.label}, not a ${blockName(tree, target)}.`);
+  if (!kind) throw new Error(tr("library.notBlock"));
+  if (kind !== t.kind) throw new Error(tr("library.err.tplWrongKind", { name: t.name, label: t.label, target: blockName(tree, target) }));
   const abs = (rel: string) => `${target}\\${rel}`;
   const snap: Snapshot = {
     format: SNAPSHOT_FORMAT, version: SNAPSHOT_VERSION, name: t.name, created: t.created, firmware: t.firmware, router: null,
@@ -146,7 +147,7 @@ export const saveTemplates = (items: TemplateEntry[]): boolean => setPref(KEY, J
 
 /** Add a template (newest first). A full store is an error the caller shows, never a silent drop. */
 export function addTemplate(items: TemplateEntry[], template: BlockTemplate, now = new Date()): { items: TemplateEntry[]; entry: TemplateEntry } {
-  if (items.length >= MAX_TEMPLATES) throw new Error(`You can keep ${MAX_TEMPLATES} effect templates; delete some first, or keep the rest as files.`);
+  if (items.length >= MAX_TEMPLATES) throw new Error(tr("library.err.tplFull", { max: MAX_TEMPLATES }));
   const entry: TemplateEntry = { id: newId(), template, added: now.toISOString() };
   return { items: [entry, ...items], entry };
 }

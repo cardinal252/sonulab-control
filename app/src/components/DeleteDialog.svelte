@@ -1,6 +1,7 @@
 <script lang="ts">
   import { store } from "../lib/store.svelte";
   import { presetLabel } from "../lib/model";
+  import { t } from "../lib/i18n.svelte";
   const d = $derived(store.deleteDialog);
   let box = $state<HTMLDivElement>();
   $effect(() => {
@@ -22,14 +23,14 @@
   <!-- svelte-ignore a11y_no_static_element_interactions -->
   <div class="scrim" onkeydown={key} data-testid="delete-scrim">
     <div class="dlg" bind:this={box} role="alertdialog" aria-modal="true" aria-labelledby="dd-title" aria-describedby="dd-body" data-testid="delete-dialog">
-      <div id="dd-title" class="title">Delete “{d.name}”?</div>
+      <div id="dd-title" class="title">{t("chrome.delete.title", { name: d.name })}</div>
       <div id="dd-body" class="body">
-        Slot {presetLabel(d.slot, store.footswitches)} will be empty. This cannot be undone.
-        {#if active}<span class="note" data-testid="delete-active-note">It is the active preset, so the next one is selected afterwards.</span>{/if}
+        {t("chrome.delete.body", { slot: presetLabel(d.slot, store.footswitches) })}
+        {#if active}<span class="note" data-testid="delete-active-note">{t("chrome.delete.activeNote")}</span>{/if}
       </div>
       <div class="btns">
-        <button type="button" class="b danger" data-testid="delete-confirm" onclick={() => store.confirmDelete()}>Delete</button>
-        <button type="button" class="b" data-testid="delete-cancel" onclick={() => store.cancelDelete()}>Cancel</button>
+        <button type="button" class="b danger" data-testid="delete-confirm" onclick={() => store.confirmDelete()}>{t("chrome.common.delete")}</button>
+        <button type="button" class="b" data-testid="delete-cancel" onclick={() => store.cancelDelete()}>{t("chrome.common.cancel")}</button>
       </div>
     </div>
   </div>

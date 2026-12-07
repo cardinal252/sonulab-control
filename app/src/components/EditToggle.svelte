@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from "../lib/i18n.svelte";
   import { store } from "../lib/store.svelte";
 </script>
 
@@ -7,8 +8,8 @@
   class="lock"
   class:on={store.editing}
   aria-pressed={store.editing}
-  aria-label={store.editing ? "Editing unlocked. Lock" : "Editing locked. Unlock to change parameters"}
-  title={store.editing ? "Unlocked: changes are sent to the device" : "Locked: read-only"}
+  aria-label={store.editing ? t("editor.ctl.editUnlocked") : t("editor.ctl.editLocked")}
+  title={store.editing ? t("editor.ctl.editUnlockedTip") : t("editor.ctl.editLockedTip")}
   onclick={() => store.setEditing(!store.editing)}
   data-testid="edit-toggle"
 >

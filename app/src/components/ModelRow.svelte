@@ -3,6 +3,7 @@
   import { store } from "../lib/store.svelte";
   import { modelOptions, type Node } from "../lib/model";
   import { models } from "../lib/models.svelte";
+  import { t } from "../lib/i18n.svelte";
   let { node }: { node: Node } = $props();
   const current = $derived.by(() => { void store.rev; return node.value == null || node.value === "" ? "–" : String(node.value); });
   const options = $derived.by(() => { void store.rev; return store.tree ? modelOptions(store.tree, node) : []; });
@@ -20,7 +21,7 @@
 </script>
 
 <svelte:window onkeydown={(e) => { if (open && e.key === "Escape") close(); }} />
-<button type="button" class="row" aria-haspopup="listbox" aria-expanded={open} data-testid="model-row" disabled={!store.unconfirmedUi} title={store.unconfirmedUi ? undefined : "Choosing models is not confirmed on the pedal yet (turn on Development features in Settings > About to try)"} onclick={() => { if (store.unconfirmedUi) open = true; }}>
+<button type="button" class="row" aria-haspopup="listbox" aria-expanded={open} data-testid="model-row" disabled={!store.unconfirmedUi} title={store.unconfirmedUi ? undefined : t("library.mrTip")} onclick={() => { if (store.unconfirmedUi) open = true; }}>
   <span class="lbl">{node.desc}</span>
   <span class="cur" data-testid="model-current">{current}</span>
   {#if store.unconfirmedUi}<svg width="8" height="14" viewBox="0 0 8 14" fill="none" stroke="var(--color-text-tertiary)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 1l6 6-6 6" /></svg>{/if}
@@ -28,19 +29,19 @@
 {#if open}
   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
   <div class="backdrop" onclick={close}></div>
-  <div class="pop" role="dialog" aria-label="{node.desc} list">
+  <div class="pop" role="dialog" aria-label={t("library.mrList", { name: node.desc })}>
     <div class="h">{node.desc}</div>
-    <input type="search" placeholder="Search models" aria-label="Search models" bind:value={query} bind:this={search} />
+    <input type="search" placeholder={t("library.mrSearch")} aria-label={t("library.mrSearch")} bind:value={query} bind:this={search} />
     <div class="list" role="listbox" aria-label={node.desc}>
       {#each shown as o (o)}
         <button type="button" role="option" aria-selected={o === node.value} class:sel={o === node.value} data-testid="model-option" onclick={() => pick(o)}>
-          <span class="t">{o}</span>{#if o === node.value}<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-label="Current"><path d="M5 13l4 4L19 7" /></svg>{/if}
+          <span class="t">{o}</span>{#if o === node.value}<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-label={t("library.mrCurrent")}><path d="M5 13l4 4L19 7" /></svg>{/if}
         </button>
       {:else}
-        <p class="none">No matching models</p>
+        <p class="none">{t("library.mrNone")}</p>
       {/each}
     </div>
-    <button type="button" class="more" data-testid="model-browse" onclick={() => { close(); void models.show("tone3000"); }}>Browse TONE3000…</button>
+    <button type="button" class="more" data-testid="model-browse" onclick={() => { close(); void models.show("tone3000"); }}>{t("library.mrBrowse")}</button>
   </div>
 {/if}
 

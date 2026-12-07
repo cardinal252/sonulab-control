@@ -1,6 +1,7 @@
 <script lang="ts">
   import { store } from "../lib/store.svelte";
   import { formatFloat } from "../lib/model";
+  import { t } from "../lib/i18n.svelte";
   import Slider from "./Slider.svelte";
   import ValueEdit from "./ValueEdit.svelte";
   const vol = $derived(store.tree?.get("root\\app\\output\\vol"));
@@ -9,16 +10,16 @@
   const ttext = $derived.by(() => { void store.rev; return tempo ? Number(tempo.value).toFixed(1) : "–"; });
 </script>
 
-<div class="master" role="group" aria-label="Master controls" data-testid="master">
-  <span class="tag">MASTER</span>
+<div class="master" role="group" aria-label={t("chrome.master.group")} data-testid="master">
+  <span class="tag">{t("chrome.master.tag")}</span>
   {#if vol}
-    <span class="lbl">Volume</span>
-    <div class="ctl"><Slider node={vol} tone="neutral" label="Global volume" /></div>
-    <span class="val"><ValueEdit node={vol} label="Global volume" testid="master-volume" text={vtext} /></span>
+    <span class="lbl">{t("chrome.master.volume")}</span>
+    <div class="ctl"><Slider node={vol} tone="neutral" label={t("chrome.bar.globalVolume")} /></div>
+    <span class="val"><ValueEdit node={vol} label={t("chrome.bar.globalVolume")} testid="master-volume" text={vtext} /></span>
   {/if}
   {#if tempo}
-    <span class="lbl">Tempo</span><span class="val t"><ValueEdit node={tempo} label="Global tempo" testid="master-tempo" text={ttext} /></span>
-    <button type="button" class="pill-btn" data-testid="tap" onclick={() => store.tapTempo()}>Tap</button>
+    <span class="lbl">{t("chrome.bar.tempo")}</span><span class="val t"><ValueEdit node={tempo} label={t("chrome.bar.globalTempo")} testid="master-tempo" text={ttext} /></span>
+    <button type="button" class="pill-btn" data-testid="tap" onclick={() => store.tapTempo()}>{t("chrome.bar.tap")}</button>
   {/if}
 </div>
 

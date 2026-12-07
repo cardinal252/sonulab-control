@@ -1,11 +1,9 @@
 <script lang="ts">
   import { store } from "../lib/store.svelte";
+  import { t, type MessageKey } from "../lib/i18n.svelte";
   const p = $derived(store.prompt);
   let box = $state<HTMLDivElement>();
-  const verbs = { switch: "switch", disconnect: "disconnect", reorder: "reorder", create: "create", quit: "quit" } as const;
-  const what = $derived(
-    !p ? "" : p.verb === "switch" ? `Switching to “${p.target}”` : p.verb === "disconnect" ? "Disconnecting" : p.verb === "quit" ? "Closing the app" : p.verb === "create" ? "Creating a blank preset" : "Reordering presets",
-  );
+  const body = $derived(!p ? "" : t(`chrome.unsaved.body.${p.verb}${p.canSave ? ".save" : ""}` as MessageKey, { target: p.target ?? "" }));
   $effect(() => {
     if (p) queueMicrotask(() => (box?.querySelector<HTMLButtonElement>("[data-testid=unsaved-save]") ?? box?.querySelector<HTMLButtonElement>("[data-testid=unsaved-cancel]"))?.focus());
   });
@@ -25,19 +23,19 @@
   <!-- svelte-ignore a11y_no_static_element_interactions -->
   <div class="scrim" onkeydown={key} data-testid="unsaved-scrim">
     <div class="dlg" bind:this={box} role="alertdialog" aria-modal="true" aria-labelledby="ud-title" aria-describedby="ud-body" data-testid="unsaved">
-      <div id="ud-title" class="title">{p.live ? `“${p.preset}” has unsaved edits` : `Save changes to “${p.preset}”?`}</div>
+      <div id="ud-title" class="title">{p.live ? t("chrome.unsaved.titleLive", { preset: p.preset }) : t("chrome.unsaved.titleAsk", { preset: p.preset })}</div>
       <div id="ud-body" class="body">
         {#if p.live}
-          <span data-testid="unsaved-live">Unsaved edits will be lost.</span>
+          <span data-testid="unsaved-live">{t("chrome.unsaved.live")}</span>
         {:else}
-          You have unsaved changes on the pedal. {what} will discard them{p.canSave ? " if you don't save" : ""}.
+          {body}
         {/if}
-        {#if !p.canSave && !p.live}<span class="note" data-testid="unsaved-note">Saving to the pedal isn't enabled yet.</span>{/if}
+        {#if !p.canSave && !p.live}<span class="note" data-testid="unsaved-note">{t("chrome.unsaved.note")}</span>{/if}
       </div>
       <div class="btns">
-        {#if p.canSave}<button type="button" class="b primary" data-testid="unsaved-save" onclick={() => store.answerPrompt("save")}>Save and {verbs[p.verb]}</button>{/if}
-        <button type="button" class="b danger" data-testid="unsaved-discard" onclick={() => store.answerPrompt("discard")}>{p.live ? "Discard" : `Discard changes and ${verbs[p.verb]}`}</button>
-        <button type="button" class="b" data-testid="unsaved-cancel" onclick={() => store.answerPrompt("cancel")}>Cancel</button>
+        {#if p.canSave}<button type="button" class="b primary" data-testid="unsaved-save" onclick={() => store.answerPrompt("save")}>{t(`chrome.unsaved.save.${p.verb}` as MessageKey)}</button>{/if}
+        <button type="button" class="b danger" data-testid="unsaved-discard" onclick={() => store.answerPrompt("discard")}>{p.live ? t("chrome.unsaved.discard") : t(`chrome.unsaved.discard.${p.verb}` as MessageKey)}</button>
+        <button type="button" class="b" data-testid="unsaved-cancel" onclick={() => store.answerPrompt("cancel")}>{t("chrome.common.cancel")}</button>
       </div>
     </div>
   </div>

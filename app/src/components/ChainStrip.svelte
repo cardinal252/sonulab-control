@@ -5,9 +5,10 @@
   import { store } from "../lib/store.svelte";
   import { chainSlots, isBlockOn } from "../lib/model";
   import { viewport } from "../lib/viewport.svelte";
-  import { DEFAULT_LINK, LOCKED_NOTICE, PARALLEL_LINK, chainItems, hasSpecialRouting, neighbourSlot, nextOccupied, parseChain, prevOccupied } from "../lib/chain";
+  import { DEFAULT_LINK, lockedNotice, PARALLEL_LINK, chainItems, hasSpecialRouting, neighbourSlot, nextOccupied, parseChain, prevOccupied } from "../lib/chain";
   import { GENERIC_ICON, blockCategory, blockIcon, blockName, effectiveBlock } from "../lib/blocks";
   import AddEffect from "./AddEffect.svelte";
+  import { t } from "../lib/i18n.svelte";
   const slots = $derived.by(() => { void store.rev; return store.tree ? chainSlots(store.tree) : []; });
   const chain = $derived.by(() => { void store.rev; return store.tree ? parseChain(store.tree) : null; });
   const on = (path: string) => { void store.rev; return store.tree ? isBlockOn(store.tree, effectiveBlock(store.tree, path)) : null; };
@@ -20,10 +21,10 @@
   /** The link after the block in slot `i`: "s" (series), "p" (parallel) or null (nothing after it, or routing the app does not edit). */
   const linkAfter = (i: number): "s" | "p" | null => {
     if (!chain?.slots[i] || nextOccupied(chain, i) < 0) return null;
-    const t = chain.links[i];
-    return t === PARALLEL_LINK ? "p" : t === DEFAULT_LINK ? "s" : null;
+    const link = chain.links[i];
+    return link === PARALLEL_LINK ? "p" : link === DEFAULT_LINK ? "s" : null;
   };
-  const groupLabel = (g: number[]) => `Parallel: ${g.map((i) => (slots[i]?.path ? name(slots[i].path) : "")).filter(Boolean).join(", ")}`;
+  const groupLabel = (g: number[]) => t("editor.chain.parallelGroup", { names: g.map((i) => (slots[i]?.path ? name(slots[i].path) : "")).filter(Boolean).join(", ") });
   const perLine = $derived(viewport.wide ? 6 : viewport.narrow ? 3 : 4);
   const lines = $derived.by(() => {
     const out: { slots: number[] }[][] = [];
@@ -69,7 +70,7 @@
   const slotRoom = $derived(Math.max(0, pad + 2 * T + 22 - rowH) + 4);
   const cy = $derived(pad + Math.round(T / 2)); // the wire runs through the middle of the tiles
   let wirePicker = $state<number | null>(null);
-  const wireLabel = (k: number) => (k === 0 ? "Add a block at the start of the chain" : k === 14 ? "Add a block at the end of the chain" : `Insert a block after slot ${k}`);
+  const wireLabel = (k: number) => (k === 0 ? t("editor.chain.addStart") : k === 14 ? t("editor.chain.addEnd") : t("editor.chain.insertAfter", { n: k }));
   function openWire(k: number) {
     if (store.requireEditing("add effects")) wirePicker = k;
   }
@@ -117,7 +118,7 @@
 
   function dragStart(e: DragEvent, i: number) {
     if (!store.requireEditing("rearrange effects")) return e.preventDefault();
-    if (locked(i)) { store.notice = LOCKED_NOTICE; return e.preventDefault(); }
+    if (locked(i)) { store.notice = lockedNotice(); return e.preventDefault(); }
     if (e.dataTransfer) { e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", String(i)); }
     setDragGhost(e, e.currentTarget as HTMLElement, undefined, true); // the picture is the block alone, taken before anything restyles
     // Restyling in the dragstart handler itself makes WebKit/Chromium cancel or flicker the drag; wait a tick.
@@ -218,13 +219,13 @@
     if (!store.editing || !chain) return;
     if (dir && e.shiftKey) {
       e.preventDefault();
-      if (locked(i)) { store.notice = LOCKED_NOTICE; return; }
+      if (locked(i)) { store.notice = lockedNotice(); return; }
       const to = neighbourSlot(chain, i, dir);
       if (to === null) return;
       if (await store.moveBlock(i, to)) { await tick(); document.querySelector<HTMLElement>(`[data-slot="${to}"]`)?.focus(); }
     } else if (e.key === "Delete" || e.key === "Backspace") {
       e.preventDefault();
-      if (locked(i)) { store.notice = LOCKED_NOTICE; return; }
+      if (locked(i)) { store.notice = lockedNotice(); return; }
       void store.removeBlock(i);
     }
   }
@@ -363,14 +364,14 @@
   }
 </script>
 
-<section aria-label="Signal chain" class="chain" data-testid="chain">
+<section aria-label={t("editor.chain.label")} class="chain" data-testid="chain">
   <div class="cap">
-    <span>Signal chain</span>
-    {#if chain && hasSpecialRouting(chain)}<span class="special" data-testid="special-routing" title="This chain uses routing the app does not understand. It is kept as is and cannot be edited here.">special routing</span>{/if}
+    <span>{t("editor.chain.label")}</span>
+    {#if chain && hasSpecialRouting(chain)}<span class="special" data-testid="special-routing" title={t("editor.chain.specialTip")}>{t("editor.chain.special")}</span>{/if}
     {#if dragFrom !== null}
-      <div class="trash" data-drop-bin role="region" aria-label="Drop here to remove the block" data-testid="trash" class:hot={overBin} ondragover={(e) => { e.preventDefault(); hover({ bin: true }); }} ondragleave={leave} ondrop={dropTrash}>
+      <div class="trash" data-drop-bin role="region" aria-label={t("editor.chain.dropRemoveLabel")} data-testid="trash" class:hot={overBin} ondragover={(e) => { e.preventDefault(); hover({ bin: true }); }} ondragleave={leave} ondrop={dropTrash}>
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3" /></svg>
-        Drop here to remove from chain
+        {t("editor.chain.dropRemove")}
       </div>
     {/if}
   </div>
@@ -382,25 +383,25 @@
         {@const n = name(path)}
         <button class="blk" class:sel={store.selected === path} class:off={state !== true} class:drag={armed && dragFrom === i} data-testid="chain-slot" data-slot={i} data-cat={blockCategory(path)}
           style="--cat: var(--cat-{blockCategory(path)})"
-          aria-pressed={store.selected === path} aria-label={n} aria-keyshortcuts="ArrowLeft ArrowRight Shift+ArrowLeft Shift+ArrowRight Delete B Shift+Enter" title="Double-click to turn on or off (keyboard: B or Shift+Enter)"
+          aria-pressed={store.selected === path} aria-label={n} aria-keyshortcuts="ArrowLeft ArrowRight Shift+ArrowLeft Shift+ArrowRight Delete B Shift+Enter" title={t("editor.chain.blockTip")}
           draggable={store.editing && !locked(i)} ondragstart={(e) => dragStart(e, i)} ondragend={endDrag}
           oncontextmenu={(e) => ctxMenu(e, i)} onpointerdown={(e) => pressStart(e, i)} onpointercancel={pressEnd} onpointerleave={() => { if (!touch) pressEnd(); }}
           onkeydown={(e) => key(e, i)} ondblclick={() => tileDblClick(i)} onpointerup={(e) => { pressEnd(); tilePointerUp(e, i); }} onclick={() => pick(path)}>
           <span class="tile" style="width: {T}px; height: {T}px; border-radius: {Math.round(T * 0.26)}px">
             <svg width={Math.round(T * 0.42)} height={Math.round(T * 0.42)} viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d={blockIcon(n) ?? GENERIC_ICON} /></svg>
             <i class="led" class:on={state === true}></i>
-            {#if locked(i)}<svg class="lock" width="24" height="24" viewBox="0 0 24 24" fill="currentColor" role="img" aria-label="Locked in place"><rect x="4" y="10" width="16" height="11" rx="2.5" /><path d="M8 10V8a4 4 0 0 1 8 0v2" fill="none" stroke="currentColor" stroke-width="2.4" /></svg>{/if}
+            {#if locked(i)}<svg class="lock" width="24" height="24" viewBox="0 0 24 24" fill="currentColor" role="img" aria-label={t("editor.chain.locked")}><rect x="4" y="10" width="16" height="11" rx="2.5" /><path d="M8 10V8a4 4 0 0 1 8 0v2" fill="none" stroke="currentColor" stroke-width="2.4" /></svg>{/if}
           </span>
           <span class="txt"><span class="nm">{n}</span></span>
         </button>
       {:else}
-        <button type="button" class="empty" style="width: {T}px; height: {T}px; border-radius: {Math.round(T * 0.26)}px" data-testid="empty-slot" data-slot={i} oncontextmenu={(e) => ctxMenu(e, i)} aria-label="Add a block to empty slot {i + 1}" disabled={locked(i)} onclick={() => openPicker(i)}></button>
+        <button type="button" class="empty" style="width: {T}px; height: {T}px; border-radius: {Math.round(T * 0.26)}px" data-testid="empty-slot" data-slot={i} oncontextmenu={(e) => ctxMenu(e, i)} aria-label={t("editor.chain.addToEmpty", { n: i + 1 })} disabled={locked(i)} onclick={() => openPicker(i)}></button>
       {/if}
     </div>
   {/snippet}
   <div class="scrollx">
     {#if chain}
-      <div class="grid" role="group" aria-label="Signal flow, left to right" data-lines={lines.length}
+      <div class="grid" role="group" aria-label={t("editor.chain.flow")} data-lines={lines.length}
         style="--tile: {T}px; padding-bottom: {slotRoom}px; grid-template-columns: 44px repeat({perLine}, minmax(0, 1fr)) 44px; grid-template-rows: {rowPlan.rows.map((h) => h + 'px').join(' ')}; min-width: {perLine * (viewport.phone ? 80 : 120) + 88}px; --cy: {cy}px; --pad: {pad}px; --row: {rowH}px; --mid: {MID}px; --gr: {GR}px">
         <!-- the wire loops round between lines -->
         {#each lines as _, k (k)}
@@ -415,10 +416,10 @@
             <div class="loop b2" style="grid-column: 1; grid-row: {rowPlan.start[k + 1]}"></div>
           {/if}
         {/each}
-        <div class="io" style="grid-column: 1; grid-row: {rowPlan.start[0]}" data-testid="pill-in" title="Inputs 1 and 2: one stereo pair. With one jack plugged in, the pedal feeds it to both."><small>IN</small><span>1·2</span><span class="jacks" aria-hidden="true"><i class:on={inputs[0]} data-testid="in-dot-1"></i><i class:on={inputs[1]} data-testid="in-dot-2"></i></span></div>
-        <div class="io out" class:sel={store.selected === MASTER} role="button" tabindex="0" aria-label="Master: outputs 1 and 2, volume and Global EQ" aria-pressed={store.selected === MASTER}
-          style="grid-column: {outCol}; grid-row: {rowPlan.start[lines.length - 1]}" data-testid="pill-out" title="Outputs 1 and 2 (one stereo pair). Opens Master: volume, tempo and Global EQ."
-          onclick={() => pick(MASTER)} onkeydown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); pick(MASTER); } }}><small>OUT</small><span>1·2</span></div>
+        <div class="io" style="grid-column: 1; grid-row: {rowPlan.start[0]}" data-testid="pill-in" title={t("editor.chain.inTip")}><small>{t("editor.chain.in")}</small><span>1·2</span><span class="jacks" aria-hidden="true"><i class:on={inputs[0]} data-testid="in-dot-1"></i><i class:on={inputs[1]} data-testid="in-dot-2"></i></span></div>
+        <div class="io out" class:sel={store.selected === MASTER} role="button" tabindex="0" aria-label={t("editor.chain.outAria")} aria-pressed={store.selected === MASTER}
+          style="grid-column: {outCol}; grid-row: {rowPlan.start[lines.length - 1]}" data-testid="pill-out" title={t("editor.chain.outTip")}
+          onclick={() => pick(MASTER)} onkeydown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); pick(MASTER); } }}><small>{t("editor.chain.out")}</small><span>1·2</span></div>
         {#each placedItems as p (p.q)}
           {#if p.it.slots.length > 1}
             <!-- a parallel group: the blocks stack, with a bar each side joining their wires -->
@@ -434,7 +435,7 @@
             {@const last = p.it.slots[p.it.slots.length - 1]}
             <!-- the open slot: dropping here makes the dragged block a new parallel lane after this block -->
             <div class="laneslot" style="grid-column: {p.col}; grid-row: {p.row + p.it.slots.length - 1}; margin-top: {pad + T + 22}px" role="presentation">
-              <div class="pslot" class:hot={overLane === last} data-testid="parallel-slot" data-after={last} aria-label="Run in parallel" style="width: {T}px; height: {T}px; border-radius: {Math.round(T * 0.26)}px"
+              <div class="pslot" class:hot={overLane === last} data-testid="parallel-slot" data-after={last} aria-label={t("editor.chain.runParallel")} style="width: {T}px; height: {T}px; border-radius: {Math.round(T * 0.26)}px"
                 role="presentation" ondragover={(e) => laneOver(e, last)} ondragleave={leave} ondrop={(e) => laneDrop(e, last)}>
                 <svg width={Math.round(T * 0.42)} height={Math.round(T * 0.42)} viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
               </div>
@@ -448,30 +449,30 @@
       </div>
     {/if}
   </div>
-  <p class="hint">Double-click a block (or press B) to turn it on or off. Right-click a block for more (including running it in parallel with the next block), drag it onto another block to swap them, to the dashed + slot under a block to run them in parallel, between two blocks (the dashed guides) to move it there, or to the bin at the top to remove it. Locked blocks (Amp, Delay, Reverb) stay in their slots.</p>
+  <p class="hint">{t("editor.chain.hint")}</p>
 </section>
 <svelte:window onkeydown={menuKey} onscroll={closeMenu} onresize={closeMenu} />
 {#if menu}
   {@const mpath = slots[menu.slot]?.path}
   {@const mlocked = locked(menu.slot)}
   <div class="scrim" role="presentation" onclick={scrimClick} oncontextmenu={(e) => { e.preventDefault(); closeMenu(); }}></div>
-  <div class="menu" role="menu" aria-label={mpath ? `${name(mpath)} actions` : "Empty slot actions"} data-testid="chain-menu" style="left: {menu.x}px; top: {menu.y}px">
+  <div class="menu" role="menu" aria-label={mpath ? t("editor.chain.menuBlock", { name: name(mpath) }) : t("editor.chain.menuEmpty")} data-testid="chain-menu" style="left: {menu.x}px; top: {menu.y}px">
     {#if !store.editing}
-      <button type="button" role="menuitem" data-testid="menu-unlock" onclick={() => menuDo("unlock")}>Unlock editing</button>
+      <button type="button" role="menuitem" data-testid="menu-unlock" onclick={() => menuDo("unlock")}>{t("editor.chain.unlock")}</button>
     {/if}
     {#if mpath}
-      <button type="button" role="menuitem" data-testid="menu-edit" onclick={() => menuDo("edit")}>Edit</button>
-      <button type="button" role="menuitem" data-testid="menu-replace" disabled={!store.editing || mlocked} onclick={() => menuDo("replace")}>Replace…</button>
-      <button type="button" role="menuitem" data-testid="menu-toggle" disabled={!store.editing} onclick={() => menuDo("toggle")}>{on(mpath) === true ? "Turn off" : "Turn on"}</button>
+      <button type="button" role="menuitem" data-testid="menu-edit" onclick={() => menuDo("edit")}>{t("editor.chain.edit")}</button>
+      <button type="button" role="menuitem" data-testid="menu-replace" disabled={!store.editing || mlocked} onclick={() => menuDo("replace")}>{t("editor.chain.replace")}</button>
+      <button type="button" role="menuitem" data-testid="menu-toggle" disabled={!store.editing} onclick={() => menuDo("toggle")}>{on(mpath) === true ? t("editor.chain.turnOff") : t("editor.chain.turnOn")}</button>
       {#if linkAfter(menu.slot) === "s"}
-        <button type="button" role="menuitem" data-testid="menu-parallel" disabled={!store.editing} onclick={() => menuDo("parallel")}>Run in parallel with next</button>
+        <button type="button" role="menuitem" data-testid="menu-parallel" disabled={!store.editing} onclick={() => menuDo("parallel")}>{t("editor.chain.parallelNext")}</button>
       {:else if linkAfter(menu.slot) === "p"}
-        <button type="button" role="menuitem" data-testid="menu-series" disabled={!store.editing} onclick={() => menuDo("series")}>Run in series with next</button>
+        <button type="button" role="menuitem" data-testid="menu-series" disabled={!store.editing} onclick={() => menuDo("series")}>{t("editor.chain.seriesNext")}</button>
       {/if}
-      <button type="button" role="menuitem" data-testid="menu-remove" class="danger" disabled={!store.editing || mlocked} onclick={() => menuDo("remove")}>Remove</button>
-      {#if mlocked}<p class="note">Locked in place</p>{/if}
+      <button type="button" role="menuitem" data-testid="menu-remove" class="danger" disabled={!store.editing || mlocked} onclick={() => menuDo("remove")}>{t("editor.chain.remove")}</button>
+      {#if mlocked}<p class="note">{t("editor.chain.locked")}</p>{/if}
     {:else}
-      <button type="button" role="menuitem" data-testid="menu-add" disabled={!store.editing} onclick={() => menuDo("add")}>Add effect…</button>
+      <button type="button" role="menuitem" data-testid="menu-add" disabled={!store.editing} onclick={() => menuDo("add")}>{t("editor.chain.addEffect")}</button>
     {/if}
   </div>
 {/if}

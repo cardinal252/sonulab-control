@@ -14,6 +14,7 @@
   import EqBandActions from "./EqBandActions.svelte";
   import EqBandMenu from "./EqBandMenu.svelte";
   import { bandOf } from "../lib/eqBand";
+  import { t } from "../lib/i18n.svelte";
   const sel = $derived(store.selected);
   /** Where this block's controls live: the Expression block shows only its active effect's folder. */
   const shown = $derived.by(() => { void store.rev; return store.tree && sel ? effectiveBlock(store.tree, sel) : null; });
@@ -32,10 +33,10 @@
   const bands = $derived.by(() => {
     void store.rev;
     const base = shown ? `${shown}\\eq_par` : "";
-    const t = store.tree;
-    if (!t || !base) return [];
+    const tree = store.tree;
+    if (!tree || !base) return [];
     const out: number[] = [];
-    for (let i = 0; t.get(`${base}\\band_${i}`); i++) out.push(i);
+    for (let i = 0; tree.get(`${base}\\band_${i}`); i++) out.push(i);
     return out.length ? out.map((i) => ({ base, index: i })) : [];
   });
   let menu = $state<{ x: number; y: number; base: string; index: number } | null>(null);
@@ -52,7 +53,7 @@
   const sections = $derived(view?.map((s) => ({ ...s, params: s.params.filter((vp) => !skip?.has(vp.node.path)) })).filter((s) => s.params.length));
 </script>
 
-<section class="panel" aria-label="Block parameters">
+<section class="panel" aria-label={t("editor.panel.label")}>
   {#if root && sel}
     <div class="title">
       {#if on !== null}<PowerSwitch path={shown ?? sel} on={on === true} name={title} />{/if}
@@ -65,11 +66,11 @@
         <div class="dualhead">
           <PowerSwitch path={face.dual!.power} on={dual.on} name="Dual Amp" />
           <h3>Dual Amp</h3>
-          {#if !dual.on}<span class="dim">Off: a second amp, with its own model and tone, runs beside the first.</span>{/if}
+          {#if !dual.on}<span class="dim">{t("editor.panel.dualOff")}</span>{/if}
         </div>
         {#if dual.on}
           <div class="inset pans" data-testid="dual-pans">
-            {#if dual.model}<Param node={dual.model} label="Model 2" />{/if}
+            {#if dual.model}<Param node={dual.model} label={t("editor.panel.model2")} />{/if}
             {#each dual.pans as n (n.path)}<Param node={n} label={n.desc} />{/each}
           </div>
           {#if face.second}<Faceplate face={face.second} power={face.dual!.power} on={true} testid="faceplate-2" />{/if}
@@ -78,11 +79,11 @@
     {/if}
     {#if geq}<GlobalEq eq={geq} />{/if}
     {#if bands.length && !geq}
-      <section class="sec" data-testid="eq-bands" aria-label="Band resets">
-        <h3>Bands</h3>
+      <section class="sec" data-testid="eq-bands" aria-label={t("editor.panel.bandResets")}>
+        <h3>{t("editor.panel.bands")}</h3>
         <div class="inset bandrows">
           {#each bands as b (b.index)}
-            <div class="bandrow"><span>Band {b.index + 1}</span><EqBandActions base={b.base} index={b.index} /></div>
+            <div class="bandrow"><span>{t("editor.panel.band", { n: b.index + 1 })}</span><EqBandActions base={b.base} index={b.index} /></div>
           {/each}
         </div>
       </section>
@@ -101,7 +102,7 @@
       {:else}<Group group={root} top {skip} />{/if}
     </div>
   {:else}
-    <p class="dim">Select a block in the signal chain.</p>
+    <p class="dim">{t("editor.panel.selectBlock")}</p>
   {/if}
 </section>
 <EqBandMenu bind:menu />

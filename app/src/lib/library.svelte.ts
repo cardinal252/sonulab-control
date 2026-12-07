@@ -4,6 +4,7 @@ import { currentPreset, presetList as presetListOf } from "./model";
 import { captureSnapshot, serializeSnapshot, snapshotFileName, type Snapshot } from "./snapshot";
 import { MAX_ENTRIES, addToLibrary, parseImport, loadLibrary, saveLibrary, serializeBackup, type Backup, type LibraryEntry } from "./library";
 import type { Tree } from "./model";
+import { t } from "./i18n.svelte";
 
 /** What the library needs from the store. */
 export interface LibraryHost {
@@ -38,7 +39,7 @@ export class SnapshotLibrary {
 
   #persist(): boolean {
     const ok = saveLibrary(this.entries);
-    this.error = ok ? "" : "The browser could not store the library (storage is full). Export snapshots to files and delete some.";
+    this.error = ok ? "" : t("library.storageFull");
     return ok;
   }
   /** Keep the sound on the pedal now (edits included) in the library. */
@@ -85,7 +86,7 @@ export class SnapshotLibrary {
   /** Write a snapshot to a file the user chooses (the system Save dialog); resolves to where it went, or null if they cancelled. */
   async exportSnapshot(snap: Snapshot): Promise<string | null> {
     const where = await api.saveTextFile(snapshotFileName(snap.name), serializeSnapshot(snap));
-    if (where) this.#host.setNotice(`Saved ${where}`);
+    if (where) this.#host.setNotice(t("library.savedTo", { where }));
     return where;
   }
 
@@ -119,7 +120,7 @@ export class SnapshotLibrary {
     if (!snaps.length) return null;
     if (snaps.length === 1 && files.length === 1) { await this.#host.importAsNew(snaps[0]); return null; }
     const added = this.add(snaps);
-    this.#host.setNotice(`Added ${added.length} of ${snaps.length} presets to the Library. Apply one there to use it.`);
+    this.#host.setNotice(t("library.importedSome", { added: added.length, total: snaps.length }));
     return this.error || null;
   }
 
@@ -132,7 +133,7 @@ export class SnapshotLibrary {
   async backupAll(only?: string[]): Promise<Backup | null> {
     const tree = this.#host.tree();
     if (!tree || this.backup) return null;
-    if (this.#host.dirty()) { this.#host.setNotice("Save or discard your edits before backing up."); return null; }
+    if (this.#host.dirty()) { this.#host.setNotice(t("library.backupDirty")); return null; }
     const listed = presetListOf(tree);
     const picked = only ? listed.filter((p) => only.includes(p.name)) : listed;
     const names = picked.map((p) => p.name);
@@ -152,14 +153,14 @@ export class SnapshotLibrary {
       } catch (e) {
         failed = msg(e);
       } finally {
-        try { if (currentPreset(tree) !== original) this.#host.applyChanges(await api.selectPreset(original)); } catch (e) { failed ||= `could not return to “${original}”: ${e instanceof Error ? e.message : e}`; }
+        try { if (currentPreset(tree) !== original) this.#host.applyChanges(await api.selectPreset(original)); } catch (e) { failed ||= t("library.backupNoReturn", { name: original, reason: e instanceof Error ? e.message : String(e) }); }
         this.#host.markClean();
         this.backup = null;
       }
     });
-    if (!ran) { this.#host.setNotice("The pedal is busy; try again in a moment."); return null; }
-    if (failed) { this.#host.setWriteError(`Backup stopped: ${failed}`); return null; }
-    if (this.#cancelBackup) { this.#host.setNotice("Backup cancelled."); return null; }
+    if (!ran) { this.#host.setNotice(t("library.backupBusy")); return null; }
+    if (failed) { this.#host.setWriteError(t("library.backupStopped", { reason: failed })); return null; }
+    if (this.#cancelBackup) { this.#host.setNotice(t("library.backupCancelled")); return null; }
     return { format: "stompstation-backup", version: 1, created: new Date().toISOString(), device: this.#host.deviceName(), firmware: this.#host.version(), presets: out, ...(slots ? { slots } : {}) };
   }
   /** Export just these presets (by name) as one file, in slot order, with their slot numbers. Read only, like a backup. */
@@ -167,7 +168,7 @@ export class SnapshotLibrary {
     const b = await this.backupAll(names);
     if (!b) return null;
     const where = await api.saveTextFile(`StompStation ${b.presets.length} presets ${b.created.slice(0, 10)}.stompbackup.json`, serializeBackup(b));
-    if (where) this.#host.setNotice(`Exported ${b.presets.length} presets: ${where}`);
+    if (where) this.#host.setNotice(t("library.exportedPresets", { count: b.presets.length, where }));
     return where;
   }
   async exportBackup(): Promise<string | null> {
@@ -175,7 +176,7 @@ export class SnapshotLibrary {
     if (!b) return null;
     const stamp = b.created.slice(0, 10);
     const where = await api.saveTextFile(`StompStation backup ${stamp}.stompbackup.json`, serializeBackup(b));
-    if (where) this.#host.setNotice(`Backed up ${b.presets.length} presets: ${where}`);
+    if (where) this.#host.setNotice(t("library.backedUpPresets", { count: b.presets.length, where }));
     return where;
   }
 }

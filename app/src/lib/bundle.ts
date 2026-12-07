@@ -7,6 +7,7 @@
 // function's result before anything is stored, so what is shown is what will happen. Restoring is additive: nothing
 // already here is replaced, and preset sounds only ever become Library snapshots (writing a snapshot to a pedal is a
 // separate, policy-gated step).
+import { t, tn } from "./i18n.svelte";
 import { MAX_ENTRIES, newId, parseBackup, serializeBackup, type Backup, type LibraryEntry, type ModelNote, type Setlist } from "./library";
 import { MAX_TEMPLATES, parseTemplate, serializeTemplate, uniqueTemplateName, type BlockTemplate, type TemplateEntry } from "./blockTemplate";
 import { SETLIST_MAX_BYTES, mergeBridgeRules, parseBridgeRules, parseSetlistsWithPdfs, serializeBridgeRules, serializeSetlists, type IncomingPdf } from "./transfer";
@@ -143,11 +144,11 @@ function readManifest(raw: unknown): Manifest {
 
 /** Parse and validate a bundle file. Throws a readable error when it is not a bundle of this version; damaged sections become `problems`. */
 export function parseBundle(text: string): ParsedBundle {
-  if (text.length > BUNDLE_MAX_BYTES) throw new Error("That file is too large to be a backup bundle.");
+  if (text.length > BUNDLE_MAX_BYTES) throw new Error(t("prefs.bundle.tooLarge"));
   let raw: unknown;
-  try { raw = JSON.parse(text); } catch { throw new Error("That is not a backup bundle (it is not valid JSON)."); }
-  if (!isObj(raw) || raw.format !== BUNDLE_FORMAT) throw new Error("That is not a backup bundle.");
-  if (raw.version !== BUNDLE_VERSION) throw new Error(`That bundle is version ${String(raw.version)}; this app reads version ${BUNDLE_VERSION}. Update the app to read it.`);
+  try { raw = JSON.parse(text); } catch { throw new Error(t("prefs.bundle.notJson")); }
+  if (!isObj(raw) || raw.format !== BUNDLE_FORMAT) throw new Error(t("prefs.bundle.notBundle"));
+  if (raw.version !== BUNDLE_VERSION) throw new Error(t("prefs.bundle.version", { found: String(raw.version), expected: BUNDLE_VERSION }));
   const out: ParsedBundle = {
     created: str(raw.created, 40), device: str(raw.device, 80), firmware: str(raw.firmware, 40),
     manifest: readManifest(raw.manifest),
@@ -158,7 +159,7 @@ export function parseBundle(text: string): ParsedBundle {
 
   if (raw.presets != null) attempt("presets", () => { out.presets = parseBackup(json(raw.presets)).presets; });
   if (raw.library != null) attempt("library", () => {
-    if (!Array.isArray(raw.library) || raw.library.length > MAX_ENTRIES) throw new Error(`The library section is not a list of up to ${MAX_ENTRIES} snapshots.`);
+    if (!Array.isArray(raw.library) || raw.library.length > MAX_ENTRIES) throw new Error(t("prefs.bundle.libraryList", { max: MAX_ENTRIES }));
     out.library = raw.library.map((e) => {
       const o = isObj(e) ? e : {};
       const snapshot = parseBackup(json({ format: "stompstation-backup", version: 1, presets: [o.snapshot] })).presets[0];
@@ -168,7 +169,7 @@ export function parseBundle(text: string): ParsedBundle {
   if (raw.setlists != null) attempt("setlists", () => { const r = parseSetlistsWithPdfs(json(raw.setlists)); out.setlists = r.lists; out.pdfs = r.pdfs; });
   if (raw.bridgeRules != null) attempt("bridge", () => { out.bridgeRules = parseBridgeRules(json(raw.bridgeRules)); });
   if (raw.modelNotes != null) attempt("modelNotes", () => {
-    if (!isObj(raw.modelNotes)) throw new Error("The model notes section is not an object.");
+    if (!isObj(raw.modelNotes)) throw new Error(t("prefs.bundle.notesObject"));
     for (const [id, v] of Object.entries(raw.modelNotes).slice(0, 2000)) {
       if (!isObj(v) || id.length > 200) continue;
       out.modelNotes[id] = {
@@ -179,7 +180,7 @@ export function parseBundle(text: string): ParsedBundle {
     }
   });
   if (raw.templates != null) attempt("templates", () => {
-    if (!Array.isArray(raw.templates) || raw.templates.length > MAX_TEMPLATES) throw new Error(`The templates section is not a list of up to ${MAX_TEMPLATES} templates.`);
+    if (!Array.isArray(raw.templates) || raw.templates.length > MAX_TEMPLATES) throw new Error(t("prefs.bundle.templatesList", { max: MAX_TEMPLATES }));
     out.templates = raw.templates.map((t) => parseTemplate(json(t)));
   });
   return out;
@@ -223,7 +224,7 @@ export interface RestoreResult {
 const snapKey = (s: Snapshot) => JSON.stringify([s.name, s.router, s.values, s.models]);
 const listKey = (l: Setlist) => JSON.stringify([l.name, l.items.map((i) => [i.preset, i.song, i.note])]);
 const templateKey = (t: BlockTemplate) => JSON.stringify([t.kind, t.name, t.values, t.models]);
-const sample = (names: string[], n = 5) => names.slice(0, n).join(", ") + (names.length > n ? `, and ${names.length - n} more` : "");
+const sample = (names: string[], n = 5) => (names.length > n ? t("prefs.bundle.sampleMore", { names: names.slice(0, n).join(", "), more: names.length - n }) : names.join(", "));
 
 /**
  * Work out what restoring `bundle` into `have` does for the `chosen` sections, without storing anything. Additive only:
@@ -238,7 +239,7 @@ export function restoreBundle(bundle: ParsedBundle, have: RestoreState, chosen: 
   const pdfs = new Map<SetlistItem, IncomingPdf>();
   const pedalNames = tree ? new Set(presetList(tree).map((p) => p.name)) : null;
   const sameNameAsPedal: string[] = [];
-  const noPedal = "No pedal is connected, so names and targets could not be checked.";
+  const noPedal = t("prefs.bundle.noPedal");
   const rep = (id: SectionId, inFile: number): SectionReport => { const r = { id, label: SECTION_LABELS[id], inFile, add: 0, skip: 0, warnings: [] as string[] }; report.push(r); return r; };
   const problem = (id: SectionId) => bundle.problems.find((p) => p.id === id)?.why;
 
@@ -255,28 +256,28 @@ export function restoreBundle(bundle: ParsedBundle, have: RestoreState, chosen: 
       added.push({ id: newId(), snapshot: it.snapshot, note: it.note, added: it.added });
       r.add++;
     }
-    if (full) r.warnings.push(`${plural(full, "snapshot")} did not fit: the Library holds ${MAX_ENTRIES}. Delete some first, then restore again.`);
+    if (full) r.warnings.push(tn("prefs.bundle.snapshotsFull", full, { max: MAX_ENTRIES }));
     if (tree) {
       const lacking = [...new Set(added.flatMap((e) => missingModels(tree, e.snapshot).map((m) => m.name)))];
-      if (lacking.length) r.warnings.push(`Uses ${plural(lacking.length, "model or IR", "models or IRs")} this pedal does not hold (${sample(lacking)}); those choices are skipped when a snapshot is applied.`);
+      if (lacking.length) r.warnings.push(tn("prefs.bundle.lacking", lacking.length, { names: sample(lacking) }));
     }
     next.library = [...added, ...next.library];
   };
 
   const pr = rep("presets", bundle.presets.length);
-  if (problem("presets")) pr.warnings.push(`Could not be read: ${problem("presets")}`);
+  if (problem("presets")) pr.warnings.push(t("prefs.bundle.couldNotRead", { why: problem("presets")! }));
   else if (chosen.has("presets") && bundle.presets.length) {
     for (const s of bundle.presets) if (pedalNames?.has(s.name)) sameNameAsPedal.push(s.name);
     addSnapshots(pr, bundle.presets.map((snapshot) => ({ snapshot, note: "", added: bundle.created })));
-    if (sameNameAsPedal.length) pr.warnings.push(`${plural(sameNameAsPedal.length, "preset")} share a name with one on this pedal (${sample(sameNameAsPedal)}). They are kept as Library snapshots; the pedal's presets are not changed.`);
-    pr.warnings.push("Presets become Library snapshots. Apply one to a preset, or create a preset from it, from the Library.");
+    if (sameNameAsPedal.length) pr.warnings.push(tn("prefs.bundle.sameName", sameNameAsPedal.length, { names: sample(sameNameAsPedal) }));
+    pr.warnings.push(t("prefs.bundle.presetsBecome"));
   }
   const lr = rep("library", bundle.library.length);
-  if (problem("library")) lr.warnings.push(`Could not be read: ${problem("library")}`);
+  if (problem("library")) lr.warnings.push(t("prefs.bundle.couldNotRead", { why: problem("library")! }));
   else if (chosen.has("library") && bundle.library.length) addSnapshots(lr, bundle.library);
 
   const sr = rep("setlists", bundle.setlists.length);
-  if (problem("setlists")) sr.warnings.push(`Could not be read: ${problem("setlists")}`);
+  if (problem("setlists")) sr.warnings.push(t("prefs.bundle.couldNotRead", { why: problem("setlists")! }));
   else if (chosen.has("setlists") && bundle.setlists.length) {
     const haveKeys = new Set(have.setlists.map(listKey));
     const adds: Setlist[] = [];
@@ -291,14 +292,14 @@ export function restoreBundle(bundle: ParsedBundle, have: RestoreState, chosen: 
     const songs = adds.flatMap((l) => l.items);
     if (pedalNames) {
       const absent = [...new Set(songs.map((s) => s.preset).filter((n) => !pedalNames.has(n)))];
-      if (absent.length) sr.warnings.push(`${plural(absent.length, "preset name")} in these setlists ${absent.length === 1 ? "is" : "are"} not on this pedal (${sample(absent)}); Live skips ${absent.length === 1 ? "it" : "them"}. Restore the presets, or rename the songs' presets.`);
+      if (absent.length) sr.warnings.push(tn("prefs.bundle.absent", absent.length, { names: sample(absent) }));
     } else if (songs.length) sr.warnings.push(noPedal);
-    if (bundle.setlists.length > adds.length + sr.skip) sr.warnings.push("Some setlists did not fit: a device holds 50.");
-    if (pdfs.size) sr.warnings.push(`${plural(pdfs.size, "PDF")} will be kept on this device only.`);
+    if (bundle.setlists.length > adds.length + sr.skip) sr.warnings.push(t("prefs.bundle.setlistsFull"));
+    if (pdfs.size) sr.warnings.push(tn("prefs.bundle.pdfsKept", pdfs.size));
   }
 
   const br = rep("bridge", bundle.bridgeRules.length);
-  if (problem("bridge")) br.warnings.push(`Could not be read: ${problem("bridge")}`);
+  if (problem("bridge")) br.warnings.push(t("prefs.bundle.couldNotRead", { why: problem("bridge")! }));
   else if (chosen.has("bridge") && bundle.bridgeRules.length) {
     const m = mergeBridgeRules(have.bridgeRules, bundle.bridgeRules);
     br.add = m.added;
@@ -307,14 +308,14 @@ export function restoreBundle(bundle: ParsedBundle, have: RestoreState, chosen: 
     const added = m.rules.slice(have.bridgeRules.length);
     if (tree) {
       const gone = [...new Set(added.map((r) => r.target).filter((t) => t && !tree.get(t)))];
-      if (gone.length) br.warnings.push(`${plural(gone.length, "rule")} point${gone.length === 1 ? "s" : ""} at a parameter this pedal does not have (${sample(gone.map((g) => g.replace(/^root\\app\\/, "").replace(/\\/g, " › ")), 3)}). They stay in the list and do nothing until you pick a new parameter.`);
+      if (gone.length) br.warnings.push(tn("prefs.bundle.gone", gone.length, { names: sample(gone.map((g) => g.replace(/^root\\app\\/, "").replace(/\\/g, " › ")), 3) }));
     } else if (added.length) br.warnings.push(noPedal);
-    br.warnings.push("The MIDI port is not in the file: choose it again on this device.");
+    br.warnings.push(t("prefs.bundle.portNotInFile"));
   }
 
   const ids = Object.keys(bundle.modelNotes);
   const mr = rep("modelNotes", ids.length);
-  if (problem("modelNotes")) mr.warnings.push(`Could not be read: ${problem("modelNotes")}`);
+  if (problem("modelNotes")) mr.warnings.push(t("prefs.bundle.couldNotRead", { why: problem("modelNotes")! }));
   else if (chosen.has("modelNotes") && ids.length) {
     const merged = { ...have.modelNotes };
     for (const id of ids) {
@@ -322,12 +323,12 @@ export function restoreBundle(bundle: ParsedBundle, have: RestoreState, chosen: 
       merged[id] = bundle.modelNotes[id];
       mr.add++;
     }
-    if (mr.skip) mr.warnings.push(`${plural(mr.skip, "model")} already ha${mr.skip === 1 ? "s" : "ve"} notes here; yours are kept.`);
+    if (mr.skip) mr.warnings.push(tn("prefs.bundle.haveNotes", mr.skip));
     next.modelNotes = merged;
   }
 
   const tr = rep("templates", bundle.templates.length);
-  if (problem("templates")) tr.warnings.push(`Could not be read: ${problem("templates")}`);
+  if (problem("templates")) tr.warnings.push(t("prefs.bundle.couldNotRead", { why: problem("templates")! }));
   else if (chosen.has("templates") && bundle.templates.length) {
     const seenT = new Set(have.templates.map((e) => templateKey(e.template)));
     const adds: TemplateEntry[] = [];
@@ -341,7 +342,7 @@ export function restoreBundle(bundle: ParsedBundle, have: RestoreState, chosen: 
       adds.push({ id: newId(), template: { ...t, name }, added: bundle.created });
       tr.add++;
     }
-    if (full) tr.warnings.push(`${plural(full, "template")} did not fit: the limit is ${MAX_TEMPLATES}.`);
+    if (full) tr.warnings.push(tn("prefs.bundle.templatesFull", full, { max: MAX_TEMPLATES }));
     next.templates = [...next.templates, ...adds];
   }
 

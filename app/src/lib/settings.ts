@@ -2,12 +2,52 @@
 // (root\settings, global Master volume/tempo) live here; preset-scoped output items (root\app\output\pst)
 // never do.
 import { isReadOnlyNode, type Node, type Tree } from "./model";
+import { t as tr } from "./i18n.svelte";
 
 export type Kind = "rows" | "actions" | "danger";
 export interface SettingsGroup { title: string; kind: Kind; nodes: Node[]; note?: string }
 export interface SettingsSection { id: string; label: string; groups: SettingsGroup[] }
 
 export const SECTION_LABELS = ["Input and output", "Controllers", "MIDI", "Tuner", "Chain", "Device", "Theme", "About"] as const;
+
+/** The section name for display. The English constants above stay the identifiers; only what is shown is translated. */
+export function sectionLabel(label: string): string {
+  switch (label) {
+    case "Input and output": return tr("prefs.section.io");
+    case "Controllers": return tr("prefs.section.controllers");
+    case "MIDI": return tr("prefs.section.midi");
+    case "Tuner": return tr("prefs.section.tuner");
+    case "Chain": return tr("prefs.section.chain");
+    case "Device": return tr("prefs.section.device");
+    case "Theme": return tr("prefs.section.theme");
+    case "About": return tr("prefs.section.about");
+    default: return label;
+  }
+}
+
+/** A group title for display (pedal-supplied titles, such as a controller's name, pass through). */
+export function groupTitle(title: string): string {
+  switch (title) {
+    case "Input": return tr("prefs.group.input");
+    case "Output": return tr("prefs.group.output");
+    case "Expression pedal calibration": return tr("prefs.group.expression");
+    case "MIDI": return tr("prefs.group.midi");
+    case "Tuner": return tr("prefs.group.tuner");
+    case "Chain": return tr("prefs.group.chain");
+    case "Danger zone": return tr("prefs.group.danger");
+    default: {
+      const g = /^Global Controller (\d+)$/.exec(title);
+      return g ? tr("prefs.settings.globalController", { n: g[1] }) : title;
+    }
+  }
+}
+
+/** A group note for display. */
+export function groupNote(note: string): string {
+  if (note.startsWith("In 1 and In 2")) return tr("prefs.note.input");
+  if (note.startsWith("These ask for confirmation")) return tr("prefs.note.chain");
+  return note;
+}
 
 const S = "root\\settings\\";
 const kids = (t: Tree, base: string, names: string[]) => names.map((n) => t.get(base + "\\" + n)).filter((n): n is Node => !!n);

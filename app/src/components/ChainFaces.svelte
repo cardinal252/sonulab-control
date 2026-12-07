@@ -10,6 +10,7 @@
   import { faceFor } from "../lib/faceplates";
   import Faceplate from "./Faceplate.svelte";
   import PowerSwitch from "./PowerSwitch.svelte";
+  import { t } from "../lib/i18n.svelte";
 
   interface Plate { slot: number; path: string; shown: string; name: string; on: boolean | null; cat: string; n: number }
   /** One column per chain item: a single block, or a parallel group stacked top to bottom. */
@@ -113,27 +114,27 @@
   });
 </script>
 
-<section class="faces" data-testid="chain-faces" aria-label="Chain faceplates" style="--z: {scale}">
+<section class="faces" data-testid="chain-faces" aria-label={t("editor.faces.label")} style="--z: {scale}">
   <div class="top">
-    <div class="rail" role="group" aria-label="Blocks in signal order">
+    <div class="rail" role="group" aria-label={t("editor.faces.rail")}>
       {#each plates as p (p.path)}
         <button type="button" class="chip" class:off={p.on === false} aria-current={colOf(p.path) === cur} style="--cat: var(--cat-{p.cat})" onclick={() => go(colOf(p.path))} data-testid="face-chip"><i></i><span>{p.name}</span></button>
       {/each}
     </div>
-    <div class="zoom" role="group" aria-label="Zoom">
-      <button type="button" aria-label="Zoom out" disabled={zi === 0} onclick={() => zoom(-1)} data-testid="zoom-out">−</button>
+    <div class="zoom" role="group" aria-label={t("editor.faces.zoom")}>
+      <button type="button" aria-label={t("editor.faces.zoomOut")} disabled={zi === 0} onclick={() => zoom(-1)} data-testid="zoom-out">−</button>
       <output aria-live="polite" data-testid="zoom-level">{Math.round(scale * 100)}%</output>
-      <button type="button" aria-label="Zoom in" disabled={zi === STEPS.length - 1} onclick={() => zoom(1)} data-testid="zoom-in">+</button>
+      <button type="button" aria-label={t("editor.faces.zoomIn")} disabled={zi === STEPS.length - 1} onclick={() => zoom(1)} data-testid="zoom-in">+</button>
     </div>
   </div>
   <div class="wrap">
-    <button type="button" class="nav l" aria-label="Previous block" disabled={cur <= 0} onclick={() => go(cur - 1)}>‹</button>
+    <button type="button" class="nav l" aria-label={t("editor.faces.prev")} disabled={cur <= 0} onclick={() => go(cur - 1)}>‹</button>
     <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
-    <div class="strip" use:link={[scale, columns.map((c) => c.map((p) => p.path).join()).join("|")]} bind:this={strip} {onscroll} {onwheel} onkeydown={onkey} tabindex="0" role="group" aria-label="Faceplates, scroll sideways; parallel blocks stack, scroll down" data-testid="face-strip">
+    <div class="strip" use:link={[scale, columns.map((c) => c.map((p) => p.path).join()).join("|")]} bind:this={strip} {onscroll} {onwheel} onkeydown={onkey} tabindex="0" role="group" aria-label={t("editor.faces.strip")} data-testid="face-strip">
       {#each columns as c, i (c[0].path)}
         <div class="slot" class:cur={i === cur} data-column={i}>
           {#if i > 0}<span class="wire" style="width: {40 - (columns[i - 1].length > 1 ? 20 : 0) - (c.length > 1 ? 20 : 0)}px" aria-hidden="true"></span>{/if}
-          <div class="stack" class:parallel={c.length > 1} role={c.length > 1 ? "group" : undefined} aria-label={c.length > 1 ? `Parallel: ${c.map((p) => p.name).join(", ")}` : undefined}>
+          <div class="stack" class:parallel={c.length > 1} role={c.length > 1 ? "group" : undefined} aria-label={c.length > 1 ? t("editor.chain.parallelGroup", { names: c.map((p) => p.name).join(", ") }) : undefined}>
             {#if c.length > 1}<i class="bus in" aria-hidden="true"></i><i class="bus out" aria-hidden="true"></i><i class="bus l" aria-hidden="true"></i><i class="bus r" aria-hidden="true"></i>{/if}
             {#each c as p (p.path)}
               {@const f = face(p)}
@@ -144,22 +145,22 @@
                 <div class="art" style="zoom: var(--z)">
                   {#if f}<Faceplate face={f} power={p.shown} on={p.on === true} />
                   {:else if p.cat === "ir"}
-                    <div class="cab" data-testid="face-cab" role="img" aria-label="{p.name}, cab speaker">
+                    <div class="cab" data-testid="face-cab" role="img" aria-label={t("editor.faces.cab", { name: p.name })}>
                       <span class="gem" class:lit={p.on === true}></span>
                       <div class="baffle"><svg viewBox="0 0 200 200" width="200" height="200" aria-hidden="true"><circle cx="100" cy="100" r="92" fill="var(--amp-tolexLo)" stroke="var(--amp-chromeLo)" stroke-width="4" /><circle cx="100" cy="100" r="78" fill="var(--amp-plate)" stroke="var(--amp-plateHi)" stroke-width="6" /><circle cx="100" cy="100" r="58" fill="var(--amp-tolex)" stroke="var(--amp-plateHi)" stroke-width="2" /><circle cx="100" cy="100" r="36" fill="var(--amp-plateHi)" /><circle cx="100" cy="100" r="16" fill="var(--amp-tolexLo)" />{#each [0, 90, 180, 270] as a}<circle cx={100 + 85 * Math.cos(((a + 45) * Math.PI) / 180)} cy={100 + 85 * Math.sin(((a + 45) * Math.PI) / 180)} r="3.5" fill="var(--amp-chrome)" />{/each}</svg></div>
                     </div>
-                  {:else}<div class="plain" style="--cat: var(--cat-{p.cat})"><strong>{p.name}</strong><small>No drawing for this block yet</small></div>{/if}
+                  {:else}<div class="plain" style="--cat: var(--cat-{p.cat})"><strong>{p.name}</strong><small>{t("editor.faces.noDrawing")}</small></div>{/if}
                 </div>
                 {#if c.length > 1}<i class="stub" aria-hidden="true"></i>{/if}
                 </div>
                 <div class="cap">
                   <b>{p.n}. {p.name}</b>
-                  <span class="state">{p.on === null ? "" : p.on ? "On" : "Bypassed"}</span>
-                  <button type="button" class="open" onclick={() => store.select(p.path)} data-testid="face-open">Open panel</button>
+                  <span class="state">{p.on === null ? "" : p.on ? t("editor.faces.on") : t("editor.faces.bypassed")}</span>
+                  <button type="button" class="open" onclick={() => store.select(p.path)} data-testid="face-open">{t("editor.faces.open")}</button>
                 </div>
                 {#if d}
                   <div class="dual" data-testid="face-dual">
-                    <div class="dualhead"><PowerSwitch path={d.power} on={d.on} name="Dual Amp" /><b>Dual Amp</b>{#if !d.on}<span>Off</span>{/if}</div>
+                    <div class="dualhead"><PowerSwitch path={d.power} on={d.on} name="Dual Amp" /><b>Dual Amp</b>{#if !d.on}<span>{t("editor.faces.off")}</span>{/if}</div>
                     {#if d.on && d.second}<div class="art" style="zoom: var(--z)"><Faceplate face={d.second} power={d.power} on={true} testid="faceplate-2" /></div>{/if}
                   </div>
                 {/if}
@@ -169,7 +170,7 @@
         </div>
       {/each}
     </div>
-    <button type="button" class="nav r" aria-label="Next block" disabled={cur >= columns.length - 1} onclick={() => go(cur + 1)}>›</button>
+    <button type="button" class="nav r" aria-label={t("editor.faces.next")} disabled={cur >= columns.length - 1} onclick={() => go(cur + 1)}>›</button>
   </div>
 </section>
 

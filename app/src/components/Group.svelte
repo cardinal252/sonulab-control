@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from "../lib/i18n.svelte";
   import type { ParamGroup } from "../lib/model";
   import { store } from "../lib/store.svelte";
   import Param from "./Param.svelte";
@@ -38,10 +39,10 @@
   <FaderRow title={g.title} bands={g.params.filter((n) => /^band_\d+$/.test(n.name))} extras={g.params.filter((n) => !/^band_\d+$/.test(n.name) && n.type === "float")} />
 {/each}
 {#if dials}
-  {@render list(rest, top ? (bandGroups.length ? "Filters" : "") : group.title)}
+  {@render list(rest, top ? (bandGroups.length ? t("editor.ctl.filters") : "") : group.title)}
   {@render list(floats, rest.length || top ? "" : group.title)}
 {:else}
-  {@render list(visible, top ? (bandGroups.length ? "Filters" : "") : group.title)}
+  {@render list(visible, top ? (bandGroups.length ? t("editor.ctl.filters") : "") : group.title)}
 {/if}
 {#each otherGroups as g (g.node?.path)}
   <div class="sub"><Group group={g} {skip} /></div>

@@ -1,0 +1,81 @@
+// Español. Borrador: necesita revisión de un hablante nativo.
+import type { BaseKey, Messages } from "./en";
+import { esChrome } from "./areas/chrome.es";
+import { esPrefs } from "./areas/prefs.es";
+import { esLibrary } from "./areas/library.es";
+import { esEditor } from "./areas/editor.es";
+
+const base: Record<BaseKey, string> = {
+  "lang.name": "Español",
+  "lang.auto": "Como el sistema",
+  "lang.pseudo": "Pseudo (para pruebas)",
+
+  "settings.language": "Idioma",
+  "settings.languageNote": "Solo se guarda en este ordenador. Los nombres de efectos, modelos y parámetros vienen del pedal y no se traducen.",
+
+  "header.sidebarToggle": "Mostrar u ocultar la barra lateral de presets",
+  "header.undo": "Deshacer",
+  "header.undoTip": "Deshacer: {label}",
+  "header.undoNone": "Nada que deshacer",
+  "header.redo": "Rehacer",
+  "header.redoTip": "Rehacer: {label}",
+  "header.redoNone": "Nada que rehacer",
+  "header.compare": "Comparar A/B",
+  "header.compareSaved": "Mostrando el preset guardado (A). Pulsa para ver tus cambios (B).",
+  "header.compareEdited": "Mostrando tus cambios (B). Pulsa para ver el preset guardado (A).",
+  "header.compareIdle": "Alternar entre el preset guardado y tus cambios",
+  "header.prevPreset": "Preset anterior",
+  "header.nextPreset": "Preset siguiente",
+  "header.presetNamed": "Preset {label}",
+  "header.preset": "Preset",
+  "header.edited": "Modificado",
+  "header.library": "Biblioteca y setlists",
+  "header.libraryTip": "Biblioteca, cambios y setlists",
+  "header.live": "Modo Live",
+  "header.settings": "Ajustes",
+  "header.save": "Guardar",
+  "header.saveTip": "Guardar el estado actual en este preset",
+  "header.saveTipClean": "Guardar (no hay cambios sin guardar)",
+  "header.saveTipSim": "Por ahora, guardar solo está disponible en el simulador",
+  "header.disconnect": "Desconectar",
+
+  "source.usb": "USB",
+  "source.ble": "Bluetooth",
+  "source.wifi": "Wi-Fi",
+  "source.sim": "Demo",
+
+  "connect.title": "StompStation Control",
+  "connect.looking": "Buscando tu StompStation…",
+  "connect.found": "Encontrada",
+  "connect.none": "Aún no se ha encontrado nada",
+  "connect.rescan": "Buscar de nuevo",
+  "connect.viaUsbCable": "Cable USB",
+  "connect.viaWifi": "Wi-Fi {address}",
+  "connect.viaBluetooth": "Bluetooth",
+  "connect.fastest": "la más rápida",
+  "connect.connect": "Conectar",
+  "connect.connecting": "Conectando…",
+  "connect.emptyNoBt": "No se encontró ninguna StompStation por USB ni Wi-Fi. Comprueba que está encendida y, si usas USB, que VoidX-Control está cerrado. Tras desconectar, el pedal puede tardar hasta 30 segundos en volver a encontrarse.",
+  "connect.emptyBt": "No se encontró ninguna StompStation por USB, Wi-Fi ni Bluetooth. Comprueba que está encendida y, si usas USB, que VoidX-Control está cerrado. Tras desconectar, el pedal puede tardar hasta 30 segundos en volver a encontrarse.",
+  "connect.alsoBluetooth": "Buscar también por Bluetooth",
+  "connect.browserOnly": "USB, Bluetooth y Wi-Fi necesitan la app de escritorio; esta versión para navegador solo ofrece la demo.",
+  "connect.kbReceived": "{kb} KB recibidos",
+  "connect.stage": "{stage}…",
+  "connect.quiet": "No ha llegado nada en unos segundos; sigo esperando.",
+  "connect.stillLooking": "Sigo buscando: comprueba que el pedal está encendido y no conectado a otra app. Puede tardar hasta 30 segundos.",
+  "connect.overUsb": "Conectando por USB…",
+  "connect.overBle": "Conectando por Bluetooth…",
+  "connect.overWifi": "Conectando por Wi-Fi…",
+  "connect.toDemo": "Conectando con la demo…",
+  "connect.fewSeconds": "Esto puede tardar unos segundos.",
+  "connect.other": "Otras formas de conectar",
+  "connect.usb": "Conectar por USB",
+  "connect.ble": "Conectar por Bluetooth",
+  "connect.wifi": "Conectar por Wi-Fi",
+  "connect.demo": "Probar la demo",
+  "connect.wifiAddress": "Dirección Wi-Fi (opcional; déjala vacía para buscar el pedal en esta red)",
+  "connect.trouble": "¿Problemas para conectar?",
+  "connect.quitVoidx": "Cierra primero VoidX-Control: solo una app puede hablar con el pedal a la vez.",
+};
+
+export const es: Messages = { ...base, ...esChrome, ...esPrefs, ...esLibrary, ...esEditor };

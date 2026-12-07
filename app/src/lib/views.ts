@@ -3,6 +3,7 @@
 // return null and render from the tree as usual.
 import type { Node, Tree } from "./model";
 import { PITCH, PITCH_V2 } from "./blocks";
+import { t } from "./i18n.svelte";
 
 export interface ViewParam { node: Node; label: string }
 export interface ViewSection { title: string; params: ViewParam[] }
@@ -19,17 +20,17 @@ function pitchView(tree: Tree): ViewSection[] {
   const dual = tree.get(`${PITCH_V2}\\on_off`)?.value === "ON";
   if (dual) {
     return [
-      { title: "Voice 1", params: [...pick(PITCH, "detune"), ...pick(PITCH, "pan"), ...pick(PITCH, "lvl1", "Wet mix")] },
-      { title: "Voice 2", params: [...pick(PITCH_V2, "detune"), ...pick(PITCH_V2, "pan"), ...pick(PITCH_V2, "lvl", "Wet mix")] },
+      { title: t("editor.view.voice1"), params: [...pick(PITCH, "detune"), ...pick(PITCH, "pan"), ...pick(PITCH, "lvl1", t("editor.view.wetMix"))] },
+      { title: t("editor.view.voice2"), params: [...pick(PITCH_V2, "detune"), ...pick(PITCH_V2, "pan"), ...pick(PITCH_V2, "lvl", t("editor.view.wetMix"))] },
     ];
   }
   const expression = tree.get(`${PITCH}\\mode`)?.value === "Expression";
   return [
-    { title: "Pitch", params: [...pick(PITCH, "pitch", "Capo (semitones)"), ...pick(PITCH, "detune", "Fine tune"), ...pick(PITCH, "pan")] },
+    { title: t("editor.view.pitch"), params: [...pick(PITCH, "pitch", t("editor.view.capo")), ...pick(PITCH, "detune", t("editor.view.fineTune")), ...pick(PITCH, "pan")] },
     {
-      title: "Mix",
+      title: t("editor.view.mix"),
       params: [
-        ...pick(PITCH, "mix", "Dry mix"), ...pick(PITCH, "lvl1", "Wet mix"), ...pick(PITCH, "hi_cut", "Hi-cut"), ...pick(PITCH, "mode"),
+        ...pick(PITCH, "mix", t("editor.view.dryMix")), ...pick(PITCH, "lvl1", t("editor.view.wetMix")), ...pick(PITCH, "hi_cut", t("editor.view.hiCut")), ...pick(PITCH, "mode"),
         // Only meaningful (and visible on the device) in Expression mode.
         ...(expression ? [...pick(PITCH, "min_p"), ...pick(PITCH, "max_p"), ...pick(PITCH, "exc")] : []),
       ],

@@ -1,0 +1,81 @@
+// Italiano. Bozza: da far rivedere a un madrelingua.
+import type { BaseKey, Messages } from "./en";
+import { itChrome } from "./areas/chrome.it";
+import { itPrefs } from "./areas/prefs.it";
+import { itLibrary } from "./areas/library.it";
+import { itEditor } from "./areas/editor.it";
+
+const base: Record<BaseKey, string> = {
+  "lang.name": "Italiano",
+  "lang.auto": "Come il sistema",
+  "lang.pseudo": "Pseudo (per i test)",
+
+  "settings.language": "Lingua",
+  "settings.languageNote": "Salvata solo su questo computer. I nomi di effetti, modelli e parametri provengono dal pedale e non vengono tradotti.",
+
+  "header.sidebarToggle": "Mostra o nascondi la barra laterale dei preset",
+  "header.undo": "Annulla",
+  "header.undoTip": "Annulla: {label}",
+  "header.undoNone": "Niente da annullare",
+  "header.redo": "Ripeti",
+  "header.redoTip": "Ripeti: {label}",
+  "header.redoNone": "Niente da ripetere",
+  "header.compare": "Confronta A/B",
+  "header.compareSaved": "Viene mostrato il preset salvato (A). Premi per mostrare le tue modifiche (B).",
+  "header.compareEdited": "Vengono mostrate le tue modifiche (B). Premi per mostrare il preset salvato (A).",
+  "header.compareIdle": "Passa dal preset salvato alle tue modifiche e viceversa",
+  "header.prevPreset": "Preset precedente",
+  "header.nextPreset": "Preset successivo",
+  "header.presetNamed": "Preset {label}",
+  "header.preset": "Preset",
+  "header.edited": "Modificato",
+  "header.library": "Libreria e scaletta",
+  "header.libraryTip": "Libreria, modifiche e scalette",
+  "header.live": "Modalità live",
+  "header.settings": "Impostazioni",
+  "header.save": "Salva",
+  "header.saveTip": "Salva lo stato attuale in questo preset",
+  "header.saveTipClean": "Salva (nessuna modifica non salvata)",
+  "header.saveTipSim": "Per ora il salvataggio è disponibile solo nel simulatore",
+  "header.disconnect": "Disconnetti",
+
+  "source.usb": "USB",
+  "source.ble": "Bluetooth",
+  "source.wifi": "Wi-Fi",
+  "source.sim": "Demo",
+
+  "connect.title": "StompStation Control",
+  "connect.looking": "Ricerca della tua StompStation…",
+  "connect.found": "Trovati",
+  "connect.none": "Ancora nulla di trovato",
+  "connect.rescan": "Cerca di nuovo",
+  "connect.viaUsbCable": "cavo USB",
+  "connect.viaWifi": "Wi-Fi {address}",
+  "connect.viaBluetooth": "Bluetooth",
+  "connect.fastest": "più veloce",
+  "connect.connect": "Connetti",
+  "connect.connecting": "Connessione…",
+  "connect.emptyNoBt": "Nessuna StompStation trovata via USB o Wi-Fi. Controlla che sia accesa e, per l'USB, che VoidX-Control sia chiuso. Dopo una disconnessione il pedale può impiegare fino a 30 secondi per essere trovato di nuovo.",
+  "connect.emptyBt": "Nessuna StompStation trovata via USB, Wi-Fi o Bluetooth. Controlla che sia accesa e, per l'USB, che VoidX-Control sia chiuso. Dopo una disconnessione il pedale può impiegare fino a 30 secondi per essere trovato di nuovo.",
+  "connect.alsoBluetooth": "Cerca anche via Bluetooth",
+  "connect.browserOnly": "USB, Bluetooth e Wi-Fi richiedono l'app desktop; questa versione per browser offre solo la demo.",
+  "connect.kbReceived": "{kb} KB ricevuti",
+  "connect.stage": "{stage}…",
+  "connect.quiet": "Da alcuni secondi non arriva nulla; sto ancora aspettando.",
+  "connect.stillLooking": "Ricerca in corso: controlla che il pedale sia acceso e non connesso a un'altra app. Può richiedere fino a 30 secondi.",
+  "connect.overUsb": "Connessione via USB…",
+  "connect.overBle": "Connessione via Bluetooth…",
+  "connect.overWifi": "Connessione via Wi-Fi…",
+  "connect.toDemo": "Connessione alla demo…",
+  "connect.fewSeconds": "Può richiedere alcuni secondi.",
+  "connect.other": "Altri modi per connettersi",
+  "connect.usb": "Connetti via USB",
+  "connect.ble": "Connetti via Bluetooth",
+  "connect.wifi": "Connetti via Wi-Fi",
+  "connect.demo": "Prova la demo",
+  "connect.wifiAddress": "Indirizzo Wi-Fi (facoltativo; lascia vuoto per cercare il pedale su questa rete)",
+  "connect.trouble": "Problemi di connessione?",
+  "connect.quitVoidx": "Chiudi prima VoidX-Control — solo un'app alla volta può comunicare con il pedale.",
+};
+
+export const it: Messages = { ...base, ...itChrome, ...itPrefs, ...itLibrary, ...itEditor };

@@ -7,6 +7,7 @@
   import PowerSwitch from "./PowerSwitch.svelte";
   import Param from "./Param.svelte";
   import Segmented from "./Segmented.svelte";
+  import { t } from "../lib/i18n.svelte";
   let { eq }: { eq: GlobalEq } = $props();
 
   const W = 640, H = 240, PAD = { l: 38, r: 12, t: 14, b: 22 };
@@ -98,7 +99,7 @@
   /** A low or high pass has a slope and no gain; every other type has a gain and no slope. */
   const curType = $derived.by(() => { void store.rev; return cur.type?.value; });
   const shown = $derived([hasGain(curType) ? cur.gain : cur.slope, cur.freq, cur.q, cur.type].filter((n): n is Node => !!n));
-  const summary = (i: number) => { const v = vals[i]; const b = eq.bands[i]; return `Band ${i + 1}: ${b.freq ? formatFloat(b.freq) : ""}${hasGain(v.type) && b.gain ? `, ${formatFloat(b.gain)}` : ""}`; };
+  const summary = (i: number) => { const v = vals[i]; const b = eq.bands[i]; const freq = b.freq ? formatFloat(b.freq) : ""; return hasGain(v.type) && b.gain ? t("editor.eq.bandSummaryGain", { n: i + 1, freq, gain: formatFloat(b.gain) }) : t("editor.eq.bandSummary", { n: i + 1, freq }); };
 </script>
 
 <section class="geq" data-testid="global-eq" aria-label="Global EQ">
@@ -110,9 +111,9 @@
   <div class="card" class:off={!on}>
     <div class="bar">
       <span class="ttl">Parametric EQ</span>
-      <button type="button" class="pill-btn" data-testid="geq-flatten" onclick={flatten}>Flatten</button>
+      <button type="button" class="pill-btn" data-testid="geq-flatten" onclick={flatten}>{t("editor.eq.flatten")}</button>
     </div>
-    <svg viewBox="0 0 {W} {H}" role="group" aria-label="Global EQ curve" data-testid="geq-graph">
+    <svg viewBox="0 0 {W} {H}" role="group" aria-label={t("editor.eq.curve")} data-testid="geq-graph">
       {#each gridDb as d (d)}
         <line class="grid" class:zero={d === 0} x1={PAD.l} x2={PAD.l + pw} y1={y(d)} y2={y(d)} />
         <text class="ax" x={PAD.l - 6} y={y(d) + 3} text-anchor="end">{d > 0 ? "+" : ""}{Number.isInteger(d) ? d : d.toFixed(1)}</text>
@@ -124,13 +125,13 @@
       <path class="area" d={area} /><path class="curve" d={line} data-testid="geq-curve" />
       {#each vals as v (v.i)}
         <g class="handle" class:sel={sel === v.i} transform="translate({x(v.freq)} {handleY(v)})" role="slider" tabindex="0"
-          aria-label="Band {v.i + 1}" aria-valuetext={summary(v.i)} aria-valuemin={gMin} aria-valuemax={gMax} aria-valuenow={v.gain}
+          aria-label={t("editor.eq.band", { n: v.i + 1 })} aria-valuetext={summary(v.i)} aria-valuemin={gMin} aria-valuemax={gMax} aria-valuenow={v.gain}
           data-testid="geq-handle" onpointerdown={(e) => drag(e, v.i)} onfocus={() => (sel = v.i)} onkeydown={(e) => key(e, v.i)} oncontextmenu={(e) => bandMenu(e, v.i)}>
           <circle r="18" class="hit" /><circle r="9" class="dot" /><text y="3.5" text-anchor="middle">{v.i + 1}</text>
         </g>
       {/each}
     </svg>
-    <div class="tabs" role="tablist" aria-label="Band">
+    <div class="tabs" role="tablist" aria-label={t("editor.eq.bandTabs")}>
       {#each eq.bands as b (b.index)}
         <button type="button" role="tab" class="tab" aria-selected={sel === b.index} data-testid="geq-band" onclick={() => (sel = b.index)} oncontextmenu={(e) => bandMenu(e, b.index)}>{b.index + 1}</button>
       {/each}
@@ -140,7 +141,7 @@
       {#each shown as n (n.path)}
         {#if n.name.startsWith("slope_")}
           <div class="cell slope" data-testid="param" data-path={n.path}>
-            <span class="lbl">Slope (dB/oct)</span>
+            <span class="lbl">{t("editor.eq.slope")}</span>
             <Segmented options={n.meta.options ?? []} value={current(n)} label={n.desc} disabled={!live(n)} text={(o) => String(slopeDb(o))} onpick={(o) => store.setValue(n.path, o)} />
           </div>
         {:else}<div class="cell"><Param node={n} /></div>{/if}

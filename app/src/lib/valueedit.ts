@@ -1,4 +1,5 @@
 import type { Node, Tree } from "./model";
+import { t } from "./i18n.svelte";
 
 /** Digits the pedal displays for this value (whole, tenths, hundredths…), as `formatFloat` chooses them. */
 export function precision(node: Pick<Node, "meta"> & { value?: unknown }): number {
@@ -30,10 +31,10 @@ export function parseEntry(node: Pick<Node, "meta"> & { value?: unknown }, text:
   const unit = typeof node.meta.unit === "string" ? node.meta.unit.trim() : "";
   let s = text.trim().replace(",", ".");
   if (unit && s.toLowerCase().endsWith(unit.toLowerCase())) s = s.slice(0, -unit.length).trim();
-  if (!/^[+-]?(\d+\.?\d*|\.\d+)$/.test(s)) return { error: "Enter a number" };
+  if (!/^[+-]?(\d+\.?\d*|\.\d+)$/.test(s)) return { error: t("editor.ctl.enterNumber") };
   const min = Number(node.meta.min ?? 0), max = Number(node.meta.max ?? 1);
   const v = round(Number(s), precision(node) + 1); // one digit finer than shown is a fine step; the pedal decides what it keeps
-  if (v < min || v > max) return { error: `Must be between ${min} and ${max}${unit ? " " + unit : ""}` };
+  if (v < min || v > max) return { error: unit ? t("editor.ctl.betweenUnit", { min, max, unit }) : t("editor.ctl.between", { min, max }) };
   return { value: v };
 }
 
@@ -63,7 +64,7 @@ export function limitRise(node: Pick<Node, "meta" | "path"> & { value?: unknown 
   const cap = maxRise(node);
   if (cap === null || target - current <= cap) return { value: target };
   const unit = node.meta.unit ? ` ${node.meta.unit}` : "";
-  return { value: round(current + cap, precision(node)), note: `Raised by ${cap}${unit} only; repeat to go further.` };
+  return { value: round(current + cap, precision(node)), note: t("editor.ctl.raised", { amount: `${cap}${unit}` }) };
 }
 
 /** Accumulates wheel deltas so a trackpad's stream of small events makes one step per ~40 px, and a mouse notch one step. */

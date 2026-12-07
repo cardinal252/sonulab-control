@@ -1,11 +1,12 @@
 <script lang="ts">
   import { store } from "../lib/store.svelte";
+  import { t } from "../lib/i18n.svelte";
 </script>
 
 {#if store.writeError}
   <div class="err" role="alert" data-testid="write-error">
-    <span>Write failed: {store.writeError}</span>
-    <button type="button" onclick={() => store.dismissWriteError()} aria-label="Dismiss error">✕</button>
+    <span>{t("chrome.error.writeFailed", { error: store.writeError })}</span>
+    <button type="button" onclick={() => store.dismissWriteError()} aria-label={t("chrome.error.dismiss")}>✕</button>
   </div>
 {/if}
 {#if store.notices.length}
@@ -13,7 +14,7 @@
     {#each store.notices as n (n.id)}
       <div class="err note" role="status" data-testid="notice">
         <span>{n.text}</span>
-        <button type="button" onclick={() => store.dismissNotice(n.id)} aria-label="Dismiss message">✕</button>
+        <button type="button" onclick={() => store.dismissNotice(n.id)} aria-label={t("chrome.error.dismissMessage")}>✕</button>
       </div>
     {/each}
   </div>

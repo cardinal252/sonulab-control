@@ -5,6 +5,7 @@ import * as api from "./api";
 import { parseSetlistsWithPdfs, serializeSetlists, setlistsFileName, SETLIST_MAX_BYTES, type IncomingPdf } from "./transfer";
 import { deletePdf, pdfProblem, pdfToBase64, putPdf } from "./pdfstore";
 import { SONG_NOTE_MAX, newSetlist, saveSetlists, setlistStep, type Setlist, type SetlistItem, type SetlistState } from "./library";
+import { t, tn } from "./i18n.svelte";
 
 /** What setlists need from the store. */
 export interface SetlistHost {
@@ -23,7 +24,7 @@ export class Setlists {
     return this.state.lists.find((l) => l.id === this.state.active) ?? null;
   }
   #save() {
-    if (!saveSetlists(this.#host.deviceName(), this.state)) this.#host.setNotice("Could not remember the setlists (browser storage is full).");
+    if (!saveSetlists(this.#host.deviceName(), this.state)) this.#host.setNotice(t("library.slStorageFull"));
   }
   #edit(f: (s: SetlistState) => SetlistState) {
     this.state = f(this.state);
@@ -61,7 +62,7 @@ export class Setlists {
     const problem = await pdfProblem(file);
     if (problem) { this.#host.setNotice(problem); return false; }
     const key = await putPdf(file);
-    if (!key) { this.#host.setNotice("Could not keep that PDF (device storage is unavailable or full)."); return false; }
+    if (!key) { this.#host.setNotice(t("library.pdfNotKept")); return false; }
     const old = this.state.lists.find((l) => l.id === id)?.items[index]?.pdf;
     this.#editItems(id, (it) => it.map((x, i) => (i === index ? { ...x, pdf: { id: key, name: file.name.slice(0, 120), size: file.size } } : x)));
     if (old) void deletePdf(old.id);
@@ -103,22 +104,22 @@ export class Setlists {
   /** Write the setlists (`ids`, or all) to a file the user chooses; resolves to where it went, or null if they cancelled. */
   async exportFile(ids?: string[]): Promise<string | null> {
     const lists = this.state.lists.filter((l) => !ids || ids.includes(l.id));
-    if (!lists.length) { this.#host.setNotice("There are no setlists to export."); return null; }
+    if (!lists.length) { this.#host.setNotice(t("library.noSetlistsToExport")); return null; }
     // PDFs travel inside the file (base64), as many as fit under the size limit.
     const { pdfs, left } = await this.collectPdfs(lists);
     const where = await api.saveTextFile(setlistsFileName(lists.map((l) => l.name)), serializeSetlists(lists, pdfs));
-    if (where) this.#host.setNotice(`Saved ${lists.length} setlist${lists.length === 1 ? "" : "s"}: ${where}` + (left ? ` (${left} PDF${left === 1 ? " was" : "s were"} left out: missing or too large for one file)` : ""));
+    if (where) this.#host.setNotice(tn("library.setlistsSaved", lists.length, { where }) + (left ? ` ${tn("library.pdfsLeftOut", left)}` : ""));
     return where;
   }
   /** Add the setlists in a file as new ones (existing setlists are never replaced). Resolves to the ids added; throws a readable error for a bad file. */
   importText(text: string): string[] {
     const { lists, pdfs } = parseSetlistsWithPdfs(text);
-    if (!lists.length) throw new Error("That file has no setlists.");
+    if (!lists.length) throw new Error(t("library.noSetlistsInFile"));
     this.#edit((s) => ({ lists: [...s.lists, ...lists].slice(0, 50), active: s.active }));
     const tree = this.#host.tree();
     const names = tree ? new Set(presetListOf(tree).map((p) => p.name)) : null;
     const missing = names ? new Set(lists.flatMap((l) => l.items.map((i) => i.preset)).filter((n) => !names.has(n))).size : 0;
-    this.#host.setNotice(`Added ${lists.length} setlist${lists.length === 1 ? "" : "s"}.` + (missing ? ` ${missing} preset name${missing === 1 ? " is" : "s are"} not on this pedal; Live skips them.` : ""));
+    this.#host.setNotice(tn("library.setlistsAdded", lists.length) + (missing ? ` ${tn("library.presetsMissing", missing)}` : ""));
     if (pdfs.size) void this.#storeImportedPdfs(lists, pdfs);
     return lists.map((l) => l.id);
   }
@@ -135,7 +136,7 @@ export class Setlists {
         this.#editItems(l.id, (it) => it.map((x, i) => (i === index && x.preset === item.preset ? { ...x, pdf: { id: key, name: p.name, size: blob.size } } : x)));
       }
     }
-    if (failed) this.#host.setNotice(`${failed} PDF${failed === 1 ? " in that file was" : "s in that file were"} not kept (not a PDF, or device storage is full).`);
+    if (failed) this.#host.setNotice(tn("library.pdfsRejected", failed));
   }
   /** Go to the next/previous song of the active setlist (skipping presets the pedal no longer has). */
   async step(dir: -1 | 1) {
@@ -144,6 +145,6 @@ export class Setlists {
     const names = new Set(presetListOf(tree).map((p) => p.name));
     const next = setlistStep(list, currentPreset(tree), dir, (n) => names.has(n));
     if (next) await this.#host.selectPreset(next);
-    else this.#host.setNotice(dir === 1 ? "That is the end of the setlist." : "That is the start of the setlist.");
+    else this.#host.setNotice(t(dir === 1 ? "library.setlistEnd" : "library.setlistStart"));
   }
 }

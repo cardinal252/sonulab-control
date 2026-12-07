@@ -4,11 +4,12 @@
   import { bridgePorts, inTauri } from "../lib/api";
   import { bridgeTargets } from "../lib/midimap";
   import { TRANSFER_MAX_BYTES } from "../lib/transfer";
+  import { t } from "../lib/i18n.svelte";
   const desktop = inTauri();
   let ports = $state<string[]>([]);
   let portError = $state("");
   const targets = $derived.by(() => { void store.rev; return store.tree ? bridgeTargets(store.tree) : []; });
-  const label = (p: string) => targets.find((t) => t.path === p)?.label ?? p;
+  const label = (p: string) => targets.find((x) => x.path === p)?.label ?? p;
   async function refreshPorts() {
     try { ports = await bridgePorts(); portError = ""; } catch (e) { portError = e instanceof Error ? e.message : String(e); }
   }
@@ -24,7 +25,7 @@
     fileError = "";
     if (!f) return;
     try {
-      if (f.size > TRANSFER_MAX_BYTES) throw new Error("That file is too large.");
+      if (f.size > TRANSFER_MAX_BYTES) throw new Error(t("prefs.bridge.fileTooLarge"));
       await store.importBridgeRules(await f.text());
     } catch (err) { fileError = err instanceof Error ? err.message : String(err); }
   }
@@ -36,48 +37,48 @@
 </script>
 
 <div data-testid="midi-bridge" class="wrap">
-  <h3>MIDI bridge (live)</h3>
+  <h3>{t("prefs.bridge.title")}</h3>
   {#if !desktop}
-    <div class="card"><div class="row"><span class="grow">Only in the desktop and iPad apps: it listens on a MIDI port of this device.</span></div></div>
+    <div class="card"><div class="row"><span class="grow">{t("prefs.bridge.desktopOnly")}</span></div></div>
   {:else}
     <div class="card">
       <div class="row">
-        <span class="grow">{ports.length ? "Listen on these MIDI inputs:" : "No MIDI input found"}</span>
-        <button type="button" data-testid="bridge-rescan" disabled={store.bridgeOn} onclick={refreshPorts}>Rescan</button>
+        <span class="grow">{ports.length ? t("prefs.bridge.listenOn") : t("prefs.bridge.noInput")}</span>
+        <button type="button" data-testid="bridge-rescan" disabled={store.bridgeOn} onclick={refreshPorts}>{t("prefs.bridge.rescan")}</button>
         {#if store.bridgeOn}
-          <button type="button" data-testid="bridge-toggle" onclick={() => store.stopBridge()}>Stop</button>
+          <button type="button" data-testid="bridge-toggle" onclick={() => store.stopBridge()}>{t("prefs.bridge.stop")}</button>
         {:else}
-          <button type="button" data-testid="bridge-toggle" disabled={!listening || !store.tree} onclick={() => store.startBridge()}>Start</button>
+          <button type="button" data-testid="bridge-toggle" disabled={!listening || !store.tree} onclick={() => store.startBridge()}>{t("prefs.bridge.start")}</button>
         {/if}
       </div>
       {#each ports as p, i (i)}
         <div class="row" data-testid="bridge-port-row">
-          <label class="ed grow"><input type="checkbox" class="chk" data-testid="bridge-port" aria-label={`Listen on ${p}`} disabled={store.bridgeOn} checked={!store.bridgeOff.includes(p)}
+          <label class="ed grow"><input type="checkbox" class="chk" data-testid="bridge-port" aria-label={t("prefs.bridge.listenPort", { port: p })} disabled={store.bridgeOn} checked={!store.bridgeOff.includes(p)}
             onchange={(e) => store.setBridgePortOn(p, e.currentTarget.checked)} />{p}</label>
         </div>
       {/each}
       {#each store.bridgeRules as r, i (i)}
         <div class="row" data-testid="bridge-rule">
-          <label class="num ed">Ch <input type="number" min="1" max="16" aria-label="Channel (empty for any)" value={r.channel ?? ""} placeholder="any"
+          <label class="num ed">{t("prefs.bridge.ch")} <input type="number" min="1" max="16" aria-label={t("prefs.bridge.channelAria")} value={r.channel ?? ""} placeholder={t("prefs.bridge.any")}
             onchange={(e) => set(i, { channel: e.currentTarget.value === "" ? null : Number(e.currentTarget.value) })} /></label>
-          <label class="num ed">CC <input type="number" min="0" max="127" aria-label="CC number" data-testid="bridge-cc" value={r.cc} onchange={(e) => set(i, { cc: Number(e.currentTarget.value) })} /></label>
-          <button type="button" data-testid="bridge-learn" disabled={!store.bridgeOn} onclick={() => (store.bridgeLearn = store.bridgeLearn === i ? null : i)}>{store.bridgeLearn === i ? "Listening…" : "Learn"}</button>
-          <select aria-label="Parameter" data-testid="bridge-target" value={r.target} onchange={(e) => set(i, { target: e.currentTarget.value })}>
-            <option value="">Choose a parameter</option>
-            {#if r.target && !targets.some((t) => t.path === r.target)}<option value={r.target}>{label(r.target)}</option>{/if}
+          <label class="num ed">CC <input type="number" min="0" max="127" aria-label={t("prefs.bridge.ccAria")} data-testid="bridge-cc" value={r.cc} onchange={(e) => set(i, { cc: Number(e.currentTarget.value) })} /></label>
+          <button type="button" data-testid="bridge-learn" disabled={!store.bridgeOn} onclick={() => (store.bridgeLearn = store.bridgeLearn === i ? null : i)}>{store.bridgeLearn === i ? t("prefs.bridge.listening") : t("prefs.bridge.learn")}</button>
+          <select aria-label={t("prefs.bridge.parameter")} data-testid="bridge-target" value={r.target} onchange={(e) => set(i, { target: e.currentTarget.value })}>
+            <option value="">{t("prefs.bridge.chooseParam")}</option>
+            {#if r.target && !targets.some((x) => x.path === r.target)}<option value={r.target}>{label(r.target)}</option>{/if}
             {#each targets as p (p.path)}<option value={p.path}>{p.label}</option>{/each}
           </select>
-          <label class="num ed"><input type="number" min="0" max="100" aria-label="Minimum percent" value={r.min} onchange={(e) => set(i, { min: Number(e.currentTarget.value) })} />–<input type="number" min="0" max="100" aria-label="Maximum percent" value={r.max} onchange={(e) => set(i, { max: Number(e.currentTarget.value) })} />%</label>
-          <button type="button" aria-label="Remove rule" onclick={() => remove(i)}>✕</button>
+          <label class="num ed"><input type="number" min="0" max="100" aria-label={t("prefs.bridge.minAria")} value={r.min} onchange={(e) => set(i, { min: Number(e.currentTarget.value) })} />–<input type="number" min="0" max="100" aria-label={t("prefs.bridge.maxAria")} value={r.max} onchange={(e) => set(i, { max: Number(e.currentTarget.value) })} />%</label>
+          <button type="button" aria-label={t("prefs.bridge.removeRule")} onclick={() => remove(i)}>✕</button>
         </div>
       {/each}
-      <div class="row"><button type="button" data-testid="bridge-add" onclick={add}>Add a rule</button><button type="button" data-testid="bridge-export" disabled={!store.bridgeRules.length} onclick={exportRules}>Export rules…</button>
-        <button type="button" data-testid="bridge-import" onclick={() => fileInput?.click()}>Import rules…</button>
+      <div class="row"><button type="button" data-testid="bridge-add" onclick={add}>{t("prefs.bridge.addRule")}</button><button type="button" data-testid="bridge-export" disabled={!store.bridgeRules.length} onclick={exportRules}>{t("prefs.bridge.exportRules")}</button>
+        <button type="button" data-testid="bridge-import" onclick={() => fileInput?.click()}>{t("prefs.bridge.importRules")}</button>
         <input bind:this={fileInput} type="file" accept=".json,application/json" hidden data-testid="bridge-file" onchange={readRules} /><span class="grow"></span>
-        {#if store.bridgeSeen}<span class="num" data-testid="bridge-seen">Last: ch {store.bridgeSeen.channel} CC {store.bridgeSeen.cc} = {store.bridgeSeen.value}</span>{/if}</div>
+        {#if store.bridgeSeen}<span class="num" data-testid="bridge-seen">{t("prefs.bridge.last", { channel: store.bridgeSeen.channel, cc: store.bridgeSeen.cc, value: store.bridgeSeen.value })}</span>{/if}</div>
     </div>
     {#if store.bridgeError || portError || fileError}<p class="note err" data-testid="bridge-error">{fileError || store.bridgeError || portError}</p>{/if}
-    <p class="note" data-testid="bridge-note">While this runs, a CC on any ticked port moves its parameter in real time, with no limit of three. Nothing is saved to the pedal and the preset is not marked as changed: choose the preset again (or another) and what is stored comes back. It only works while this app is open and connected. Controllers are told apart by their MIDI channel, so give each its own channel (or chain them on one port): two controllers on the same channel and CC cannot be separated. Ports plugged in after Start are picked up at the next Start. Mapping a CC to a block's on/off turns it on at half or more. Export saves the rules (not the port) as a file; import on another device adds them after the ones there.</p>
+    <p class="note" data-testid="bridge-note">{t("prefs.bridge.note")}</p>
   {/if}
 </div>
 

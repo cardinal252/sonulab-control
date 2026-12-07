@@ -5,6 +5,7 @@
 import { Tree, isEditable, isModelPicker, modelOptions, validateWrite, type Node } from "./model";
 import { ROUTER, validateRouter } from "./chain";
 import { blockName } from "./blocks";
+import { t } from "./i18n.svelte";
 
 export const SNAPSHOT_FORMAT = "stompstation-preset";
 export const SNAPSHOT_VERSION = 1;
@@ -62,27 +63,27 @@ const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object
 
 /** Parse and validate the text of a snapshot file. Throws a readable error for anything that is not a snapshot of this version. */
 export function parseSnapshot(text: string): Snapshot {
-  if (text.length > MAX_SNAPSHOT_BYTES) throw new Error("That file is too large to be a preset snapshot.");
+  if (text.length > MAX_SNAPSHOT_BYTES) throw new Error(t("library.err.snapTooLarge"));
   let raw: unknown;
-  try { raw = JSON.parse(text); } catch { throw new Error("That file is not a preset snapshot (it is not valid JSON)."); }
-  if (!isObj(raw) || raw.format !== SNAPSHOT_FORMAT) throw new Error("That file is not a preset snapshot.");
-  if (raw.version !== SNAPSHOT_VERSION) throw new Error(`That snapshot is version ${String(raw.version)}; this app reads version ${SNAPSHOT_VERSION}.`);
+  try { raw = JSON.parse(text); } catch { throw new Error(t("library.err.snapBadJson")); }
+  if (!isObj(raw) || raw.format !== SNAPSHOT_FORMAT) throw new Error(t("library.err.snapNot"));
+  if (raw.version !== SNAPSHOT_VERSION) throw new Error(t("library.err.snapVersion", { found: String(raw.version), expected: SNAPSHOT_VERSION }));
   const name = typeof raw.name === "string" ? raw.name.trim() : "";
-  if (!name || name.length > 32) throw new Error("The snapshot has no valid preset name (1 to 32 characters).");
-  if (!isObj(raw.values) || !isObj(raw.models)) throw new Error("The snapshot is missing its values.");
+  if (!name || name.length > 32) throw new Error(t("library.err.snapName"));
+  if (!isObj(raw.values) || !isObj(raw.models)) throw new Error(t("library.err.snapValues"));
   const values: Record<string, number | string> = {};
   for (const [p, v] of Object.entries(raw.values)) {
-    if (!p.startsWith(APP) || p.length > 200) throw new Error(`Unexpected path in snapshot: ${p.slice(0, 60)}`);
-    if (typeof v === "number" ? !Number.isFinite(v) : typeof v !== "string") throw new Error(`Bad value for ${p}`);
+    if (!p.startsWith(APP) || p.length > 200) throw new Error(t("library.err.snapPath", { path: p.slice(0, 60) }));
+    if (typeof v === "number" ? !Number.isFinite(v) : typeof v !== "string") throw new Error(t("library.err.badValue", { path: p }));
     values[p] = v as number | string;
   }
   const models: Record<string, string> = {};
   for (const [p, v] of Object.entries(raw.models)) {
-    if (!p.startsWith(APP) || p.length > 200 || typeof v !== "string" || v.length > 200) throw new Error(`Bad model entry for ${p.slice(0, 60)}`);
+    if (!p.startsWith(APP) || p.length > 200 || typeof v !== "string" || v.length > 200) throw new Error(t("library.err.badModel", { path: p.slice(0, 60) }));
     models[p] = v;
   }
   const router = raw.router;
-  if (router !== null && !(Array.isArray(router) && router.length === 1 && Array.isArray(router[0]) && router[0].every((e) => typeof e === "string"))) throw new Error("The snapshot's signal chain is not valid.");
+  if (router !== null && !(Array.isArray(router) && router.length === 1 && Array.isArray(router[0]) && router[0].every((e) => typeof e === "string"))) throw new Error(t("library.err.snapChain"));
   return {
     format: SNAPSHOT_FORMAT,
     version: SNAPSHOT_VERSION,
@@ -166,8 +167,8 @@ export function planApply(tree: Tree, snap: Snapshot): ApplyPlan {
   }
   for (const [path, value] of Object.entries(snap.models)) {
     const n = tree.get(path);
-    if (!n || !isModelPicker(n)) { plan.skipped.push({ path, why: "this pedal has no such model slot" }); continue; }
-    if (value !== "" && !modelOptions(tree, n).includes(value)) { plan.skipped.push({ path, why: `the pedal does not hold “${value}”` }); continue; }
+    if (!n || !isModelPicker(n)) { plan.skipped.push({ path, why: t("library.skip.noSlot") }); continue; }
+    if (value !== "" && !modelOptions(tree, n).includes(value)) { plan.skipped.push({ path, why: t("library.skip.noModel", { name: value }) }); continue; }
     if (n.value !== value) plan.models.push({ path, value });
   }
   return plan;
