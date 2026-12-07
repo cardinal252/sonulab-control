@@ -5,12 +5,14 @@ import { en, type MessageKey, type Messages } from "./i18n/en";
 import { de } from "./i18n/de";
 import { nl } from "./i18n/nl";
 import { it } from "./i18n/it";
+import { fr } from "./i18n/fr";
+import { es } from "./i18n/es";
 import { LOCALES, TAG, detect, format, pluralText, pseudo, type Locale, type Params } from "./i18n/core";
 import { getPref, setPref } from "./prefs";
 
 export type { Locale, MessageKey, Params };
 export { LOCALES };
-const DICTS: Record<Exclude<Locale, "pseudo">, Messages> = { en, de, nl, it };
+const DICTS: Record<Exclude<Locale, "pseudo">, Messages> = { en, de, nl, it, fr, es };
 
 /** What the picker stores: a language, or "auto" to follow the browser or system. */
 export type LocaleChoice = Locale | "auto";

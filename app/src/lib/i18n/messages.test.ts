@@ -3,10 +3,12 @@ import { en } from "./en";
 import { de } from "./de";
 import { nl } from "./nl";
 import { it as itLang } from "./it";
+import { fr } from "./fr";
+import { es } from "./es";
 import { detect, format, pluralText, pseudo } from "./core";
 
 const placeholders = (s: string) => [...s.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort();
-const LANGS = { de, nl, it: itLang } as const;
+const LANGS = { de, nl, it: itLang, fr, es } as const;
 
 describe("message dictionaries", () => {
   for (const [name, dict] of Object.entries(LANGS)) {
@@ -36,8 +38,11 @@ describe("helpers", () => {
   });
   it("detect picks the first supported language", () => {
     expect(detect(["de-AT", "en"])).toBe("de");
-    expect(detect(["fr-FR", "nl-BE"])).toBe("nl");
-    expect(detect(["fr"])).toBe("en");
+    expect(detect(["pt-BR", "nl-BE"])).toBe("nl");
+    expect(detect(["fr-FR", "nl-BE"])).toBe("fr");
+    expect(detect(["fr-CA"])).toBe("fr");
+    expect(detect(["es-MX"])).toBe("es");
+    expect(detect(["pt"])).toBe("en");
     expect(detect([])).toBe("en");
   });
   it("pseudo lengthens text and keeps placeholders intact", () => {
