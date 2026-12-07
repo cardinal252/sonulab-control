@@ -7,7 +7,7 @@
 - Each block type has a limited number of instances ("Available n of m" in the picker). The Expression slot holds either the volume pedal or the wah.
 - Preset save: `write root\app\preset:{"value":"<current name>","save":"save"}` (shape from VoidX strings, not a capture); read the preset back afterwards.
 - Tuner: `root\settings\tuner\on_off`, `root\settings\tuner\tuner\ref` (an enum string "432".."448"); `_freq` and `lvl` are read-only. F1-F4 default to amp Low/Mid/Treble/Gain; per-preset assignments are made on the pedal (storage not found yet).
-- MIDI is receive-only in the tree: CC map `root\_ccN`, PC map `root\cpst` (per preset), clock `root\midi_tempo`, channel `root\settings\misc\midi_a`, global controllers `root\settings\misc\ctl3..5`. There are no MIDI-out settings.
+- MIDI is receive-only in the tree: CC map `root\_ccN`, PC map `root\cpst` (per preset), clock `root\midi_tempo`, channel `root\settings\misc\midi_a`, global controllers `root\settings\misc\ctl3..5`. There are no MIDI-out settings. What firmware could do about it: [firmware-midi-proposal.md](firmware-midi-proposal.md).
 - Hardware: Raspberry Pi CM4, firmware 2.2.4; USB serial shows up as `/dev/cu.usbmodem*`.
 
 Status: the protocol is **verified on hardware** (USB and Bluetooth); see "CONFIRMED" sections near the end and the "Tuner" and "Router" notes below. The first sections are the original static-inspection notes and are **superseded** where later sections disagree.
