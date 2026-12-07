@@ -22,7 +22,7 @@
   // Look for the other transports now and again every so often; nothing switches unless one is clicked. Each look
   // listens on the network (and over Bluetooth) for a few seconds, so it is slow and skipped while the window is hidden.
   onMount(() => {
-    void availableSources().then((s) => (store.supportedSources = s));
+    void availableSources().then((s) => { store.supportedSources = s; });
     void store.refreshTransports();
     const timer = setInterval(() => { if (!document.hidden) void store.refreshTransports(); }, TRANSPORT_LOOK_MS);
     // Coming back to the window: look at once if the last look is stale.

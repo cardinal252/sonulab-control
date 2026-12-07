@@ -42,6 +42,12 @@ This is the browser build, which only offers the demo; the desktop and iPad apps
 
 Building from source, running the tests and the command-line tool are covered in [docs/development.md](docs/development.md).
 
+## New in 0.9.0
+
+- **Languages** ([Settings](docs/guide/settings-midi.md)): German, Dutch, Italian, French, Spanish and Czech, chosen in Settings > Theme > Language. They are drafts awaiting a native speaker's review; the user guide stays in English. See [docs/i18n.md](docs/i18n.md).
+- **Faster multi-parameter writes**: a template, undo, A/B compare or a MIDI bridge sweep goes to the pedal as one message, and Live re-reads its dials in one. Measured over USB only.
+- **Firmware 2.5.3 over USB**: answers the pedal runs together are read correctly. Not tried on Wi-Fi or Bluetooth.
+
 ## New in 0.8.0
 
 - **MIDI bridge listens on all inputs** ([MIDI control](docs/guide/settings-midi.md#midi-control)): every computer MIDI input is listened to at once (untick any you do not want), so several controllers, a hub or a merged port work. Give each controller its own MIDI channel. Not tried with two physical controllers.

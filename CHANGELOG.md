@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.9.0 - 2026-12-07
+
+### Added
+- **Language support:** the whole interface can be shown in German, Dutch, Italian, French, Spanish or Czech (Settings > Theme > Language; "Auto" follows the system). The translations are machine-made drafts that need a native speaker's review; English is the fallback for anything missing. Rust and Tauri messages and the user guide are not translated yet (docs/i18n.md).
+- **Batched writes.** Several parameters written together (a MIDI bridge sweep, an effect template, undo, A/B compare) are sent to the pedal as one message of up to 16 writes instead of one round trip each; Live mode's four dials are re-read in one message too. Measured over USB: 2 to 16 writes took the time of one (about 21 ms). `stompctl latency-batch` repeats the measurement. Not measured over Wi-Fi or Bluetooth.
+
+### Fixed
+- Firmware 2.5.3 over USB runs consecutive `read` answers together on one line; they are now split into their records, so refreshes and Live no longer miss values. Not tried over Wi-Fi or Bluetooth.
+- A Svelte warning about the transport list in the footer.
+
+### Known gaps
+- If the connection fails part way through a batch of more than 16 writes, the whole batch is reported as failed although the first 16 were sent (the link is marked broken either way).
+
 ## 0.8.0 - 2026-12-07
 
 ### Added
