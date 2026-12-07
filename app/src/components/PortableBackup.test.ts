@@ -7,6 +7,7 @@ import * as api from "../lib/api";
 import { store } from "../lib/store.svelte";
 import { portable } from "../lib/portable.svelte";
 import PortableBackup from "./PortableBackup.svelte";
+import App from "../App.svelte";
 
 const file = (body: string, name = "setup.stompbundle.json") => new File([body], name);
 let saved = "";
@@ -116,4 +117,16 @@ describe("portable backup", () => {
     expect(b.presets.presets.length).toBeGreaterThan(5);
     expect(b.manifest.sections[0].included).toBe(true);
   }, 30000);
+
+  it("is only offered in Settings with Development features on", async () => {
+    render(App);
+    await fireEvent.click(await screen.findByTestId("open-settings"));
+    await screen.findByTestId("settings");
+    await fireEvent.click(screen.getByRole("button", { name: "Device" }));
+    await screen.findByTestId("backup");
+    expect(screen.queryByTestId("pb-export")).toBeNull();
+    store.setDevMode(true);
+    expect(await screen.findByTestId("pb-export")).toBeTruthy();
+    store.setDevMode(false);
+  });
 });
