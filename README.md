@@ -42,6 +42,10 @@ This is the browser build, which only offers the demo; the desktop and iPad apps
 
 Building from source, running the tests and the command-line tool are covered in [docs/development.md](docs/development.md).
 
+## New in 0.9.1
+
+- **Settings in your language**: the pedal's own labels (inputs, controllers, tuner, chain) and their values are translated, German from a customer's review. The update feed now always points at the highest version.
+
 ## New in 0.9.0
 
 - **Languages** ([Settings](docs/guide/settings-midi.md)): German, Dutch, Italian, French, Spanish and Czech, chosen in Settings > Theme > Language. They are drafts awaiting a native speaker's review; the user guide stays in English. See [docs/i18n.md](docs/i18n.md).

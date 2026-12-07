@@ -49,6 +49,30 @@ export function groupNote(note: string): string {
   return note;
 }
 
+const LABELS: Record<string, string> = {
+  gain1: "gain1", gain2: "gain2", _connected1: "conn1", _connected2: "conn2", headp: "headp", lift: "lift", encoder: "encoder",
+  src: "src", lrn: "lrn", tev: "toe", hlv: "heel", _clvl: "status", on_off: "tunerOn", ref: "tunerRef", _freq: "tunerFreq", lvl: "tunerLvl",
+  c_chain: "clear", d_chain: "default", factory: "factory",
+};
+
+/** A pedal-supplied setting label for display; unknown ones pass through. The CC address reads "CC number" while the source is MIDI CC. */
+export function settingLabel(n: Node, sibling?: (name: string) => unknown): string {
+  const name = n.path.split("\\").pop() ?? "";
+  if (name === "opt1_address") return tr(sibling?.("src") === "Ctrl" ? "prefs.set.addr" : "prefs.set.cc");
+  const k = LABELS[name];
+  return k ? tr(`prefs.set.${k}` as never) : n.desc;
+}
+
+/** An option of a pedal-supplied choice for display (the values sent to the pedal are unchanged). */
+export function settingOption(n: Node, o: string): string {
+  if (!n.path.startsWith("root\\settings\\")) return o;
+  const name = n.path.split("\\").pop() ?? "";
+  if (name === "encoder") return tr(o === "CW" ? "prefs.set.cw" : "prefs.set.ccw");
+  if (name.startsWith("_connected")) return tr(o === "YES" ? "prefs.set.yes" : "prefs.set.no");
+  if (name === "ref") return `${o} Hz`;
+  return o;
+}
+
 const S = "root\\settings\\";
 const kids = (t: Tree, base: string, names: string[]) => names.map((n) => t.get(base + "\\" + n)).filter((n): n is Node => !!n);
 

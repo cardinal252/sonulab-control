@@ -2,7 +2,7 @@
   import { store } from "../lib/store.svelte";
   import { sourceLabel } from "../lib/api";
   import Diagnostics from "./Diagnostics.svelte";
-  import { SECTION_LABELS, groupNote, groupTitle, maskId, sectionLabel, settingsSections, type SettingsGroup } from "../lib/settings";
+  import { SECTION_LABELS, settingLabel, groupNote, groupTitle, maskId, sectionLabel, settingsSections, type SettingsGroup } from "../lib/settings";
   import type { Node } from "../lib/model";
   import SettingsRow from "./SettingsRow.svelte";
   import MidiMap from "./MidiMap.svelte";
@@ -59,7 +59,7 @@
   };
   function key(e: KeyboardEvent) { if (e.key === "Escape") { e.preventDefault(); pending = null; } }
   const styleLabel = (o: string) => t(o === "Sliders" ? "prefs.theme.sliders" : o === "Faceplates" ? "prefs.theme.faceplates" : "prefs.theme.dials");
-  const label = (_g: SettingsGroup, n: Node) => `${n.desc}…`;
+  const label = (_g: SettingsGroup, n: Node) => `${settingLabel(n)}…`;
 </script>
 
 <div class="settings" data-testid="settings">

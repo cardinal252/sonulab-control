@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.9.1 - 2026-12-07
+
+### Changed
+- **Settings text in every language.** The pedal's own labels on the Input and output, Controllers, Tuner and Chain pages are now translated (for example "Digitale Verstärkung (Eingang 1)", "Vorderer Pedalanschlag", "Kette löschen"), as are the Yes/No and encoder direction values. The controller address reads "CC number" while the source is MIDI CC. German comes from a customer's review; the other languages are still drafts.
+- The controller CC number shows as a whole number (32, not 32.0); the measured tuner frequency and the reference pitch show "Hz".
+
+### Fixed
+- In-app updates found nothing because GitHub marked v0.7.7 as the latest release, so the update feed served 0.7.7. A new workflow (`latest.yml`) now marks the highest version as Latest whenever a release is published.
+
 ## 0.9.0 - 2026-12-07
 
 ### Added

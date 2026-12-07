@@ -1,27 +1,35 @@
 <script lang="ts">
   import { store } from "../lib/store.svelte";
   import { formatFloat, type Node } from "../lib/model";
-  import { isStatus } from "../lib/settings";
+  import { isStatus, settingLabel, settingOption } from "../lib/settings";
   import Slider from "./Slider.svelte";
   import EnumControl from "./EnumControl.svelte";
   let { node }: { node: Node } = $props();
   const text = $derived.by(() => {
     void store.rev;
-    if (node.type === "float") return formatFloat(node);
+    if (node.type === "float") {
+      const name = node.path.split("\\").pop();
+      if (name === "_freq") return `${formatFloat(node)} Hz`;
+      if (node.meta.dec === 0 && !node.meta.unit) return String(Math.round(Number(node.value)));
+      return formatFloat(node);
+    }
     const v = String(node.value ?? "");
-    return v ? v.charAt(0) + v.slice(1).toLowerCase() : "–";
+    if (!v) return "–";
+    const shown = settingOption(node, v);
+    return shown === v ? v.charAt(0) + v.slice(1).toLowerCase() : shown;
   });
+  const name = $derived.by(() => { void store.rev; return settingLabel(node, (n) => store.tree?.get(node.path.replace(/\\[^\\]*$/, "\\" + n))?.value); });
 </script>
 
 <div class="row" data-testid="setting" data-path={node.path}>
-  <span class="lbl">{node.desc}</span>
+  <span class="lbl">{name}</span>
   {#if isStatus(node)}
     <span class="val" data-testid="status-value">{text}</span>
   {:else if node.type === "float"}
     <div class="ctl"><Slider {node} /></div>
     <span class="val">{text}</span>
   {:else}
-    <EnumControl {node} />
+    <EnumControl {node} label={name} />
   {/if}
 </div>
 
