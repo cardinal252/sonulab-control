@@ -44,6 +44,12 @@ class ModelManager {
     if (this.#notesFor !== device) { this.notes = loadModelNotes(device); this.#notesFor = device; }
   }
   #saveNotes() { if (!saveModelNotes(store.name, this.notes)) this.error = "Could not remember tags (browser storage is full)."; }
+  /** Replace all the notes and keep them (a portable-backup restore). */
+  restoreNotes(notes: Record<string, ModelNote>) {
+    this.#notesFor = store.name;
+    this.notes = notes;
+    this.#saveNotes();
+  }
   noteOf(id: string): ModelNote { return this.notes[id] ?? { tags: [], note: "" }; }
   setNote(id: string, note: string) {
     this.notes = { ...this.notes, [id]: { ...this.noteOf(id), note: note.slice(0, 300) } };

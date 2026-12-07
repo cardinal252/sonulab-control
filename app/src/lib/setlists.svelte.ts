@@ -84,18 +84,28 @@ export class Setlists {
   setNote(id: string, index: number, note: string) {
     this.#editItems(id, (it) => it.map((x, i) => (i === index ? { ...x, note: note.slice(0, SONG_NOTE_MAX) } : x)));
   }
-  /** Write the setlists (`ids`, or all) to a file the user chooses; resolves to where it went, or null if they cancelled. */
-  async exportFile(ids?: string[]): Promise<string | null> {
-    const lists = this.state.lists.filter((l) => !ids || ids.includes(l.id));
-    if (!lists.length) { this.#host.setNotice("There are no setlists to export."); return null; }
-    // PDFs travel inside the file (base64), as many as fit under the size limit.
+  /** The PDFs of these songs as base64 (by PDF id), as many as fit under the file size limit; `left` counts the ones that did not. */
+  async collectPdfs(lists: Setlist[], budget = SETLIST_MAX_BYTES * 0.8): Promise<{ pdfs: Map<string, string>; left: number }> {
     const pdfs = new Map<string, string>();
     let used = 0, left = 0;
     for (const i of lists.flatMap((l) => l.items)) {
       if (!i.pdf || pdfs.has(i.pdf.id)) continue;
       const b64 = await pdfToBase64(i.pdf.id);
-      if (b64 && used + b64.length <= SETLIST_MAX_BYTES * 0.8) { pdfs.set(i.pdf.id, b64); used += b64.length; } else left++;
+      if (b64 && used + b64.length <= budget) { pdfs.set(i.pdf.id, b64); used += b64.length; } else left++;
     }
+    return { pdfs, left };
+  }
+  /** Set the lists to `lists` (a portable-backup restore: the old ones plus new ones) and keep the PDFs the new songs carried. */
+  restoreLists(lists: Setlist[], pdfs: Map<SetlistItem, IncomingPdf>) {
+    this.#edit((s) => ({ ...s, lists: lists.slice(0, 50) }));
+    if (pdfs.size) void this.#storeImportedPdfs(lists, pdfs);
+  }
+  /** Write the setlists (`ids`, or all) to a file the user chooses; resolves to where it went, or null if they cancelled. */
+  async exportFile(ids?: string[]): Promise<string | null> {
+    const lists = this.state.lists.filter((l) => !ids || ids.includes(l.id));
+    if (!lists.length) { this.#host.setNotice("There are no setlists to export."); return null; }
+    // PDFs travel inside the file (base64), as many as fit under the size limit.
+    const { pdfs, left } = await this.collectPdfs(lists);
     const where = await api.saveTextFile(setlistsFileName(lists.map((l) => l.name)), serializeSetlists(lists, pdfs));
     if (where) this.#host.setNotice(`Saved ${lists.length} setlist${lists.length === 1 ? "" : "s"}: ${where}` + (left ? ` (${left} PDF${left === 1 ? " was" : "s were"} left out: missing or too large for one file)` : ""));
     return where;

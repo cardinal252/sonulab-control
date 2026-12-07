@@ -65,6 +65,14 @@ export class SnapshotLibrary {
     this.error = full; // a full library is reported even when some snapshots were added
     return added;
   }
+  /** Replace the whole list and keep it (a portable-backup restore); false, with the old list back, when storage refused. */
+  replaceEntries(items: LibraryEntry[]): boolean {
+    const prev = this.entries;
+    this.entries = items;
+    if (this.#persist()) return true;
+    this.entries = prev;
+    return false;
+  }
   remove(id: string) {
     this.entries = this.entries.filter((e) => e.id !== id);
     this.#persist();

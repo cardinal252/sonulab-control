@@ -9,6 +9,8 @@ import { hardwareBlock } from "./policy";
 import { UndoCompare } from "./undo.svelte";
 import { pathLabel, type Snapshot } from "./snapshot";
 import { loadSetlists } from "./library";
+import type { LibraryEntry, Setlist, SetlistItem } from "./library";
+import type { IncomingPdf } from "./transfer";
 import { SnapshotLibrary } from "./library.svelte";
 import { Templates } from "./templates.svelte";
 import type { BlockTemplate, TemplateEntry } from "./blockTemplate";
@@ -922,6 +924,7 @@ class AppStore {
     exclusive: (fn) => this.#exclusive(fn),
     applyChanges: (c) => this.#applyChanges(c),
   });
+  replaceLibrary(items: LibraryEntry[]) { return this.#library.replaceEntries(items); }
   get library() { return this.#library.entries; }
   set library(v) { this.#library.entries = v; }
   get libraryError() { return this.#library.error; }
@@ -948,6 +951,7 @@ class AppStore {
     addBlock: (slot, entry, wire) => this.addBlock(slot, entry, wire),
     recall: (entry, target) => this.#undo.recallTemplate(entry, target),
   });
+  replaceTemplates(items: TemplateEntry[]) { return this.#templates.replaceEntries(items); }
   get templates() { return this.#templates.entries; }
   set templates(v) { this.#templates.entries = v; }
   get templateError() { return this.#templates.error; }
@@ -968,6 +972,8 @@ class AppStore {
     setNotice: (t) => { this.notice = t; },
     selectPreset: (n) => this.selectPreset(n),
   });
+  collectSetlistPdfs(lists: Setlist[]) { return this.#setlists.collectPdfs(lists); }
+  restoreSetlists(lists: Setlist[], pdfs: Map<SetlistItem, IncomingPdf>) { this.#setlists.restoreLists(lists, pdfs); }
   get setlists() { return this.#setlists.state; }
   set setlists(v) { this.#setlists.state = v; }
   get activeSetlist() { return this.#setlists.active; }

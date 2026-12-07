@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+### Added
+- **Whole-setup backup** (Settings > Device > Whole setup): one `.stompbundle.json` file with Library snapshots and notes, setlists with song notes and PDFs, MIDI bridge rules, model and IR notes and effect templates, and optionally every pedal preset. A manifest in the file lists what it holds and what it leaves out (F1-F4 and controller mappings, MIDI port names, Wi-Fi and licence details, unsaved edits, the model files themselves). Restoring shows a preview first: what would be added, what is already here, setlist presets and bridge targets the connected pedal lacks, models it does not hold. Nothing is replaced and nothing is written to the pedal; pedal presets come back as Library snapshots. The individual exports still work on their own. Not tried on a real pedal, iPad or Android.
+
 ## 0.7.7 - 2026-12-06
 
 ### Added
