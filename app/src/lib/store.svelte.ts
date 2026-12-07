@@ -19,6 +19,8 @@ import { Templates } from "./templates.svelte";
 import type { BlockTemplate, TemplateEntry } from "./blockTemplate";
 import { Setlists } from "./setlists.svelte";
 import { MidiBridge } from "./bridge.svelte";
+import { PEDAL_CAPABILITIES, pedalModel } from "./device/pedal";
+import type { Capabilities, DeviceModel } from "./device/types";
 import { KNOB_CONTROLLERS } from "./live";
 import { TunerLive, type View } from "./tunerlive.svelte";
 export { hardwareWritable } from "./policy";
@@ -98,6 +100,16 @@ class AppStore {
   tree = $state.raw<Tree | null>(null);
   /** Bumped whenever values change so derived views re-read the (mutable) tree. */
   rev = $state(0);
+  /**
+   * What the connected device can do (chain shape, limits, assets, presets). New UI reads limits from here
+   * instead of constants; only the pedal adapter exists so far (docs/engine-plan.md).
+   */
+  get capabilities(): Capabilities | null { return this.tree ? PEDAL_CAPABILITIES : null; }
+  /** The neutral device model, built from the current tree on each call (not cached: the tree mutates in place). */
+  deviceModel(): DeviceModel | null {
+    const src = this.source;
+    return this.tree && src ? pedalModel(this.tree, src, this.name, this.version) : null;
+  }
   selected = $state<string | null>(null);
   /** The padlock: unlocked (true) at the start of every connection, never persisted; lock it for live use. */
   editing = $state(false);
