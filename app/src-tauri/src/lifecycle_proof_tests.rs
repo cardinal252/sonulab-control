@@ -131,3 +131,164 @@ fn a_refused_or_device_error_reply_does_not_retire_the_session() {
     note_link(&mut s, stomp_core::Error::Timeout);
     assert!(s.broken, "a timeout must retire the session");
 }
+
+/// Records every frame and the number of times it was dropped.
+struct Recorder {
+    frames: Arc<Mutex<Vec<String>>>,
+    dropped: Arc<AtomicBool>,
+}
+
+impl Transport for Recorder {
+    fn request(&mut self, lines: &[String]) -> stomp_core::Result<String> {
+        self.frames.lock().unwrap().extend(lines.iter().cloned());
+        Ok(String::new())
+    }
+}
+
+impl Drop for Recorder {
+    fn drop(&mut self) {
+        self.dropped.store(true, Ordering::SeqCst);
+    }
+}
+
+fn recorded() -> (Session, Arc<Mutex<Vec<String>>>, Arc<AtomicBool>) {
+    let frames = Arc::new(Mutex::new(Vec::new()));
+    let dropped = Arc::new(AtomicBool::new(false));
+    let mut s = session_on(Box::new(Recorder {
+        frames: frames.clone(),
+        dropped: dropped.clone(),
+    }));
+    s.broken = false;
+    (s, frames, dropped)
+}
+
+/// Claim: pressing Disconnect while a connect is still opening must not leave a live session behind.
+/// Today disconnect finds an empty slot and returns, then the opener publishes a session: the UI says
+/// idle while the backend still holds the pedal.
+#[test]
+#[ignore = "red: connect_in has no connecting marker, so a disconnect during open is lost (issue #41)"]
+fn disconnect_during_connect_leaves_no_live_session() {
+    let state = Arc::new(AppState::default());
+    let (entered_tx, entered_rx) = mpsc::channel();
+    let (release_tx, release_rx) = mpsc::channel::<()>();
+    let opener = {
+        let state = state.clone();
+        std::thread::spawn(move || {
+            connect_with(&state, &TunerPoll::default(), || {
+                entered_tx.send(()).unwrap();
+                release_rx.recv_timeout(Duration::from_secs(5)).unwrap();
+                open_session("sim", None)
+            })
+        })
+    };
+    entered_rx.recv_timeout(Duration::from_secs(5)).unwrap();
+    disconnect_in(&state).unwrap();
+    release_tx.send(()).unwrap();
+    let _ = opener.join().unwrap();
+    assert!(
+        state.0.lock().unwrap().is_none(),
+        "a session was published after the user disconnected"
+    );
+}
+
+/// Guard: reconnecting straight after a disconnect works, and connect closes the session it replaces.
+#[test]
+fn reconnect_after_disconnect_and_replacement_closes_the_old_session() {
+    let state = AppState::default();
+    let poll = TunerPoll::default();
+    connect_in(&state, &poll, "sim", None).unwrap();
+    disconnect_in(&state).unwrap();
+    assert!(state.0.lock().unwrap().is_none());
+    disconnect_in(&state).unwrap(); // idempotent
+    let (old, _, dropped) = recorded();
+    *state.0.lock().unwrap() = Some(old);
+    connect_in(&state, &poll, "sim", None).unwrap();
+    assert!(
+        dropped.load(Ordering::SeqCst),
+        "replaced transport was not dropped"
+    );
+    assert!(state.0.lock().unwrap().is_some());
+}
+
+/// Guard: a healthy session with the tuner on gets exactly one tuner-off write on close; a broken one
+/// gets nothing (it would block on a dead link).
+#[test]
+fn close_writes_tuner_off_once_for_healthy_and_nothing_for_broken() {
+    let (mut s, frames, _) = recorded();
+    s.tree.set_value(TUNER_ON, Value::String("ON".into()));
+    close_session(Some(s));
+    let sent = frames.lock().unwrap().clone();
+    assert_eq!(sent.len(), 1, "{sent:?}");
+    assert!(
+        sent[0].contains(TUNER_ON) && sent[0].contains("OFF"),
+        "{sent:?}"
+    );
+
+    let (mut s, frames, dropped) = recorded();
+    s.tree.set_value(TUNER_ON, Value::String("ON".into()));
+    s.broken = true;
+    close_session(Some(s));
+    assert!(frames.lock().unwrap().is_empty());
+    assert!(dropped.load(Ordering::SeqCst));
+
+    let (s, frames, _) = recorded(); // tuner off: nothing to switch off
+    close_session(Some(s));
+    assert!(frames.lock().unwrap().is_empty());
+}
+
+/// Claim: a connection the pedal closed is a dead link and must retire the session.
+/// Today a closed TCP socket is reported as `Protocol`, which `note_link` ignores.
+#[test]
+#[ignore = "red: TCP EOF is Error::Protocol, not Io (issue #41)"]
+fn a_closed_tcp_connection_is_reported_as_a_dead_link() {
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let addr = listener.local_addr().unwrap().to_string();
+    let server = std::thread::spawn(move || drop(listener.accept().unwrap()));
+    let mut t = stomp_core::net::TcpTransport::connect(&addr).unwrap();
+    server.join().unwrap();
+    let e = t.request(&["read root".to_string()]).unwrap_err();
+    let mut s = session_on(Box::new(Silent));
+    s.broken = false;
+    note_link(&mut s, e);
+    assert!(s.broken, "a closed connection did not retire the session");
+}
+
+/// Stress: connects, disconnects and commands from several threads must never deadlock or panic, and
+/// the slot must end in a consistent state. A watchdog fails the test instead of hanging CI.
+#[test]
+fn concurrent_connect_disconnect_and_commands_do_not_deadlock() {
+    let state = Arc::new(AppState::default());
+    let poll = Arc::new(TunerPoll::default());
+    let (done_tx, done_rx) = mpsc::channel();
+    let mut workers = Vec::new();
+    for id in 0..6u32 {
+        let (state, poll, done) = (state.clone(), poll.clone(), done_tx.clone());
+        workers.push(std::thread::spawn(move || {
+            for i in 0..40 {
+                match (id + i) % 3 {
+                    0 => {
+                        let _ = connect_guarded(&poll.1, || {
+                            connect_in(&state, &poll, "sim", None).map(|_| ())
+                        });
+                    }
+                    1 => {
+                        let _ = disconnect_in(&state);
+                    }
+                    _ => {
+                        let _ = with_state(&state, |s| Ok(s.map(|s| s.source.len())));
+                    }
+                }
+            }
+            done.send(()).unwrap();
+        }));
+    }
+    for _ in 0..6 {
+        done_rx
+            .recv_timeout(Duration::from_secs(60))
+            .expect("deadlock: a worker did not finish");
+    }
+    for w in workers {
+        w.join().unwrap();
+    }
+    assert!(state.0.lock().is_ok(), "slot lock poisoned");
+}

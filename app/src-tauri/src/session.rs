@@ -133,12 +133,21 @@ pub(crate) fn connect_in(
     source: &str,
     address: Option<&str>,
 ) -> Result<Snapshot, String> {
+    connect_with(state, poll, || open_session(source, address))
+}
+
+/// Injection seam for lifecycle tests; production uses [`open_session`].
+pub(crate) fn connect_with(
+    state: &AppState,
+    poll: &TunerPoll,
+    open: impl FnOnce() -> Result<(Session, Snapshot), String>,
+) -> Result<Snapshot, String> {
     // Release any previous session first: the pedal (BLE) accepts only one connection.
     poll.0.fetch_add(1, Ordering::SeqCst);
     let old = state.0.lock().map_err(err)?.take();
     close_session(old);
 
-    let (session, snapshot) = open_session(source, address).inspect_err(|e| {
+    let (session, snapshot) = open().inspect_err(|e| {
         stomp_core::diag::log("conn", format!("connect failed: {e}"));
     })?;
     *state.0.lock().map_err(err)? = Some(session);
