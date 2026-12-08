@@ -123,7 +123,7 @@
         ));
         let tree = client.browse("root\\app\\reverb").unwrap();
         let original = tree.get(mix).unwrap().value.clone();
-        let st = AppState(Mutex::new(Some(Session {
+        let st = AppState::from(Mutex::new(Some(Session {
             client,
             tree,
             source: "usb".into(),
@@ -204,7 +204,7 @@
             .iter()
             .map(|t| tree.get(t).unwrap().value.clone())
             .collect();
-        let st = AppState(Mutex::new(Some(Session {
+        let st = AppState::from(Mutex::new(Some(Session {
             client,
             tree,
             source: "usb".into(),

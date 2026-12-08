@@ -1,7 +1,7 @@
 //! Evidence for issue #41 (session lifecycle reliability). Each claim gets a test that must FAIL on the
-//! current code before any fix is taken. Red tests are `#[ignore]`d so CI stays green; run them with
-//! `cargo test -p stompstation-control lifecycle_proof -- --ignored` to see them fail. Remove the `ignore`
-//! in the same change that makes one pass. Guards (not ignored) pin behaviour that must not regress.
+//! current code before any fix is taken; they were red on `main` before the lifecycle fixes in this branch
+//! and now pin them. The problems they cover were first raised by sly76690's R02 series
+//! (sly76690/sonulab-control#4).
 
 use super::*;
 use std::sync::mpsc;
@@ -44,7 +44,6 @@ fn session_on(transport: Boxed) -> Session {
 /// Claim: a command queued behind the device lock must not run on a connection that replaced the one
 /// it was submitted for. Today it runs on whatever session is in the slot when it gets the lock.
 #[test]
-#[ignore = "red: no session identity on queued commands (issue #41)"]
 fn queued_command_does_not_run_on_a_replacement_session() {
     let state = Arc::new(AppState::default());
     *state.0.lock().unwrap() = Some(session_on(Box::new(Silent)));
@@ -59,16 +58,17 @@ fn queued_command_does_not_run_on_a_replacement_session() {
     });
     std::thread::sleep(Duration::from_millis(100));
     let mut held = held;
+    // What a disconnect and a connect do: change the generation and put another session in the slot.
+    state.1.fetch_add(2, Ordering::SeqCst);
     *held = Some(Session {
         source: "replacement".into(),
         ..session_on(Box::new(Silent))
     });
     drop(held);
     rx.recv_timeout(Duration::from_secs(5)).unwrap();
-    let ran_on = cmd.join().unwrap().unwrap();
-    assert_ne!(
-        ran_on.as_deref(),
-        Some("replacement"),
+    let ran_on = cmd.join().unwrap();
+    assert!(
+        !matches!(&ran_on, Ok(Some(source)) if source == "replacement"),
         "a command queued for the old session ran on the replacement"
     );
 }
@@ -76,7 +76,6 @@ fn queued_command_does_not_run_on_a_replacement_session() {
 /// Claim: disconnect returns promptly even when a request is stuck on the link. Today it waits for the
 /// device lock, so a stuck request holds the Disconnect button (and window close) hostage.
 #[test]
-#[ignore = "red: disconnect_in waits for the I/O lock (issue #41)"]
 fn disconnect_returns_while_a_request_is_stuck() {
     let (entered_tx, entered_rx) = mpsc::channel();
     let (release_tx, release_rx) = mpsc::channel();
@@ -166,7 +165,6 @@ fn recorded() -> (Session, Arc<Mutex<Vec<String>>>, Arc<AtomicBool>) {
 /// Today disconnect finds an empty slot and returns, then the opener publishes a session: the UI says
 /// idle while the backend still holds the pedal.
 #[test]
-#[ignore = "red: connect_in has no connecting marker, so a disconnect during open is lost (issue #41)"]
 fn disconnect_during_connect_leaves_no_live_session() {
     let state = Arc::new(AppState::default());
     let (entered_tx, entered_rx) = mpsc::channel();
@@ -239,7 +237,6 @@ fn close_writes_tuner_off_once_for_healthy_and_nothing_for_broken() {
 /// Claim: a connection the pedal closed is a dead link and must retire the session.
 /// Today a closed TCP socket is reported as `Protocol`, which `note_link` ignores.
 #[test]
-#[ignore = "red: TCP EOF is Error::Protocol, not Io (issue #41)"]
 fn a_closed_tcp_connection_is_reported_as_a_dead_link() {
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let addr = listener.local_addr().unwrap().to_string();
@@ -291,4 +288,38 @@ fn concurrent_connect_disconnect_and_commands_do_not_deadlock() {
         w.join().unwrap();
     }
     assert!(state.0.lock().is_ok(), "slot lock poisoned");
+}
+
+/// Hardware (read-only, USB, nothing else connected): connect and disconnect repeatedly, and cancel a
+/// connect part way. Afterwards no session may be left behind and a fresh connect must still work.
+/// Run: `cargo test -p stompstation-control real_pedal_connect -- --ignored --nocapture`
+#[test]
+#[ignore = "needs a real pedal on USB; reads only"]
+fn real_pedal_connect_disconnect_cycles_and_cancelled_connect() {
+    let state = Arc::new(AppState::default());
+    let poll = Arc::new(TunerPoll::default());
+    for _ in 0..10 {
+        connect_in(&state, &poll, "usb", None).expect("connect over USB");
+        with_state(&state, |s| {
+            Ok(s.expect("session").tree.get("root\\app").is_some())
+        })
+        .unwrap();
+        disconnect_in(&state).unwrap();
+        assert!(state.0.lock().unwrap().is_none());
+    }
+    for delay_ms in [20u64, 150, 400] {
+        let opener = {
+            let (state, poll) = (state.clone(), poll.clone());
+            std::thread::spawn(move || connect_in(&state, &poll, "usb", None).map(|_| ()))
+        };
+        std::thread::sleep(Duration::from_millis(delay_ms));
+        disconnect_in(&state).unwrap();
+        let _ = opener.join().unwrap();
+        assert!(
+            state.0.lock().unwrap().is_none(),
+            "a session survived a disconnect at {delay_ms} ms"
+        );
+    }
+    connect_in(&state, &poll, "usb", None).expect("connect after the cancelled ones");
+    disconnect_in(&state).unwrap();
 }

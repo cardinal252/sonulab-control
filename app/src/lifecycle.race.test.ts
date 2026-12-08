@@ -1,6 +1,6 @@
 // Issue #41: connection lifecycle races in the store. A connect that was overtaken by a disconnect must not
-// resurrect the connection. Red tests use `it.fails` (they pass while the bug exists and start failing once it
-// is fixed, which is the cue to change them to plain `it`).
+// resurrect the connection. They were red on `main` before the fixes in this branch.
+// The problems were first raised by sly76690's R02 series (sly76690/sonulab-control#4).
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import fx from "../public/tree.json";
 import * as api from "./lib/api";
@@ -27,7 +27,7 @@ afterEach(async () => {
 });
 
 describe("store connection lifecycle", () => {
-  it.fails("stays idle when a disconnect overtakes a pending connect", async () => {
+  it("stays idle when a disconnect overtakes a pending connect", async () => {
     const pending = deferred<Snap>();
     vi.spyOn(api, "connect").mockReturnValueOnce(pending.promise);
     const connecting = store.connect("sim");
@@ -39,7 +39,7 @@ describe("store connection lifecycle", () => {
     expect(store.tree).toBeNull();
   });
 
-  it.fails("does not show an error from a connect the user already cancelled", async () => {
+  it("does not show an error from a connect the user already cancelled", async () => {
     const pending = deferred<Snap>();
     vi.spyOn(api, "connect").mockReturnValueOnce(pending.promise);
     const connecting = store.connect("sim");
@@ -61,6 +61,14 @@ describe("store connection lifecycle", () => {
     expect(store.tree).not.toBeNull();
   });
 
+  it("still connects again while connected, as switching transport does", async () => {
+    await store.connect("sim");
+    const open = vi.spyOn(api, "connect");
+    await store.connect("sim");
+    expect(open).toHaveBeenCalledTimes(1);
+    expect(store.status).toBe("connected");
+  });
+
   it("tolerates repeated disconnects", async () => {
     await store.connect("sim");
     await Promise.all([store.disconnect(), store.disconnect()]);
@@ -69,7 +77,7 @@ describe("store connection lifecycle", () => {
     expect(store.tree).toBeNull();
   });
 
-  it.fails("a second connect during a pending one does not run two opens at once", async () => {
+  it("a second connect during a pending one does not run two opens at once", async () => {
     const first = deferred<Snap>();
     const open = vi.spyOn(api, "connect").mockReturnValueOnce(first.promise).mockResolvedValue(snapshot);
     const a = store.connect("sim");

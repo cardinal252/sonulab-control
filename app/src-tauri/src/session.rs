@@ -19,8 +19,21 @@ pub(crate) struct Session {
     pub(crate) broken: bool,
 }
 
+/// The open session, and a generation that changes on every connect start, publish and disconnect.
+/// A command remembers the generation it was submitted under and is refused if it has changed by the
+/// time it gets the device lock, so it can never run on a different connection. Both are shared so a
+/// disconnect can finish its cleanup on another thread when a request is holding the lock.
 #[derive(Default)]
-pub(crate) struct AppState(pub(crate) Mutex<Option<Session>>);
+pub(crate) struct AppState(
+    pub(crate) std::sync::Arc<Mutex<Option<Session>>>,
+    pub(crate) std::sync::Arc<AtomicU64>,
+);
+
+impl From<Mutex<Option<Session>>> for AppState {
+    fn from(slot: Mutex<Option<Session>>) -> Self {
+        Self(std::sync::Arc::new(slot), std::sync::Arc::default())
+    }
+}
 
 #[derive(Serialize)]
 pub(crate) struct NodeDto {
@@ -58,14 +71,29 @@ pub(crate) async fn with_session<R: Runtime, T: Send + 'static>(
     app: AppHandle<R>,
     f: impl FnOnce(Option<&mut Session>) -> Result<T, String> + Send + 'static,
 ) -> Result<T, String> {
-    blocking(move || with_state(&app.state::<AppState>(), f)).await
+    // The ticket is taken here, before the command waits for a thread and then for the device lock.
+    let ticket = app.state::<AppState>().1.load(Ordering::SeqCst);
+    blocking(move || with_ticket(&app.state::<AppState>(), ticket, f)).await
 }
 
+#[cfg(test)]
 pub(crate) fn with_state<T>(
     state: &AppState,
     f: impl FnOnce(Option<&mut Session>) -> Result<T, String>,
 ) -> Result<T, String> {
+    with_ticket(state, state.1.load(Ordering::SeqCst), f)
+}
+
+/// Run `f` on the session, unless the connection changed since `ticket` was taken.
+pub(crate) fn with_ticket<T>(
+    state: &AppState,
+    ticket: u64,
+    f: impl FnOnce(Option<&mut Session>) -> Result<T, String>,
+) -> Result<T, String> {
     let mut guard = state.0.lock().map_err(err)?;
+    if state.1.load(Ordering::SeqCst) != ticket {
+        return Err("the connection changed; try again".to_string());
+    }
     f(guard.as_mut())
 }
 
@@ -144,13 +172,24 @@ pub(crate) fn connect_with(
 ) -> Result<Snapshot, String> {
     // Release any previous session first: the pedal (BLE) accepts only one connection.
     poll.0.fetch_add(1, Ordering::SeqCst);
+    let mine = state.1.fetch_add(1, Ordering::SeqCst) + 1;
     let old = state.0.lock().map_err(err)?.take();
     close_session(old);
 
     let (session, snapshot) = open().inspect_err(|e| {
         stomp_core::diag::log("conn", format!("connect failed: {e}"));
     })?;
-    *state.0.lock().map_err(err)? = Some(session);
+    let mut slot = state.0.lock().map_err(err)?;
+    // A disconnect (or another connect) during the open changed the generation: the user no longer wants
+    // this connection. Drop it without any cleanup writes.
+    if state
+        .1
+        .compare_exchange(mine, mine + 1, Ordering::SeqCst, Ordering::SeqCst)
+        .is_err()
+    {
+        return Err("the connection was cancelled".to_string());
+    }
+    *slot = Some(session);
     Ok(snapshot)
 }
 
@@ -424,8 +463,34 @@ pub async fn disconnect<R: Runtime>(app: AppHandle<R>) -> Result<(), String> {
     blocking(move || disconnect_in(&app.state::<AppState>())).await
 }
 
+/// End the session without waiting for a request that holds the device lock: the generation changes at
+/// once (so a connect in progress is cancelled and queued commands are refused), and if the lock is busy
+/// the session is closed on another thread as soon as the request lets go.
 pub(crate) fn disconnect_in(state: &AppState) -> Result<(), String> {
-    let old = state.0.lock().map_err(err)?.take();
-    close_session(old); // skips the tuner-off write when the link is known to be dead
-    Ok(())
+    let mine = state.1.fetch_add(1, Ordering::SeqCst) + 1;
+    match state.0.try_lock() {
+        Ok(mut slot) => {
+            let old = slot.take();
+            drop(slot);
+            close_session(old); // skips the tuner-off write when the link is known to be dead
+            Ok(())
+        }
+        Err(std::sync::TryLockError::WouldBlock) => {
+            let (slot, generation) = (state.0.clone(), state.1.clone());
+            std::thread::Builder::new()
+                .name("stomp-disconnect".into())
+                .spawn(move || {
+                    let old = slot.lock().ok().and_then(|mut s| {
+                        // A newer connect owns the slot now; it closes what it replaced itself.
+                        (generation.load(Ordering::SeqCst) == mine)
+                            .then(|| s.take())
+                            .flatten()
+                    });
+                    close_session(old);
+                })
+                .map_err(err)?;
+            Ok(())
+        }
+        Err(e) => Err(err(e)),
+    }
 }
