@@ -16,7 +16,7 @@
   import { librarySheet } from "../lib/librarysheet.svelte";
   import Switch from "./Switch.svelte";
   import EditToggle from "./EditToggle.svelte";
-  import { onMount } from "svelte";
+  import { onMount, tick } from "svelte";
   import { ACCENTS, THEMES, type Theme } from "../lib/prefs";
   import Segmented from "./Segmented.svelte";
   import { updates } from "../lib/updates.svelte";
@@ -64,7 +64,52 @@
   function key(e: KeyboardEvent) { if (e.key === "Escape") { e.preventDefault(); pending = null; } }
   const styleLabel = (o: string) => t(o === "Sliders" ? "prefs.theme.sliders" : o === "Faceplates" ? "prefs.theme.faceplates" : "prefs.theme.dials");
   const label = (_g: SettingsGroup, n: Node) => `${settingLabel(n)}…`;
+
+  // Stroke icons (24 grid) for the section list, keyed by the English section id.
+  const ICONS: Record<string, string> = {
+    "Input and output": '<path d="M3 12h4l2-6 4 12 2-6h6" />',
+    Controllers: '<rect x="3" y="14" width="18" height="6" rx="1.5" /><path d="M12 14V6" /><circle cx="12" cy="4.5" r="1.5" />',
+    MIDI: '<circle cx="12" cy="12" r="9" /><circle cx="8" cy="12" r=".8" /><circle cx="9.5" cy="8" r=".8" /><circle cx="14.5" cy="8" r=".8" /><circle cx="16" cy="12" r=".8" />',
+    Tuner: '<path d="M12 3v18" /><path d="M8 3v4M16 3v4" /><path d="M12 7h0" /><path d="M5 21h14" />',
+    Chain: '<rect x="2" y="9" width="6" height="6" rx="1" /><rect x="16" y="9" width="6" height="6" rx="1" /><path d="M8 12h8" />',
+    Device: '<rect x="6" y="3" width="12" height="18" rx="2" /><circle cx="12" cy="9" r="2.5" /><circle cx="12" cy="16" r="1" />',
+    Theme: '<path d="M12 3a9 9 0 1 0 0 18c1.2 0 1.8-.8 1.8-1.7 0-1.3-1-1.5-1-2.6 0-.9.7-1.7 1.7-1.7H17a4 4 0 0 0 4-4C21 6.5 17 3 12 3z" /><circle cx="7.5" cy="11" r=".8" /><circle cx="10" cy="7" r=".8" /><circle cx="15" cy="7.5" r=".8" />',
+    About: '<circle cx="12" cy="12" r="9" /><path d="M12 11v6" /><path d="M12 7.5h0" />',
+  };
+  const MODELS_ICON = '<path d="M4 18V8M9 18V4M14 18v-7M19 18V6" /><path d="M3 21h18" />';
+
+  const navButtons = () => Array.from(document.querySelectorAll<HTMLElement>('[data-testid="settings"] nav button'));
+  const dialogOpen = () => !!document.querySelector('[role="dialog"], [role="alertdialog"], [role="listbox"]') || pending !== null || models.open || librarySheet.open;
+  const typing = (el: EventTarget | null) => el instanceof HTMLElement && !!el.closest('input, textarea, select, [contenteditable], [role="slider"], [role="spinbutton"]');
+
+  async function focusNav() { await tick(); document.querySelector<HTMLElement>('[data-testid="settings"] nav button.cur')?.focus(); }
+  onMount(() => { void focusNav(); });
+
+  // Up/Down step through the section list (from the list, or with nothing focused); Cmd/Ctrl+, moves focus into the section's controls;
+  // Esc returns to the list, and from the list closes Settings.
+  function winKey(e: KeyboardEvent) {
+    if (e.defaultPrevented || dialogOpen()) return;
+    const el = document.activeElement as HTMLElement | null;
+    const inNav = !!el?.closest("nav");
+    if ((e.key === "ArrowUp" || e.key === "ArrowDown") && !e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey) {
+      if (typing(e.target) || !(inNav || !el || el === document.body)) return;
+      const idx = navEntries(store.unconfirmedUi).map((x) => x.index);
+      const at = idx.indexOf(store.settingsSection);
+      const next = idx[Math.max(0, Math.min(idx.length - 1, at + (e.key === "ArrowDown" ? 1 : -1)))];
+      e.preventDefault();
+      if (next !== undefined) { store.settingsSection = next; void tick().then(() => document.querySelector<HTMLElement>(`[data-testid="nav-${next}"]`)?.focus()); }
+    } else if (e.key === "," && (e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey) {
+      e.preventDefault();
+      void tick().then(() => document.querySelector<HTMLElement>('[data-testid="settings"] main :is([role="slider"], input, select, button, textarea):not(:disabled)')?.focus());
+    } else if (e.key === "Escape") {
+      e.preventDefault();
+      if (!inNav && el && el !== document.body && el.closest("main")) void focusNav();
+      else store.closeSettings();
+    }
+  }
 </script>
+
+<svelte:window onkeydown={winKey} />
 
 <div class="settings" data-testid="settings">
   <header>
@@ -76,9 +121,9 @@
     <nav aria-label={t("prefs.settings.sections")}>
       {#each navEntries(store.unconfirmedUi) as e (e.label)}
         {#if e.heading}<div class="grp" data-testid="nav-group">{e.heading}</div>{/if}
-        <button type="button" class:cur={store.settingsSection === e.index} aria-current={store.settingsSection === e.index ? "true" : undefined} data-testid="nav-{e.index}" aria-describedby="nav-note-{e.index}" onclick={() => (store.settingsSection = e.index)}><span>{sectionLabel(e.label)}</span><small id="nav-note-{e.index}" aria-hidden="true">{e.note}</small></button>
+        <button type="button" class:cur={store.settingsSection === e.index} aria-current={store.settingsSection === e.index ? "true" : undefined} data-testid="nav-{e.index}" aria-describedby="nav-note-{e.index}" onclick={() => (store.settingsSection = e.index)}><svg class="ic" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">{@html ICONS[e.label]}</svg><span>{sectionLabel(e.label)}</span><small id="nav-note-{e.index}" aria-hidden="true">{e.note}</small></button>
       {/each}
-      <button type="button" data-testid="nav-models" onclick={() => models.show("library")}>{t("prefs.settings.models")}</button>
+      <button type="button" data-testid="nav-models" onclick={() => models.show("library")}><svg class="ic" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">{@html MODELS_ICON}</svg><span>{t("prefs.settings.models")}</span></button>
     </nav>
     <main>
       <h1 data-testid="settings-title">{sectionLabel(SECTION_LABELS[store.settingsSection])}</h1>
@@ -266,8 +311,11 @@
   .body { flex: 1; display: flex; min-height: 0; }
   nav { width: 240px; flex: none; background: var(--color-sidebar); border-right: 1px solid var(--hairline); padding: 12px 8px; overflow: auto; }
   nav .grp { padding: 14px 12px 4px; font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
-  nav button { width: 100%; min-height: var(--size-touch); display: flex; flex-direction: column; align-items: flex-start; justify-content: center; padding: 6px 12px; border-radius: var(--radius-control); text-align: left; font-size: 14px; }
-  nav button small { font-size: 12px; color: var(--muted); }
+  nav button { width: 100%; min-height: var(--size-touch); display: grid; grid-template-columns: 20px 1fr; column-gap: 10px; align-items: center; align-content: center; padding: 6px 12px; border-radius: var(--radius-control); text-align: left; font-size: 14px; }
+  nav button .ic { grid-row: 1 / span 2; flex: none; }
+  nav button small { grid-column: 2; font-size: 12px; color: var(--muted); }
+  nav button:focus-visible { outline: 2px solid var(--color-accent); outline-offset: -2px; }
+  nav button.cur:focus-visible { outline-color: var(--color-white); }
   nav button.cur { background: var(--color-accent); color: var(--color-white); }
   nav button.cur small { color: var(--color-white); opacity: 0.85; }
   main { flex: 1; min-width: 0; padding: 28px 40px; overflow: auto; display: flex; flex-direction: column; gap: 22px; }
@@ -339,7 +387,7 @@
   @media (max-width: 599px) {
     .body { flex-direction: column; }
     nav { width: auto; flex: none; display: flex; gap: 4px; padding: 6px 8px; border-right: 0; border-bottom: 1px solid var(--hairline); overflow-x: auto; overflow-y: hidden; }
-    nav button { width: auto; flex: none; white-space: nowrap; }
+    nav button { width: auto; flex: none; white-space: nowrap; display: flex; gap: 8px; }
     nav .grp, nav button small { display: none; }
     main { padding: 16px 12px; }
     .side { width: auto; }
