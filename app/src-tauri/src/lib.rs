@@ -137,3 +137,6 @@ mod tests;
 
 #[cfg(test)]
 mod command_tests;
+
+#[cfg(test)]
+mod lifecycle_proof_tests;
