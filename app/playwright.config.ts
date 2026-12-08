@@ -33,7 +33,7 @@ export default defineConfig({
     {
       // Touch: tap, double-tap, long-press and drags are sent as real touch input through the DevTools protocol.
       name: "tablet-touch",
-      testMatch: /(touch|workflows|presets-midi|faceplates-models|library-live)\.spec\.ts/,
+      testMatch: /(touch|workflows|presets-midi|faceplates-models|library-live|readonly-info)\.spec\.ts/,
       use: { ...devices["Desktop Chrome"], viewport: { width: 1024, height: 768 }, hasTouch: true, isMobile: true, video: { mode: "on", size: { width: 1024, height: 768 } } },
     },
     {
@@ -44,7 +44,7 @@ export default defineConfig({
     {
       // Safari engine (what the iPad app's web view uses): rendering and pointer smoke checks.
       name: "webkit",
-      testMatch: /smoke\.spec\.ts/,
+      testMatch: /(smoke|readonly-info)\.spec\.ts/,
       use: { ...devices["Desktop Safari"], viewport: { width: 1280, height: 800 } },
     },
   ],
