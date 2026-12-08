@@ -488,7 +488,7 @@ export const bridgeSetRules = (rules: BridgeRuleDto[]) => (inTauri() ? invoke<vo
 export const bridgeStop = () => (inTauri() ? invoke<void>("bridge_stop") : Promise.resolve());
 
 /** Peak levels in dB per channel (-110 is silence); `null` where the pedal reports nothing for a channel. */
-export interface Meters { inputs: (number | null)[]; outputs: (number | null)[] }
+export interface Meters { inputs: (number | null)[]; outputs: (number | null)[]; /** Pedal changes found by the same read (the pedal gives each change to the first read). */ changes?: ValueChange[] }
 
 /** One read of the pedal's level meters. The browser demo has no pedal, so it returns a slow made-up signal. */
 export async function readMeters(now = Date.now()): Promise<Meters> {

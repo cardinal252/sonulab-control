@@ -879,6 +879,14 @@ describe("polling", () => {
     await tick(1500);
     expect(val(GATE)).toBe(-5);
   });
+  it("applies pedal changes a meter read found (the pedal gives each change to the first read)", async () => {
+    const { MeterState } = await import("./meters.svelte");
+    vi.spyOn(api, "readMeters").mockResolvedValue({ inputs: [-30, null], outputs: [-20, -20], changes: [{ path: GATE, value: -7 }] });
+    const m = new MeterState();
+    await tick(5000); // earlier tests leave the shared store a later "last operation" time on the fake clock
+    await m.tick();
+    expect(val(GATE)).toBe(-7);
+  });
   it("ignores values that were written since the poll began", async () => {
     let reply!: () => void;
     vi.spyOn(api, "refresh").mockImplementation(() => new Promise((r) => { reply = () => r([{ path: GATE, value: -5 }, { path: "root\\app\\gate\\attack", value: 1 }]); }));

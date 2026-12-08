@@ -750,4 +750,6 @@ fn meters_read_the_four_peaks_and_need_a_connection() {
         .iter()
         .chain(m.outputs.iter())
         .all(|v| v.is_some_and(|d| (-110.0..=0.0).contains(&d))));
+    // nothing moved on the pedal, so the same read reports no app changes
+    assert!(m.changes.is_empty());
 }

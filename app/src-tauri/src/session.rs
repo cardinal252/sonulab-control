@@ -49,7 +49,7 @@ pub(crate) struct Snapshot {
     pub(crate) nodes: Vec<NodeDto>,
 }
 
-#[derive(Serialize, Debug, Clone)]
+#[derive(Serialize, Debug, Clone, PartialEq)]
 pub(crate) struct ValueChange {
     pub(crate) path: String,
     pub(crate) value: Value,

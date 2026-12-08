@@ -38,7 +38,7 @@ export class MeterState {
     if (this.#busy || store.status !== "connected" || store.busy || store.view === "tuner") return;
     if (typeof document !== "undefined" && document.hidden) return;
     this.#busy = true;
-    try { this.ingest(await readMeters(now), now); } catch { /* a failed read is the connection's problem, not the meters' */ } finally { this.#busy = false; }
+    try { const m = await readMeters(now); store.applyPolled(m.changes ?? [], now); this.ingest(m, now); } catch { /* a failed read is the connection's problem, not the meters' */ } finally { this.#busy = false; }
   }
 
   start() {

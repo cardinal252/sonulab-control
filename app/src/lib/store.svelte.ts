@@ -1263,6 +1263,19 @@ class AppStore {
     this.#timer = undefined;
     if (typeof document !== "undefined") document.removeEventListener("visibilitychange", this.#onVisible);
   }
+  /**
+   * Apply values a background read found. The reply describes the device as of the request, so values for anything
+   * written since are dropped (they would roll a fresh edit back). The pedal reports each change once, so what cannot
+   * be applied while a preset/chain operation runs is kept for the next read.
+   */
+  applyPolled(fetched: { path: string; value: unknown }[], started: number) {
+    for (const c of fetched) this.#missed.set(c.path, c.value);
+    if (this.busy || this.#lastExclusiveEnd >= started) return;
+    const batch = [...this.#missed].map(([path, value]) => ({ path, value }));
+    this.#missed.clear();
+    const changes = batch.filter((c) => !this.#pending.has(c.path) && (this.#lastSent.get(c.path) ?? 0) < started);
+    if (this.tree?.apply(changes)) this.rev++;
+  }
   #onVisible = () => { if (!document.hidden) void this.#poll(); };
   async #poll() {
     // The tuner view polls the pedal itself; skip the big `root\\app` read so it can't delay it.
@@ -1272,17 +1285,7 @@ class AppStore {
     const started = Date.now();
     try {
       const fetched = await api.refresh();
-      // The reply describes the device as of the request. Drop values for anything written since
-      // (they would roll a fresh edit back), and the whole batch if a preset/chain operation ran.
-      if (this.busy || this.#lastExclusiveEnd >= started) {
-        for (const c of fetched) this.#missed.set(c.path, c.value);
-        return;
-      }
-      for (const c of fetched) this.#missed.set(c.path, c.value);
-      const batch = [...this.#missed].map(([path, value]) => ({ path, value }));
-      this.#missed.clear();
-      const changes = batch.filter((c) => !this.#pending.has(c.path) && (this.#lastSent.get(c.path) ?? 0) < started);
-      if (this.tree?.apply(changes)) this.rev++;
+      this.applyPolled(fetched, started);
     } catch (e) {
       this.error = t("editor.msg.lostConnection", { why: e instanceof Error ? e.message : String(e) });
       await this.disconnect();
