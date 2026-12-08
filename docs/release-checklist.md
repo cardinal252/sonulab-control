@@ -44,6 +44,13 @@ assignment and Settings actions are hidden on a pedal; if they show with Develop
 - [ ] No MIDI test, no Live knob assignment, no Chain page or action buttons in Settings; amp/drive/IR model rows are read-only
 - [ ] Turning Development features on shows them again (they are unconfirmed; do not use them on a pedal you care about)
 
+## Read-only information (new, unverified on a pedal)
+- [ ] Level meters (top bar, wide window): with a guitar plugged into input 1, the IN 1 bar moves and the peak marker holds for about 2 s; note which bar moves for each jack and whether OUT 1 and OUT 2 match the outputs. Over Wi-Fi and Bluetooth the bars update about 2 to 3 times a second and writes feel no slower
+- [ ] Preset summary (under the preset list): volume, tempo, LED colour and blocks on match the pedal for a few presets (the colour should match the footswitch LED)
+- [ ] Models and IRs: the slot counts match the pedal's own lists
+- [ ] Connect screen over Bluetooth: the signal wording changes when you move the pedal away
+- [ ] Settings > About > Pedal firmware: Check firmware reports the right state for the installed version; the app installs nothing
+
 ## Tuner
 - [ ] Open the tuner: needle moves with a played note; change the reference pitch; switch needle/strobe
 - [ ] Leave the tuner: the pedal is not left in tuner mode (check the pedal's screen), also after closing the window while it was open

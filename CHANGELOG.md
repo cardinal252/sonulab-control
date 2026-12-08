@@ -3,6 +3,7 @@
 ## Unreleased
 
 ### Added
+- **App updates on the connection screen** (desktop): with no pedal connected, a newer app version is offered with *Download* and *Later*; downloading is separate from installing and nothing restarts without a click. Not yet tried end to end with a real signed release.
 - **Level meters** (top bar, wide layout): input and output peaks with a 2 s peak hold, read-only. The pedal's meter nodes are not yet checked on hardware.
 - **Preset summary** (under the preset list): volume, tempo, footswitch LED colour and which blocks are on for the loaded preset. Read-only.
 - **Room on the pedal** (Models and IRs): slot counts next to the files you could send, and a bar per list on the pedal tab.
