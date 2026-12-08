@@ -204,9 +204,10 @@
             <div><h3>{t("prefs.about.updates")}</h3><div class="card" data-testid="updates">
               <div class="row"><span class="lbl">{t("prefs.about.checkAtStart")}</span><Switch on={updates.auto} label={t("prefs.about.checkAtStart")} testid="update-auto" onchange={(v) => updates.setAuto(v)} /></div>
               <div class="row">
-                <span class="lbl" data-testid="update-status">{updates.available ? t("prefs.about.available", { version: updates.available.version }) : updates.status || t("prefs.about.nothingDownloads")}</span>
+                <span class="lbl" data-testid="update-status">{updates.available ? t(updates.ready ? "prefs.about.ready" : "prefs.about.available", { version: updates.available.version }) : updates.status || t("prefs.about.nothingDownloads")}</span>
                 {#if updates.available}
-                  <button type="button" class="upbt primary" data-testid="update-install" disabled={updates.installing} onclick={() => updates.install()}>{updates.installing ? t("prefs.about.installing") : t("prefs.about.installRestart")}</button>
+                  {#if !updates.ready}<button type="button" class="upbt" data-testid="update-download" disabled={updates.downloading || updates.installing} onclick={() => updates.download()}>{updates.downloading ? t("prefs.about.downloading") : t("prefs.about.download")}</button>{/if}
+                  <button type="button" class="upbt primary" data-testid="update-install" disabled={updates.installing || updates.downloading} onclick={() => updates.install()}>{updates.installing ? t("prefs.about.installing") : t("prefs.about.installRestart")}</button>
                 {:else}
                   <button type="button" class="upbt" data-testid="update-check" disabled={updates.checking} onclick={() => updates.check()}>{updates.checking ? t("prefs.about.checking") : t("prefs.about.checkNow")}</button>
                 {/if}

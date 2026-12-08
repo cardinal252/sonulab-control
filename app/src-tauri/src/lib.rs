@@ -117,6 +117,7 @@ pub fn run() {
             tone3000::tone3000_open_library,
             tone3000::tone3000_open_url,
             updater::update_check,
+            updater::update_download,
             updater::update_install,
             send_midi,
             disconnect

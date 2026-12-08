@@ -1,7 +1,8 @@
 //! Check for updates and install them (desktop only; the iPad and Android apps update through their stores).
 //!
 //! Updates come from the GitHub release feed named in `tauri.conf.json` and are accepted only if they are signed
-//! with the key whose public half is in that file. Nothing is downloaded until the user asks (`update_install`).
+//! with the key whose public half is in that file. Nothing is downloaded until the user asks: `update_download` fetches and verifies the package (it needs no pedal) and
+//! keeps it in memory; `update_install` installs it (downloading first if that has not happened) and restarts.
 
 use serde::Serialize;
 
@@ -14,7 +15,11 @@ pub struct UpdateInfo {
 }
 
 #[cfg(desktop)]
-pub struct UpdateState(pub std::sync::Mutex<Option<tauri_plugin_updater::Update>>);
+pub struct UpdateState(
+    pub std::sync::Mutex<Option<tauri_plugin_updater::Update>>,
+    /// The package bytes, once downloaded.
+    pub std::sync::Mutex<Option<Vec<u8>>>,
+);
 
 #[cfg(not(desktop))]
 pub struct UpdateState;
@@ -23,7 +28,7 @@ impl Default for UpdateState {
     fn default() -> Self {
         #[cfg(desktop)]
         {
-            Self(std::sync::Mutex::new(None))
+            Self(std::sync::Mutex::new(None), std::sync::Mutex::new(None))
         }
         #[cfg(not(desktop))]
         {
@@ -53,6 +58,8 @@ pub async fn update_check<R: tauri::Runtime>(
             notes: u.body.clone(),
         });
         *state.0.lock().map_err(|e| e.to_string())? = update;
+        // a newer check supersedes anything downloaded for an earlier one
+        *state.1.lock().map_err(|e| e.to_string())? = None;
         Ok(info)
     }
     #[cfg(not(desktop))]
@@ -62,7 +69,32 @@ pub async fn update_check<R: tauri::Runtime>(
     }
 }
 
-/// Download and install the update found by `update_check`, then restart into it.
+/// Download the update found by `update_check` and keep it ready to install. Does not touch the pedal or restart.
+#[tauri::command]
+pub async fn update_download(state: tauri::State<'_, UpdateState>) -> Result<(), String> {
+    #[cfg(desktop)]
+    {
+        let update = state
+            .0
+            .lock()
+            .map_err(|e| e.to_string())?
+            .clone()
+            .ok_or("No update is waiting. Check for updates first.")?;
+        let bytes = update
+            .download(|_, _| {}, || {})
+            .await
+            .map_err(|e| format!("Download failed: {e}"))?;
+        *state.1.lock().map_err(|e| e.to_string())? = Some(bytes);
+        Ok(())
+    }
+    #[cfg(not(desktop))]
+    {
+        let _ = state;
+        Err("Updates come from the app store on this device.".into())
+    }
+}
+
+/// Install the update found by `update_check` (downloading it first if `update_download` has not run), then restart.
 #[tauri::command]
 pub async fn update_install<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
@@ -76,9 +108,16 @@ pub async fn update_install<R: tauri::Runtime>(
             .map_err(|e| e.to_string())?
             .take()
             .ok_or("No update is waiting. Check for updates first.")?;
+        let ready = state.1.lock().map_err(|e| e.to_string())?.take();
+        let bytes = match ready {
+            Some(b) => b,
+            None => update
+                .download(|_, _| {}, || {})
+                .await
+                .map_err(|e| format!("Update failed: {e}"))?,
+        };
         update
-            .download_and_install(|_, _| {}, || {})
-            .await
+            .install(bytes)
             .map_err(|e| format!("Update failed: {e}"))?;
         // coverage: restarting the real app after a signed install cannot run in a test.
         app.restart()
@@ -215,6 +254,32 @@ mod tests {
         let st = h.state::<UpdateState>();
         let e = tauri::async_runtime::block_on(update_install(h.clone(), st)).unwrap_err();
         assert!(e.contains("Check for updates first"));
+    }
+
+    #[test]
+    #[cfg(desktop)]
+    fn a_bad_package_is_refused_on_download_and_nothing_is_kept() {
+        let port = stub(vec![("/pkg", 200, b"definitely not an installer".to_vec())]);
+        let feed = stub(vec![("/latest.json", 200, manifest(port, "99.0.0"))]);
+        let app = app_with_feed(&format!("http://127.0.0.1:{feed}/latest.json"));
+        check(&app).unwrap().expect("an update");
+        let h = app.handle().clone();
+        let st = h.state::<UpdateState>();
+        let e = tauri::async_runtime::block_on(update_download(st)).unwrap_err();
+        assert!(e.starts_with("Download failed"), "{e}");
+        let st = h.state::<UpdateState>();
+        assert!(st.1.lock().unwrap().is_none());
+        // the update is still pending, so the user can try again
+        assert!(st.0.lock().unwrap().is_some());
+    }
+
+    #[test]
+    fn download_without_a_check_is_refused() {
+        let app = tauri::test::mock_app();
+        app.manage(UpdateState::default());
+        let handle = app.handle().clone();
+        let state = handle.state::<UpdateState>();
+        assert!(tauri::async_runtime::block_on(update_download(state)).is_err());
     }
 
     #[test]

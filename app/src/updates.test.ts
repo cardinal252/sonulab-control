@@ -16,6 +16,9 @@ beforeEach(() => {
   updates.available = null;
   updates.status = "";
   updates.installing = false;
+  updates.downloading = false;
+  updates.ready = false;
+  updates.dismissed = false;
 });
 
 describe("updates", () => {
@@ -59,5 +62,34 @@ describe("updates", () => {
     expect(invoke).toHaveBeenCalledWith("update_install");
     expect(updates.status).toMatch(/bad signature/);
     expect(updates.installing).toBe(false);
+  });
+
+  it("downloads without installing, then installs from the downloaded package", async () => {
+    updates.available = info;
+    invoke.mockResolvedValue(undefined);
+    await updates.download();
+    expect(invoke).toHaveBeenCalledWith("update_download");
+    expect(updates.ready).toBe(true);
+    expect(invoke).not.toHaveBeenCalledWith("update_install");
+    await updates.install();
+    expect(invoke).toHaveBeenCalledWith("update_install");
+  });
+
+  it("keeps the update offered and reports a failed download", async () => {
+    updates.available = info;
+    invoke.mockRejectedValue("Download failed: offline");
+    await updates.download();
+    expect(updates.ready).toBe(false);
+    expect(updates.downloading).toBe(false);
+    expect(updates.status).toBe("Download failed: offline");
+    expect(updates.available).toEqual(info);
+  });
+
+  it("forgets a download when the check finds a different version", async () => {
+    updates.available = info;
+    updates.ready = true;
+    invoke.mockResolvedValueOnce({ ...info, version: "0.9.0" });
+    await updates.check(true);
+    expect(updates.ready).toBe(false);
   });
 });

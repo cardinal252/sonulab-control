@@ -13,6 +13,7 @@ assignment and Settings actions are hidden on a pedal; if they show with Develop
 ## Updates (desktop)
 - [ ] Repo secret `TAURI_SIGNING_PRIVATE_KEY` is set (`..._PASSWORD` only if the key has one; GitHub cannot store an empty secret, and an unset one reads as empty); the public key in `tauri.conf.json` matches it. Losing the key means installed apps can never update
 - [ ] Publish the draft release (the feed is `releases/latest/download/latest.json`; a draft is invisible to it). The feed follows whichever release GitHub marks "Latest", which goes to the most recently *published* one: `latest.yml` re-marks the highest version as Latest whenever a release is published (0.9.0 was missed once because 0.7.7 was published after it); still check `gh release list` shows the new one as Latest
+- [ ] With no pedal connected, the connection screen offers the new version (Download, then Install and restart or Later); nothing installs or restarts without a click. Unverified until a real release has been through this
 - [ ] From the previous version: Settings > About > Updates > Check now offers the new one; Install and restart relaunches into it. Unverified until a real release has been through this
 - [ ] iPad and Android do not self-update (TestFlight and the APK are manual)
 

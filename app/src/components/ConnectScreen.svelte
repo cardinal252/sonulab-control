@@ -2,6 +2,7 @@
   import { onMount } from "svelte";
   import { store } from "../lib/store.svelte";
   import { t, fmtNumber } from "../lib/i18n.svelte";
+  import { updates } from "../lib/updates.svelte";
   import Diagnostics from "./Diagnostics.svelte";
   import { fastest } from "../lib/transports";
   import { availableSources, bluetoothDefault, inTauri, scan, type Discovered } from "../lib/api";
@@ -65,6 +66,21 @@
   <div class="card">
     <h1>{t("connect.title")}</h1>
     {#if store.error}<p class="err" role="alert">{store.error}</p>{/if}
+
+    {#if desktop && updates.available && !updates.dismissed}
+      <div class="update" data-testid="update-banner" role="status">
+        <span class="nm"><strong data-testid="update-banner-text">{updates.ready ? t("prefs.about.ready", { version: updates.available.version }) : t("prefs.about.newVersion", { version: updates.available.version })}</strong>
+          {#if updates.status}<span class="err-text small" data-testid="update-banner-error">{updates.status}</span>{/if}</span>
+        <span class="acts">
+          {#if updates.ready}
+            <button class="primary" data-testid="banner-install" disabled={updates.installing} onclick={() => updates.install()}>{updates.installing ? t("prefs.about.installing") : t("prefs.about.installRestart")}</button>
+          {:else}
+            <button class="primary" data-testid="banner-download" disabled={updates.downloading} aria-busy={updates.downloading} onclick={() => updates.download()}>{updates.downloading ? t("prefs.about.downloading") : t("prefs.about.download")}</button>
+          {/if}
+          <button data-testid="banner-later" disabled={updates.installing || updates.downloading} onclick={() => (updates.dismissed = true)}>{t("prefs.about.later")}</button>
+        </span>
+      </div>
+    {/if}
 
     {#if desktop}
       <div class="head">
@@ -137,6 +153,9 @@
   .head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 8px 0; min-height: 36px; }
   .list { list-style: none; margin: 0 0 8px; padding: 0; display: grid; gap: 8px; }
   .list li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 12px; border-radius: var(--radius-control); background: var(--fill); }
+  .update { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 10px 12px; margin: 0 0 12px; border-radius: var(--radius-control); background: var(--fill); }
+  .acts { display: flex; gap: 8px; }
+  .err-text { color: var(--color-danger); }
   .nm { display: flex; flex-direction: column; min-width: 0; }
   .row { display: flex; gap: 10px; margin: 12px 0; flex-wrap: wrap; }
   .more { margin: 12px 0 4px; }
