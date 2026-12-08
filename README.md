@@ -42,9 +42,13 @@ This is the browser build, which only offers the demo; the desktop and iPad apps
 
 Building from source, running the tests and the command-line tool are covered in [docs/development.md](docs/development.md).
 
-## Coming in the next release
+## New in 0.9.2
 
 - **Level meters** (top bar on a wide window): input and output peaks with a short peak hold. Read-only; which meter is which channel is not yet checked on a pedal.
+- **Command palette** (Ctrl/Cmd+K): find actions, blocks and presets by typing; write actions are greyed with the reason while editing is locked.
+- **Live: tap blocks** (Live header, off by default): tap a block in the chain to switch it on or off while the rest of Live stays locked.
+- **Headphones** (Settings > Input and output): Stereo or Mono / L; writing it to a pedal was tried once over USB, what Mono / L sounds like is unchecked.
+- **Wi-Fi network name**: the Wi-Fi card shows the network the pedal has stored.
 - **Preset summary** under the preset list: volume, tempo, footswitch LED colour and which blocks are on for the loaded preset.
 - **Room on the pedal** ([Models and IRs](docs/guide/models-irs.md)): how many amp, drive and IR slots are used, next to the files you could send, with a bar per list.
 - **Bluetooth signal** on the connect screen, in words and dBm (Wi-Fi and USB report none).
