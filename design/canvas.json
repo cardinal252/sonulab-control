@@ -93,6 +93,69 @@
       "w": 1360,
       "h": 880,
       "title": "Chain view: scrollable faceplates (alternative to Grid)"
+    },
+    "PresetDetail.dc.html": {
+      "x": 0,
+      "y": 5000,
+      "w": 1194,
+      "h": 700,
+      "title": "Preset detail pane (#31)"
+    },
+    "LibraryStorage.dc.html": {
+      "x": 1274,
+      "y": 5000,
+      "w": 1000,
+      "h": 620,
+      "title": "Models and IRs storage meter (#32)"
+    },
+    "CommandPalette.dc.html": {
+      "x": 2354,
+      "y": 5000,
+      "w": 1194,
+      "h": 640,
+      "title": "Command palette (#33)"
+    },
+    "Devices.dc.html": {
+      "x": 0,
+      "y": 5820,
+      "w": 1000,
+      "h": 640,
+      "title": "Devices and link strength (#34)"
+    },
+    "LiveStage.dc.html": {
+      "x": 1080,
+      "y": 5820,
+      "w": 1194,
+      "h": 640,
+      "title": "Live neighbours and block toggles (#35)"
+    },
+    "SettingsSections.dc.html": {
+      "x": 2354,
+      "y": 5820,
+      "w": 1000,
+      "h": 700,
+      "title": "Settings sections (#36)"
+    },
+    "BlockEditor.dc.html": {
+      "x": 0,
+      "y": 6640,
+      "w": 1194,
+      "h": 700,
+      "title": "Faceplate-first block editor (#37)"
+    },
+    "EqBandNotes.dc.html": {
+      "x": 1274,
+      "y": 6640,
+      "w": 1000,
+      "h": 560,
+      "title": "EQ band names and notes (#14)"
+    },
+    "SignalDiagnostics.dc.html": {
+      "x": 2354,
+      "y": 6640,
+      "w": 1000,
+      "h": 660,
+      "title": "Signal diagnostics and headphones (#27, #25)"
     }
   },
   "order": [

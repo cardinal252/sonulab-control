@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Live: neighbours and block toggles (#35)</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+button{font-family:inherit;color:inherit;cursor:pointer}
+button:focus-visible,input:focus-visible{outline:3px solid #0A84FF66;outline-offset:1px}
+</style>
+</helmet>
+<div style="position:relative;width:1194px;height:640px;display:flex;flex-direction:column;background:#1C1C1E;color:#F5F5F7;font-family:-apple-system,BlinkMacSystemFont,'SF Pro Text','Helvetica Neue',sans-serif;font-size:13px;letter-spacing:-.01em;overflow:hidden">
+<header style="height:52px;flex:none;display:flex;align-items:center;justify-content:space-between;padding:0 20px;background:#2A2A2C;border-bottom:1px solid #000"><strong style="font-size:15px">Live</strong><span style="color:#98989D;font-size:12px">Issue #35 · builds on the current Live view</span></header><main style="flex:1;padding:20px;display:flex;flex-direction:column;gap:18px"><div style="text-align:center;font-size:28px">Blues Breaker</div><div style="display:flex;gap:14px"><div style="flex:1;height:120px;border-radius:12px;display:grid;place-items:center;text-align:center;background:#1C1C1E;border:3px solid #3A3A3C"><div><div style="font-size:22px;font-weight:600">02A</div><span style="color:#98989D;font-size:12px">Ambient Swell</span></div></div><div style="flex:1;height:120px;border-radius:12px;display:grid;place-items:center;text-align:center;background:#2A2A2C;border:3px solid #0A84FF"><div><div style="font-size:22px;font-weight:600">02B</div><span style="color:#98989D;font-size:12px">Blues Breaker</span></div></div><div style="flex:1;height:120px;border-radius:12px;display:grid;place-items:center;text-align:center;background:#1C1C1E;border:3px solid #3A3A3C"><div><div style="font-size:22px;font-weight:600">02C</div><span style="color:#98989D;font-size:12px">Dual Amp Wide</span></div></div></div><div style="display:grid;grid-template-columns:repeat(6,1fr);gap:10px"><div style="height:64px;border-radius:10px;display:grid;place-items:center;border:1px solid #FF9F0A;background:rgba(255,159,10,.14);color:#FF9F0A">Gate</div><div style="height:64px;border-radius:10px;display:grid;place-items:center;border:1px solid #3A3A3C;background:#1C1C1E;color:#98989D">Pitch</div><div style="height:64px;border-radius:10px;display:grid;place-items:center;border:1px solid #FF9F0A;background:rgba(255,159,10,.14);color:#FF9F0A">Expr</div><div style="height:64px;border-radius:10px;display:grid;place-items:center;border:1px solid #FF9F0A;background:rgba(255,159,10,.14);color:#FF9F0A">Comp</div><div style="height:64px;border-radius:10px;display:grid;place-items:center;border:1px solid #3A3A3C;background:#1C1C1E;color:#98989D">Mod</div><div style="height:64px;border-radius:10px;display:grid;place-items:center;border:1px solid #FF9F0A;background:rgba(255,159,10,.14);color:#FF9F0A">Drive</div><div style="height:64px;border-radius:10px;display:grid;place-items:center;border:1px solid #FF9F0A;background:rgba(255,159,10,.14);color:#FF9F0A">Amp</div><div style="height:64px;border-radius:10px;display:grid;place-items:center;border:1px solid #FF9F0A;background:rgba(255,159,10,.14);color:#FF9F0A">IR</div><div style="height:64px;border-radius:10px;display:grid;place-items:center;border:1px solid #3A3A3C;background:#1C1C1E;color:#98989D">EQ</div><div style="height:64px;border-radius:10px;display:grid;place-items:center;border:1px solid #3A3A3C;background:#1C1C1E;color:#98989D">Mod 2</div><div style="height:64px;border-radius:10px;display:grid;place-items:center;border:1px solid #FF9F0A;background:rgba(255,159,10,.14);color:#FF9F0A">Delay</div><div style="height:64px;border-radius:10px;display:grid;place-items:center;border:1px solid #FF9F0A;background:rgba(255,159,10,.14);color:#FF9F0A">Reverb</div></div><span style="color:#98989D;font-size:12px">Tap a neighbour to load it; tap a block to switch it. Dimmed = bypassed. Honours the write gate; phone keeps the A/B/C row.</span></main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1194,"height":640}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

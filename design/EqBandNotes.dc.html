@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Parametric EQ band names and notes (#14)</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+button{font-family:inherit;color:inherit;cursor:pointer}
+button:focus-visible,input:focus-visible{outline:3px solid #0A84FF66;outline-offset:1px}
+</style>
+</helmet>
+<div style="position:relative;width:1000px;height:560px;display:flex;flex-direction:column;background:#1C1C1E;color:#F5F5F7;font-family:-apple-system,BlinkMacSystemFont,'SF Pro Text','Helvetica Neue',sans-serif;font-size:13px;letter-spacing:-.01em;overflow:hidden">
+<header style="height:52px;flex:none;display:flex;align-items:center;justify-content:space-between;padding:0 20px;background:#2A2A2C;border-bottom:1px solid #000"><strong style="font-size:15px">Parametric EQ</strong><span style="color:#98989D;font-size:12px">Issue #14</span></header><main style="flex:1;padding:16px;display:flex;flex-direction:column;gap:14px"><div style="background:#2A2A2C;border:1px solid #3A3A3C;border-radius:12px;padding:16px;padding:0"><div style="display:flex;align-items:center;gap:12px;height:52px;padding:0 14px;border-bottom:1px solid #3A3A3C"><span style="width:18px;color:#98989D">1</span><div style="flex:1"><div>Nasal cut</div><span style="color:#98989D;font-size:12px">Removes honk on the neck pickup</span></div><span>820 Hz</span><span style="width:70px;text-align:right">-3.5 dB</span><span style="color:#98989D;font-size:12px">Q 4.2</span></div><div style="display:flex;align-items:center;gap:12px;height:52px;padding:0 14px;border-bottom:1px solid #3A3A3C"><span style="width:18px;color:#98989D">2</span><div style="flex:1"><div>Bow attack</div><span style="color:#98989D;font-size:12px">Adds rosin bite</span></div><span>3.1 kHz</span><span style="width:70px;text-align:right">+2.0 dB</span><span style="color:#98989D;font-size:12px">Q 1.1</span></div><div style="display:flex;align-items:center;gap:12px;height:52px;padding:0 14px;border-bottom:1px solid #3A3A3C"><span style="width:18px;color:#98989D">3</span><div style="flex:1"><div><span style=color:#636366>Add a name</span></div><span style="color:#98989D;font-size:12px"></span></div><span>120 Hz</span><span style="width:70px;text-align:right">0 dB</span><span style="color:#98989D;font-size:12px">Q 0.7</span></div></div><div style="background:#2A2A2C;border:1px solid #3A3A3C;border-radius:12px;padding:16px;"><span style="color:#98989D;font-size:12px">Names and notes are editor metadata: stored in snapshots and exports, per EQ block and per preset. Never written to a pedal field. Shown on hover and selection.</span></div></main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1000,"height":560}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

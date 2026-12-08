@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Block editor: faceplate first (#37)</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+button{font-family:inherit;color:inherit;cursor:pointer}
+button:focus-visible,input:focus-visible{outline:3px solid #0A84FF66;outline-offset:1px}
+</style>
+</helmet>
+<div style="position:relative;width:1194px;height:700px;display:flex;flex-direction:column;background:#1C1C1E;color:#F5F5F7;font-family:-apple-system,BlinkMacSystemFont,'SF Pro Text','Helvetica Neue',sans-serif;font-size:13px;letter-spacing:-.01em;overflow:hidden">
+<header style="height:52px;flex:none;display:flex;align-items:center;justify-content:space-between;padding:0 20px;background:#2A2A2C;border-bottom:1px solid #000"><strong style="font-size:15px">Editor</strong><span style="color:#98989D;font-size:12px">Issue #37</span></header><main style="flex:1;padding:16px;display:flex;flex-direction:column;gap:14px"><div style="display:flex;gap:6px"><span style="padding:8px 12px;border-radius:8px;background:#2A2A2C;border:1px solid #3A3A3C">Gate</span><span style="padding:8px 12px;border-radius:8px;background:#2A2A2C;border:1px solid #3A3A3C">Pitch</span><span style="padding:8px 12px;border-radius:8px;background:#2A2A2C;border:1px solid #3A3A3C">Comp</span><span style="padding:8px 12px;border-radius:8px;background:#2A2A2C;border:1px solid #0A84FF">Mod</span><span style="padding:8px 12px;border-radius:8px;background:#2A2A2C;border:1px solid #3A3A3C">Amp</span><span style="padding:8px 12px;border-radius:8px;background:#2A2A2C;border:1px solid #3A3A3C">IR</span></div><div style="background:#2A2A2C;border:1px solid #3A3A3C;border-radius:12px;padding:16px;"><div style="display:flex;justify-content:space-between;align-items:center"><div><div style="font-size:18px;font-weight:600">Mod</div><span style="color:#98989D;font-size:12px">Chorus, flanger or phaser before the amp</span></div><div style="display:flex;gap:8px"><button type="button" style="height:32px;padding:0 14px;border:0;border-radius:8px;background:rgba(118,118,128,.24);font-size:13px">Chorus ▾</button><button type="button" style="height:32px;padding:0 14px;border:0;border-radius:8px;background:rgba(118,118,128,.24);font-size:13px">Series</button><button type="button" style="height:32px;padding:0 14px;border:0;border-radius:8px;background:rgba(118,118,128,.24);font-size:13px">Bypass</button><button type="button" style="height:32px;padding:0 14px;border:0;border-radius:8px;background:rgba(118,118,128,.24);font-size:13px">Compact controls</button></div></div><div style="display:flex;gap:40px;align-items:center;margin-top:18px"><div style="width:150px;height:200px;border-radius:12px;background:#000000;border:1px solid #3A3A3C;display:grid;place-items:center;color:#98989D">faceplate</div><div style="display:flex;gap:36px;flex:1;justify-content:center"><div style="text-align:center"><svg width="96" height="96" viewBox="0 0 96 96"><circle cx="48" cy="48" r="38" fill="none" stroke="#3A3A3C" stroke-width="6"/><circle cx="48" cy="48" r="38" fill="none" stroke="#FF9F0A" stroke-width="6" stroke-dasharray="60 239" transform="rotate(-210 48 48)"/><line x1="48" y1="48" x2="48" y2="22" stroke="#F5F5F7" stroke-width="4" stroke-linecap="round" transform="rotate(-60 48 48)"/></svg><div><span style="color:#98989D;font-size:12px">RATE</span></div><div>25</div></div><div style="text-align:center"><svg width="96" height="96" viewBox="0 0 96 96"><circle cx="48" cy="48" r="38" fill="none" stroke="#3A3A3C" stroke-width="6"/><circle cx="48" cy="48" r="38" fill="none" stroke="#FF9F0A" stroke-width="6" stroke-dasharray="86 239" transform="rotate(-210 48 48)"/><line x1="48" y1="48" x2="48" y2="22" stroke="#F5F5F7" stroke-width="4" stroke-linecap="round" transform="rotate(-34 48 48)"/></svg><div><span style="color:#98989D;font-size:12px">DEPTH</span></div><div>36</div></div><div style="text-align:center"><svg width="96" height="96" viewBox="0 0 96 96"><circle cx="48" cy="48" r="38" fill="none" stroke="#3A3A3C" stroke-width="6"/><circle cx="48" cy="48" r="38" fill="none" stroke="#FF9F0A" stroke-width="6" stroke-dasharray="103 239" transform="rotate(-210 48 48)"/><line x1="48" y1="48" x2="48" y2="22" stroke="#F5F5F7" stroke-width="4" stroke-linecap="round" transform="rotate(-17 48 48)"/></svg><div><span style="color:#98989D;font-size:12px">MIX</span></div><div>43</div></div><div style="text-align:center"><svg width="96" height="96" viewBox="0 0 96 96"><circle cx="48" cy="48" r="38" fill="none" stroke="#3A3A3C" stroke-width="6"/><circle cx="48" cy="48" r="38" fill="none" stroke="#FF9F0A" stroke-width="6" stroke-dasharray="5 239" transform="rotate(-210 48 48)"/><line x1="48" y1="48" x2="48" y2="22" stroke="#F5F5F7" stroke-width="4" stroke-linecap="round" transform="rotate(-115 48 48)"/></svg><div><span style="color:#98989D;font-size:12px">TREM RATE</span></div><div>0</div></div></div></div></div><span style="color:#98989D;font-size:12px">Reuses the Faces components. Remembers the last choice (faceplate or compact) per device class; undo, A/B and bypass stay in the panel.</span></main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1194,"height":700}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

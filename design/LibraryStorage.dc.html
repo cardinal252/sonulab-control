@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Models and IRs with storage meter (#32)</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+button{font-family:inherit;color:inherit;cursor:pointer}
+button:focus-visible,input:focus-visible{outline:3px solid #0A84FF66;outline-offset:1px}
+</style>
+</helmet>
+<div style="position:relative;width:1000px;height:620px;display:flex;flex-direction:column;background:#1C1C1E;color:#F5F5F7;font-family:-apple-system,BlinkMacSystemFont,'SF Pro Text','Helvetica Neue',sans-serif;font-size:13px;letter-spacing:-.01em;overflow:hidden">
+<header style="height:52px;flex:none;display:flex;align-items:center;justify-content:space-between;padding:0 20px;background:#2A2A2C;border-bottom:1px solid #000"><strong style="font-size:15px">Models and IRs</strong><span style="color:#98989D;font-size:12px">Issue #32</span></header><main style="flex:1;padding:16px;display:flex;flex-direction:column;gap:14px"><div style="background:#2A2A2C;border:1px solid #3A3A3C;border-radius:12px;padding:16px;"><div style="display:flex;justify-content:space-between"><span>Amps on this pedal</span><span style="color:#98989D;font-size:12px">4 of 5 slots · 508 MB of 2 GB</span></div><div style="margin-top:8px"><div style="height:6px;border-radius:3px;background:#3A3A3C;overflow:hidden"><div style="width:25%;height:100%;background:#0A84FF"></div></div></div><div style="margin-top:8px"><span style="color:#98989D;font-size:12px">Estimate: derived from slot counts and file sizes unless the pedal reports free space</span></div></div><div style="background:#2A2A2C;border:1px solid #3A3A3C;border-radius:12px;padding:16px;padding:0 4px"><div style="display:flex;align-items:center;gap:12px;height:52px;padding:0 12px;border-bottom:1px solid #3A3A3C"><div style="flex:1"><div>Plexi 1987 Crunch</div><span style="color:#98989D;font-size:12px">TONE3000 · 4.1 MB</span></div><span style="color:#98989D;font-size:12px">On pedal</span></div><div style="display:flex;align-items:center;gap:12px;height:52px;padding:0 12px;border-bottom:1px solid #3A3A3C"><div style="flex:1"><div>JCM800 Lead</div><span style="color:#98989D;font-size:12px">TONE3000 · 4.1 MB</span></div><span style="color:#98989D;font-size:12px">On pedal</span></div><div style="display:flex;align-items:center;gap:12px;height:52px;padding:0 12px;border-bottom:1px solid #3A3A3C"><div style="flex:1"><div>Recto Modern</div><span style="color:#98989D;font-size:12px">TONE3000 · 4.1 MB</span></div><button type="button" style="height:32px;padding:0 14px;border:0;border-radius:8px;background:#0A84FF;font-size:13px">Put on pedal</button></div><div style="display:flex;align-items:center;gap:12px;height:52px;padding:0 12px;border-bottom:1px solid #3A3A3C"><div style="flex:1"><div>Twin Reverb Clean</div><span style="color:#98989D;font-size:12px">Local · 1.2 MB</span></div><span style="color:#98989D;font-size:12px">On pedal</span></div></div><div style="background:#2A2A2C;border:1px solid #3A3A3C;border-radius:12px;padding:16px;"><span style="color:#98989D;font-size:12px">When full: Put on pedal is disabled with the reason, and a row offers Remove from pedal to free a slot (only where the write policy allows).</span></div></main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1000,"height":620}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

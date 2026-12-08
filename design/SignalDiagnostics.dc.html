@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Signal diagnostics and headphones (#27, #25)</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+button{font-family:inherit;color:inherit;cursor:pointer}
+button:focus-visible,input:focus-visible{outline:3px solid #0A84FF66;outline-offset:1px}
+</style>
+</helmet>
+<div style="position:relative;width:1000px;height:660px;display:flex;flex-direction:column;background:#1C1C1E;color:#F5F5F7;font-family:-apple-system,BlinkMacSystemFont,'SF Pro Text','Helvetica Neue',sans-serif;font-size:13px;letter-spacing:-.01em;overflow:hidden">
+<header style="height:52px;flex:none;display:flex;align-items:center;justify-content:space-between;padding:0 20px;background:#2A2A2C;border-bottom:1px solid #000"><strong style="font-size:15px">Diagnostics</strong><span style="color:#98989D;font-size:12px">Issues #27 and #25</span></header><main style="flex:1;padding:16px;display:flex;flex-direction:column;gap:14px"><div style="background:#2A2A2C;border:1px solid #3A3A3C;border-radius:12px;padding:16px;"><span style="color:#98989D;font-size:12px">MEASURED BY THE PEDAL</span><div style="display:flex;flex-direction:column;gap:12px;margin-top:10px"><div style="display:flex;align-items:center;gap:12px"><span style="width:90px">Input 1</span><div style="flex:1"><div style="height:6px;border-radius:3px;background:#3A3A3C;overflow:hidden"><div style="width:62%;height:100%;background:#30D158"></div></div></div><span style="color:#98989D;font-size:12px">-18 dB</span></div><div style="display:flex;align-items:center;gap:12px"><span style="width:90px">Input 2</span><div style="flex:1"><div style="height:6px;border-radius:3px;background:#3A3A3C;overflow:hidden"><div style="width:0%;height:100%;background:#636366"></div></div></div><span style="color:#98989D;font-size:12px">not connected</span></div><div style="display:flex;align-items:center;gap:12px"><span style="width:90px">Output L</span><div style="flex:1"><div style="height:6px;border-radius:3px;background:#3A3A3C;overflow:hidden"><div style="width:70%;height:100%;background:#FF9F0A"></div></div></div><span style="color:#98989D;font-size:12px">-9 dB · CLIP held 4 s</span></div><div style="display:flex;align-items:center;gap:12px"><span style="width:90px">Output R</span><div style="flex:1"><div style="height:6px;border-radius:3px;background:#3A3A3C;overflow:hidden"><div style="width:70%;height:100%;background:#FF9F0A"></div></div></div><span style="color:#98989D;font-size:12px">-9 dB</span></div></div><div style="display:flex;gap:10px;margin-top:12px"><button type="button" style="height:32px;padding:0 14px;border:0;border-radius:8px;background:rgba(118,118,128,.24);font-size:13px">Clear clip hold</button></div></div><div style="background:#2A2A2C;border:1px solid #3A3A3C;border-radius:12px;padding:16px;"><span style="color:#98989D;font-size:12px">DSP AND LATENCY</span><div style="margin-top:8px">DSP load: <em style="color:#98989D">not reported by this firmware</em></div><div>Processing latency: documented figure, labelled as such</div><div>Command delay (USB): measured separately from audio latency</div></div><div style="background:#2A2A2C;border:1px solid #3A3A3C;border-radius:12px;padding:16px;"><span style="color:#98989D;font-size:12px">HEADPHONES</span><div style="margin-top:8px">Source: Output L/R (same as main) · Level: <em style="color:#98989D">shares main volume on this pedal</em></div><span style="color:#98989D;font-size:12px">If a pedal exposes an independent level it shows here with its own value and MIDI control; otherwise the limitation is stated, never mirrored.</span></div></main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1000,"height":660}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Command palette (#33)</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+button{font-family:inherit;color:inherit;cursor:pointer}
+button:focus-visible,input:focus-visible{outline:3px solid #0A84FF66;outline-offset:1px}
+</style>
+</helmet>
+<div style="position:relative;width:1194px;height:640px;display:flex;flex-direction:column;background:#1C1C1E;color:#F5F5F7;font-family:-apple-system,BlinkMacSystemFont,'SF Pro Text','Helvetica Neue',sans-serif;font-size:13px;letter-spacing:-.01em;overflow:hidden">
+<header style="height:52px;flex:none;display:flex;align-items:center;justify-content:space-between;padding:0 20px;background:#2A2A2C;border-bottom:1px solid #000"><strong style="font-size:15px">Editor</strong><span style="color:#98989D;font-size:12px">Issue #33</span></header><main style="flex:1;display:grid;place-items:start center;padding-top:60px;background:#000"><div style="width:620px;background:#2A2A2C;border:1px solid #3A3A3C;border-radius:14px;overflow:hidden"><div style="padding:14px 16px;border-bottom:1px solid #3A3A3C;font-size:16px">mod<span style="color:#98989D"> · type to filter actions, blocks, presets</span></div><div style="padding:8px"><div style="display:flex;align-items:center;gap:12px;height:40px;padding:0 14px;"><span style="color:#98989D;font-size:12px">Actions</span><span style="flex:1">Open tuner</span><span style="color:#98989D;font-size:12px">T</span></div><div style="display:flex;align-items:center;gap:12px;height:40px;padding:0 14px;"><span style="color:#98989D;font-size:12px">Actions</span><span style="flex:1">Undo</span><span style="color:#98989D;font-size:12px">⌘Z</span></div><div style="display:flex;align-items:center;gap:12px;height:40px;padding:0 14px;background:rgba(10,132,255,.18);border-radius:8px;"><span style="color:#98989D;font-size:12px">Blocks</span><span style="flex:1">Mod · Chorus</span><span style="color:#98989D;font-size:12px">Go to block</span></div><div style="display:flex;align-items:center;gap:12px;height:40px;padding:0 14px;"><span style="color:#98989D;font-size:12px">Presets</span><span style="flex:1">02B Blues Breaker</span><span style="color:#98989D;font-size:12px">Loaded</span></div><div style="display:flex;align-items:center;gap:12px;height:40px;padding:0 14px;"><span style="color:#98989D;font-size:12px">Presets</span><span style="flex:1">02C Dual Amp Wide</span><span style="color:#98989D;font-size:12px">Load</span></div><div style="display:flex;align-items:center;gap:12px;height:40px;padding:0 14px;"><span style="color:#98989D;font-size:12px">Settings</span><span style="flex:1">Tempo and MIDI</span><span style="color:#98989D;font-size:12px">Open</span></div></div><p style="margin:0;padding:10px 16px;background:#000;color:#98989D;font-size:12px;border-top:1px solid #3A3A3C">⌘K opens · ↑↓ choose · Enter runs · Esc closes. Writing actions show disabled with the reason when editing is locked.</p></div></main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1194,"height":640}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

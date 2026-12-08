@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Settings grouped with descriptions (#36)</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+button{font-family:inherit;color:inherit;cursor:pointer}
+button:focus-visible,input:focus-visible{outline:3px solid #0A84FF66;outline-offset:1px}
+</style>
+</helmet>
+<div style="position:relative;width:1000px;height:700px;display:flex;flex-direction:column;background:#1C1C1E;color:#F5F5F7;font-family:-apple-system,BlinkMacSystemFont,'SF Pro Text','Helvetica Neue',sans-serif;font-size:13px;letter-spacing:-.01em;overflow:hidden">
+<header style="height:52px;flex:none;display:flex;align-items:center;justify-content:space-between;padding:0 20px;background:#2A2A2C;border-bottom:1px solid #000"><strong style="font-size:15px">Settings</strong><span style="color:#98989D;font-size:12px">Issue #36</span></header><main style="flex:1;display:flex;gap:16px;padding:16px"><nav style="width:300px;background:#2A2A2C;border-radius:12px;padding:6px"><div style="padding:14px 14px 4px;color:#98989D;font-size:11px;letter-spacing:.06em;text-transform:uppercase">Playing</div><div style="padding:10px 14px;border-radius:10px;background:#3A3A3C;"><div>Tuner</div><span style="color:#98989D;font-size:12px">Reference pitch, level</span></div><div style="padding:10px 14px;border-radius:10px;"><div>MIDI</div><span style="color:#98989D;font-size:12px">Address, CC and program maps</span></div><div style="padding:10px 14px;border-radius:10px;"><div>Controllers</div><span style="color:#98989D;font-size:12px">Pedal, CC, learn</span></div><div style="padding:14px 14px 4px;color:#98989D;font-size:11px;letter-spacing:.06em;text-transform:uppercase">Sound</div><div style="padding:10px 14px;border-radius:10px;"><div>Input and output</div><span style="color:#98989D;font-size:12px">Levels, ground lift, headphones</span></div><div style="padding:10px 14px;border-radius:10px;"><div>Chain</div><span style="color:#98989D;font-size:12px">Block order and routing</span></div><div style="padding:14px 14px 4px;color:#98989D;font-size:11px;letter-spacing:.06em;text-transform:uppercase">This app</div><div style="padding:10px 14px;border-radius:10px;"><div>Theme</div><span style="color:#98989D;font-size:12px">Colours, control style, language</span></div><div style="padding:14px 14px 4px;color:#98989D;font-size:11px;letter-spacing:.06em;text-transform:uppercase">Your pedal</div><div style="padding:10px 14px;border-radius:10px;"><div>Device</div><span style="color:#98989D;font-size:12px">Connection, Wi-Fi, backup</span></div><div style="padding:10px 14px;border-radius:10px;"><div>About</div><span style="color:#98989D;font-size:12px">Name, firmware, licence</span></div></nav><section style="flex:1"><div style="background:#2A2A2C;border:1px solid #3A3A3C;border-radius:12px;padding:16px;"><div style="font-size:20px;font-weight:600">Tuner</div><div style='margin-top:12px'><span style="color:#98989D;font-size:12px">Existing 8 sections keep their order and identifiers; only the group headings and one-line descriptions are new.</span></div></div></section></main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1000,"height":700}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

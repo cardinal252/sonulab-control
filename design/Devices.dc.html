@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Devices with link strength (#34)</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+button{font-family:inherit;color:inherit;cursor:pointer}
+button:focus-visible,input:focus-visible{outline:3px solid #0A84FF66;outline-offset:1px}
+</style>
+</helmet>
+<div style="position:relative;width:1000px;height:640px;display:flex;flex-direction:column;background:#1C1C1E;color:#F5F5F7;font-family:-apple-system,BlinkMacSystemFont,'SF Pro Text','Helvetica Neue',sans-serif;font-size:13px;letter-spacing:-.01em;overflow:hidden">
+<header style="height:52px;flex:none;display:flex;align-items:center;justify-content:space-between;padding:0 20px;background:#2A2A2C;border-bottom:1px solid #000"><strong style="font-size:15px">Devices</strong><span style="color:#98989D;font-size:12px">Issue #34 · extends #12</span></header><main style="flex:1;padding:16px;display:flex;flex-direction:column;gap:14px"><div style="display:flex;justify-content:space-between"><span style="color:#98989D;font-size:12px">Plug in a pedal with USB, or turn on its Wi-Fi or Bluetooth.</span><button type="button" style="height:32px;padding:0 14px;border:0;border-radius:8px;background:rgba(118,118,128,.24);font-size:13px">Scan again</button></div><div style="background:#2A2A2C;border:1px solid #3A3A3C;border-radius:12px;padding:16px;border-color:#0A84FF"><div style="display:flex;justify-content:space-between;align-items:center"><div><div style="font-size:16px;font-weight:600">StompStation PRO</div><span style="color:#98989D;font-size:12px">Firmware 2.2.6 · connected over USB</span></div><button type="button" style="height:32px;padding:0 14px;border:0;border-radius:8px;background:rgba(118,118,128,.24);font-size:13px">Disconnect</button></div><div style="display:flex;gap:8px;margin-top:12px"><span style="padding:6px 10px;border-radius:8px;background:#1C1C1E;border:1px solid #3A3A3C">USB <span style="color:#98989D;font-size:12px">in use</span></span><span style="padding:6px 10px;border-radius:8px;background:#1C1C1E;border:1px solid #3A3A3C">Wi-Fi <span style="color:#98989D;font-size:12px">-80 dBm</span></span><span style="padding:6px 10px;border-radius:8px;background:#1C1C1E;border:1px solid #3A3A3C">Bluetooth <span style="color:#98989D;font-size:12px">-84 dBm</span></span></div></div><div style="background:#2A2A2C;border:1px solid #3A3A3C;border-radius:12px;padding:16px;border-color:#3A3A3C"><div style="display:flex;justify-content:space-between;align-items:center"><div><div style="font-size:16px;font-weight:600">StompStation CORE</div><span style="color:#98989D;font-size:12px">Firmware 1.0.4</span></div><button type="button" style="height:32px;padding:0 14px;border:0;border-radius:8px;background:#0A84FF;font-size:13px">Connect</button></div><div style="display:flex;gap:8px;margin-top:12px"><span style="padding:6px 10px;border-radius:8px;background:#1C1C1E;border:1px solid #3A3A3C">Wi-Fi <span style="color:#98989D;font-size:12px">-58 dBm</span></span><span style="padding:6px 10px;border-radius:8px;background:#1C1C1E;border:1px solid #3A3A3C">Bluetooth <span style="color:#98989D;font-size:12px">-62 dBm</span></span></div></div><div style="background:#2A2A2C;border:1px solid #3A3A3C;border-radius:12px;padding:16px;"><span style="color:#98989D;font-size:12px">Tip: a wired or same-network link is steadier than Bluetooth for long sessions. Strength is shown only where the platform reports it.</span></div></main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1000,"height":640}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>
