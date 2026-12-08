@@ -42,6 +42,11 @@ This is the browser build, which only offers the demo; the desktop and iPad apps
 
 Building from source, running the tests and the command-line tool are covered in [docs/development.md](docs/development.md).
 
+## New in 0.9.6
+
+- **More reliable connecting**: disconnecting while a connection is opening now cancels it, repeated connect requests no longer open a second link, and closing the window no longer waits on a stuck request. Tried against the simulator and in tests, not on a real pedal.
+- **Release builds** use the newer Tauri release action; the in-app update path is still to be checked on the first release.
+
 ## New in 0.9.2
 
 - **Level meters** (top bar on a wide window): input and output peaks with a short peak hold. Read-only; which meter is which channel is not yet checked on a pedal.

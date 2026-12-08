@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.9.6 - 2026-12-08
+
+### Fixed
+- **Connect and disconnect races.** Disconnecting while a connection is still opening now cancels it instead of letting the pedal reappear a moment later; a second connect request waits for the one in flight; and a command queued before a disconnect or a newer connect is refused rather than run on the wrong connection. Closing the window no longer waits for a stuck request. Covered by simulator and fake-transport tests; not yet tried on a real pedal, over Bluetooth, or on Windows, Linux, iPad or Android.
+- A Wi-Fi pedal that closes the connection is now reported as a dropped link (an I/O error), so the app marks the link broken like it does for other lost connections.
+
+### Changed
+- The release workflow uses `tauri-apps/tauri-action` v1. Not yet run on a real release build: check that the update feed (`latest.json`) is still produced and that the in-app updater finds the new version.
+
+### Tests
+- Fault-injection tests: scripted client faults, real TCP wire faults and a Bluetooth drop (fake worker). No new pedal writes.
+
 ## 0.9.2 - 2026-12-08
 
 ### Added
