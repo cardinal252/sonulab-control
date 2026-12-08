@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.9.4 - 2026-12-08
+
+### Added
+- **Settings icons and keys.** Each section in the Settings list now has an icon, and the list works from the keyboard like the effects chain: Up/Down step through the sections, Cmd/Ctrl+, moves focus into the section's controls, and Esc goes back to the list and then closes Settings (an open dialog, the Models and IRs sheet or the Library takes the Esc first). Settings opens with focus on the current section. Tried in a desktop browser with the demo only; not tried with a screen reader, on a real pedal, on Windows or Linux, or on an iPad or Android device. No new text and no pedal writes.
+
+### Tests
+- Component tests for the icons (drawn as SVG), Up/Down, Cmd+, and the two-step Esc.
+
 ## 0.9.3 - 2026-12-08
 
 ### Fixed

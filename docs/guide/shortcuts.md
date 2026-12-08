@@ -28,6 +28,14 @@ Back to the [guide index](README.md). On macOS use Cmd where this page says Ctrl
 | Double-click one of those numbers | Reset it to its default. |
 | Right-click, or the Menu key, on a Global EQ or Parametric EQ band | Reset the band's gain, or the whole band. |
 
+## Settings
+
+| Keys | What it does |
+|---|---|
+| Up / Down | Step to the previous or next section (with the list focused or nothing focused; not while typing in a field or using a slider). |
+| Ctrl/Cmd+, | Move focus into the section's first control. |
+| Esc | From the controls, back to the section list; from the list, close Settings. A dialog, the Models and IRs sheet or the Library takes the Esc first. |
+
 ## Faces view
 
 | Keys | What it does |

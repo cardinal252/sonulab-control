@@ -42,6 +42,10 @@ This is the browser build, which only offers the demo; the desktop and iPad apps
 
 Building from source, running the tests and the command-line tool are covered in [docs/development.md](docs/development.md).
 
+## New in 0.9.4
+
+- **Settings icons and keyboard** ([Settings](docs/guide/settings-midi.md), [shortcuts](docs/guide/shortcuts.md)): every section has an icon; Up/Down step through the sections, Cmd/Ctrl+, moves into the controls and Esc goes back, then closes Settings. Tried in a browser with the demo only.
+
 ## New in 0.9.3
 
 - **More reliable connecting**: disconnecting while a connection is opening now cancels it, repeated connect requests no longer open a second link, and closing the window no longer waits on a stuck request. Tried against the simulator and in tests, not on a real pedal.

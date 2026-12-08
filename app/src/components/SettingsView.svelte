@@ -65,20 +65,6 @@
   const styleLabel = (o: string) => t(o === "Sliders" ? "prefs.theme.sliders" : o === "Faceplates" ? "prefs.theme.faceplates" : "prefs.theme.dials");
   const label = (_g: SettingsGroup, n: Node) => `${settingLabel(n)}…`;
 
-  // Stroke icons (24 grid) for the section list, keyed by the English section id.
-  const ICONS: Record<string, string> = {
-    "Input and output": '<path d="M3 12h4l2-6 4 12 2-6h6" />',
-    Controllers: '<rect x="3" y="14" width="18" height="6" rx="1.5" /><path d="M12 14V6" /><circle cx="12" cy="4.5" r="1.5" />',
-    MIDI: '<circle cx="12" cy="12" r="9" /><circle cx="8" cy="12" r=".8" /><circle cx="9.5" cy="8" r=".8" /><circle cx="14.5" cy="8" r=".8" /><circle cx="16" cy="12" r=".8" />',
-    Tuner: '<path d="M12 3v18" /><path d="M8 3v4M16 3v4" /><path d="M12 7h0" /><path d="M5 21h14" />',
-    Chain: '<rect x="2" y="9" width="6" height="6" rx="1" /><rect x="16" y="9" width="6" height="6" rx="1" /><path d="M8 12h8" />',
-    Device: '<rect x="6" y="3" width="12" height="18" rx="2" /><circle cx="12" cy="9" r="2.5" /><circle cx="12" cy="16" r="1" />',
-    Theme: '<path d="M12 3a9 9 0 1 0 0 18c1.2 0 1.8-.8 1.8-1.7 0-1.3-1-1.5-1-2.6 0-.9.7-1.7 1.7-1.7H17a4 4 0 0 0 4-4C21 6.5 17 3 12 3z" /><circle cx="7.5" cy="11" r=".8" /><circle cx="10" cy="7" r=".8" /><circle cx="15" cy="7.5" r=".8" />',
-    About: '<circle cx="12" cy="12" r="9" /><path d="M12 11v6" /><path d="M12 7.5h0" />',
-  };
-  const MODELS_ICON = '<path d="M4 18V8M9 18V4M14 18v-7M19 18V6" /><path d="M3 21h18" />';
-
-  const navButtons = () => Array.from(document.querySelectorAll<HTMLElement>('[data-testid="settings"] nav button'));
   const dialogOpen = () => !!document.querySelector('[role="dialog"], [role="alertdialog"], [role="listbox"]') || pending !== null || models.open || librarySheet.open;
   const typing = (el: EventTarget | null) => el instanceof HTMLElement && !!el.closest('input, textarea, select, [contenteditable], [role="slider"], [role="spinbutton"]');
 
@@ -111,6 +97,21 @@
 
 <svelte:window onkeydown={winKey} />
 
+{#snippet icon(name: string)}
+<svg class="ic" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+  <!-- stroke icons on a 24 grid, keyed by the English section id -->
+  {#if name === "Input and output"}<path d="M3 12h4l2-6 4 12 2-6h6" />
+  {:else if name === "Controllers"}<rect x="3" y="14" width="18" height="6" rx="1.5" /><path d="M12 14V6" /><circle cx="12" cy="4.5" r="1.5" />
+  {:else if name === "MIDI"}<circle cx="12" cy="12" r="9" /><circle cx="8" cy="12" r=".8" /><circle cx="9.5" cy="8" r=".8" /><circle cx="14.5" cy="8" r=".8" /><circle cx="16" cy="12" r=".8" />
+  {:else if name === "Tuner"}<path d="M12 3v18" /><path d="M8 3v4M16 3v4" /><path d="M5 21h14" />
+  {:else if name === "Chain"}<rect x="2" y="9" width="6" height="6" rx="1" /><rect x="16" y="9" width="6" height="6" rx="1" /><path d="M8 12h8" />
+  {:else if name === "Device"}<rect x="6" y="3" width="12" height="18" rx="2" /><circle cx="12" cy="9" r="2.5" /><circle cx="12" cy="16" r="1" />
+  {:else if name === "Theme"}<path d="M12 3a9 9 0 1 0 0 18c1.2 0 1.8-.8 1.8-1.7 0-1.3-1-1.5-1-2.6 0-.9.7-1.7 1.7-1.7H17a4 4 0 0 0 4-4C21 6.5 17 3 12 3z" /><circle cx="7.5" cy="11" r=".8" /><circle cx="10" cy="7" r=".8" /><circle cx="15" cy="7.5" r=".8" />
+  {:else if name === "About"}<circle cx="12" cy="12" r="9" /><path d="M12 11v6" /><path d="M12 7.5h0" />
+  {:else}<path d="M4 18V8M9 18V4M14 18v-7M19 18V6" /><path d="M3 21h18" />{/if}
+</svg>
+{/snippet}
+
 <div class="settings" data-testid="settings">
   <header>
     <div class="side"></div>
@@ -121,9 +122,9 @@
     <nav aria-label={t("prefs.settings.sections")}>
       {#each navEntries(store.unconfirmedUi) as e (e.label)}
         {#if e.heading}<div class="grp" data-testid="nav-group">{e.heading}</div>{/if}
-        <button type="button" class:cur={store.settingsSection === e.index} aria-current={store.settingsSection === e.index ? "true" : undefined} data-testid="nav-{e.index}" aria-describedby="nav-note-{e.index}" onclick={() => (store.settingsSection = e.index)}><svg class="ic" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">{@html ICONS[e.label]}</svg><span>{sectionLabel(e.label)}</span><small id="nav-note-{e.index}" aria-hidden="true">{e.note}</small></button>
+        <button type="button" class:cur={store.settingsSection === e.index} aria-current={store.settingsSection === e.index ? "true" : undefined} data-testid="nav-{e.index}" aria-describedby="nav-note-{e.index}" onclick={() => (store.settingsSection = e.index)}>{@render icon(e.label)}<span>{sectionLabel(e.label)}</span><small id="nav-note-{e.index}" aria-hidden="true">{e.note}</small></button>
       {/each}
-      <button type="button" data-testid="nav-models" onclick={() => models.show("library")}><svg class="ic" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">{@html MODELS_ICON}</svg><span>{t("prefs.settings.models")}</span></button>
+      <button type="button" data-testid="nav-models" onclick={() => models.show("library")}>{@render icon("Models")}<span>{t("prefs.settings.models")}</span></button>
     </nav>
     <main>
       <h1 data-testid="settings-title">{sectionLabel(SECTION_LABELS[store.settingsSection])}</h1>

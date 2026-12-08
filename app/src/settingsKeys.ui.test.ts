@@ -28,7 +28,10 @@ async function openSettings() {
 describe("Settings keyboard and icons", () => {
   it("every section button has an icon", async () => {
     await openSettings();
-    for (const b of document.querySelectorAll('nav button')) expect(b.querySelector("svg.ic")).not.toBeNull();
+    for (const b of document.querySelectorAll('nav button')) {
+      expect(b.querySelector("svg.ic")).not.toBeNull();
+      expect(b.querySelector("svg.ic")!.firstElementChild!.namespaceURI).toBe("http://www.w3.org/2000/svg"); // drawn as SVG, not unknown HTML elements
+    }
   });
   it("Up/Down move through the sections and focus follows", async () => {
     await openSettings();
