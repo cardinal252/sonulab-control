@@ -651,6 +651,7 @@ fn connect_disconnect_and_editing_work_on_the_shared_state() {
     with_state(&state, |s| set_editing_in(s, false)).unwrap();
     assert!(!state.0.lock().unwrap().as_ref().unwrap().editing);
     assert!(with_state(&state, wifi_state_in).is_ok());
+    assert!(with_state(&state, wifi_network_in).is_ok());
     disconnect_in(&state).unwrap();
     assert!(state.0.lock().unwrap().is_none());
     assert_eq!(

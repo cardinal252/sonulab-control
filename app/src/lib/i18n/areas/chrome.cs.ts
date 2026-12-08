@@ -90,6 +90,8 @@ export const csChrome: Record<keyof typeof enChrome, string> = {
   "chrome.presets.detailTempo": "Tempo",
   "chrome.presets.detailLed": "LED přepínače",
   "chrome.presets.detailChain": "Signálový řetězec · zapnuto {on} z {total}",
+  "chrome.presets.detailHide": "Skrýt aktuální preset",
+  "chrome.presets.detailShow": "Zobrazit aktuální preset",
   "header.meter.in": "IN {n}",
   "header.meter.out": "OUT {n}",
   "header.meter.group": "Úrovně vstupu a výstupu",
@@ -163,7 +165,28 @@ export const csChrome: Record<keyof typeof enChrome, string> = {
   "chrome.pdf.missing": "Toto PDF už není uloženo v tomto zařízení. Připojte ho znovu v Knihovně.",
   "chrome.pdf.error": "Toto PDF se nepodařilo zobrazit.",
   "chrome.pdf.page": "{name}, strana {n} z {total}",
+  "chrome.palette.title": "Paleta příkazů",
+  "chrome.palette.placeholder": "Zadejte příkaz, blok nebo preset",
+  "chrome.palette.empty": "Nic nenalezeno",
+  "chrome.palette.locked": "Nejprve zapněte „Povolit úpravy“",
+  "chrome.palette.nothing": "Není co dělat",
+  "chrome.palette.g.actions": "Akce",
+  "chrome.palette.g.blocks": "Bloky",
+  "chrome.palette.g.presets": "Presety",
+  "chrome.palette.a.undo": "Zpět",
+  "chrome.palette.a.redo": "Znovu",
+  "chrome.palette.a.save": "Uložit preset",
+  "chrome.palette.a.compare": "Porovnat uložené a upravené (A/B)",
+  "chrome.palette.a.tap": "Tap tempo",
+  "chrome.palette.a.tuner": "Otevřít ladičku",
+  "chrome.palette.a.live": "Spustit režim Live",
+  "chrome.palette.a.settings": "Otevřít nastavení",
+  "chrome.palette.a.models": "Modely a IR",
+  "chrome.palette.a.library": "Otevřít knihovnu",
+  "chrome.palette.off": "vyp",
+  "chrome.palette.on": "zap",
 };
 
 // Czech "few" plural forms (2–4). No counted keys in this area.
-export const csChromeFew: Record<string, string> = {};
+export const csChromeFew: Record<string, string> = {
+};

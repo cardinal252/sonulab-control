@@ -91,6 +91,7 @@ pub fn run() {
             write_values,
             join_wifi,
             wifi_state,
+            wifi_network,
             set_editing,
             select_preset,
             select_model,

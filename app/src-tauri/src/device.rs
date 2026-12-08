@@ -526,6 +526,17 @@ pub async fn wifi_state<R: Runtime>(app: AppHandle<R>) -> Result<String, String>
     with_session(app, wifi_state_in).await
 }
 
+/// The network name the pedal has stored (read-only; the password is never read).
+#[tauri::command]
+pub async fn wifi_network<R: Runtime>(app: AppHandle<R>) -> Result<String, String> {
+    with_session(app, wifi_network_in).await
+}
+
+pub(crate) fn wifi_network_in(session: Option<&mut Session>) -> Result<String, String> {
+    let s = session.ok_or("not connected")?;
+    s.client.wifi_ssid().map_err(|e| note_link(s, e))
+}
+
 pub(crate) fn wifi_state_in(session: Option<&mut Session>) -> Result<String, String> {
     let s = session.ok_or("not connected")?;
     s.client.wifi_state().map_err(|e| note_link(s, e))

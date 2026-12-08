@@ -207,6 +207,12 @@ describe("WifiCard", () => {
     await fireEvent.input(screen.getByTestId("wifi-password"), { target: { value: "secret" } });
   }
   const join = () => fireEvent.click(screen.getByTestId("wifi-join"));
+  it("shows the network the pedal already has, and keeps what the user types over it", async () => {
+    vi.spyOn(api, "wifiState").mockResolvedValue("CONNECTED");
+    vi.spyOn(api, "wifiNetwork").mockResolvedValue("Studio");
+    render(WifiCard);
+    await waitFor(() => expect((screen.getByTestId("wifi-ssid") as HTMLInputElement).value).toBe("Studio"));
+  });
   it("joins, polls until connected, and never keeps the password", async () => {
     vi.spyOn(api, "wifiState").mockResolvedValueOnce("DISCONNECTED").mockResolvedValueOnce("CONNECTED");
     vi.spyOn(api, "joinWifi").mockResolvedValue("CONNECTING");

@@ -62,6 +62,8 @@ pub enum WriteKind {
 pub const WIFI_SSID: &str = "root\\sys\\wifi\\ssid";
 pub const WIFI_PASSWORD: &str = "root\\sys\\wifi\\password";
 
+/// The headphone output option (STEREO or MONO/L); enabled 2026-12-08 after a controlled USB write test.
+pub const HEADPHONES: &str = "root\\settings\\misc\\headp";
 pub const TUNER_ON: &str = "root\\settings\\tuner\\on_off";
 pub const TUNER_REF: &str = "root\\settings\\tuner\\tuner\\ref";
 
@@ -130,7 +132,7 @@ pub fn hardware_write_allowed(source: &str, kind: WriteKind, path: &str) -> Resu
         WriteKind::Action => refuse("settings actions"),
         WriteKind::ValueBatch => Ok(()),
         WriteKind::Value => {
-            if path == TUNER_ON || path == TUNER_REF {
+            if path == TUNER_ON || path == TUNER_REF || path.eq_ignore_ascii_case(HEADPHONES) {
                 Ok(())
             } else if is_controller_path(path) {
                 refuse("assigning controllers")
@@ -190,6 +192,8 @@ mod tests {
                 "root\\app\\output\\tempo_bpm",
                 TUNER_ON,
                 TUNER_REF,
+                HEADPHONES,
+                "ROOT\\SETTINGS\\MISC\\HEADP",
             ] {
                 assert!(
                     hardware_write_allowed(src, WriteKind::Value, p).is_ok(),

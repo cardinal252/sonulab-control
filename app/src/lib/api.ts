@@ -371,13 +371,20 @@ export async function swapPresets(a: number, b: number): Promise<ValueChange[]> 
 
 /** Browser demo only: stands in for the pedal's Wi-Fi state. */
 let demoWifi = "DISCONNECTED";
+let demoSsid = "";
 
 /** Give the pedal a Wi-Fi network; resolves to the pedal's state afterwards. Values are never kept. */
 export async function joinWifi(ssid: string, password: string): Promise<string> {
   if (inTauri()) return invoke<string>("join_wifi", { ssid, password });
   if (!ssid || ssid.length > 32) throw new Error("the network name must be 1 to 32 characters");
   if (password && (password.length < 8 || password.length > 63)) throw new Error("the password must be 8 to 63 characters (or empty for an open network)");
+  demoSsid = ssid;
   return (demoWifi = "CONNECTED");
+}
+
+/** The network name the pedal has stored ("" when none). */
+export async function wifiNetwork(): Promise<string> {
+  return inTauri() ? invoke<string>("wifi_network") : demoSsid;
 }
 
 export async function wifiState(): Promise<string> {
@@ -387,6 +394,7 @@ export async function wifiState(): Promise<string> {
 export async function disconnect(): Promise<void> {
   demo = null;
   demoWifi = "DISCONNECTED";
+  demoSsid = "";
   if (inTauri()) await invoke("disconnect");
 }
 

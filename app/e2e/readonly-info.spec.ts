@@ -15,6 +15,16 @@ test("preset summary: volume, tempo, LED colour and the blocks that are on", asy
   await expect(page.getByTestId("sum-led")).toContainText(/#[0-9A-F]{6}/);
   await expect(sum).toContainText(/\d+ of \d+ on/);
   expect(await page.getByTestId("sum-chain").locator("li").count()).toBeGreaterThan(3);
+  // dismiss it; it stays away after a reload until it is shown again
+  await page.getByTestId("preset-summary-hide").click();
+  await expect(sum).toBeHidden();
+  await page.reload();
+  await page.getByTestId("connect-demo").click();
+  await expect(page.getByTestId("chain")).toBeVisible();
+  if (await sidebar.evaluate((e) => e.classList.contains("closed") || e.classList.contains("drawer"))) await page.getByTestId("sidebar-toggle").click();
+  await expect(page.getByTestId("preset-summary")).toBeHidden();
+  await page.getByTestId("preset-summary-show").click();
+  await expect(page.getByTestId("preset-summary")).toBeVisible();
 });
 
 test("level meters: four bars in the top bar on a wide window, with none for a channel the pedal does not report", async ({ page }) => {

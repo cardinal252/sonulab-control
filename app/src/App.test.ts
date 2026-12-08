@@ -314,6 +314,18 @@ describe("connected", () => {
     expect(sum.textContent).toMatch(/\d+ of \d+ on/);
   });
 
+  it("lets you dismiss the preset summary, remembers it, and brings it back", async () => {
+    localStorage.removeItem("stomp.presetSummary");
+    await openDemo();
+    await fireEvent.click(screen.getByTestId("preset-summary-hide"));
+    expect(screen.queryByTestId("preset-summary")).toBeNull();
+    expect(localStorage.getItem("stomp.presetSummary")).toBe("hidden");
+    await fireEvent.click(screen.getByTestId("preset-summary-show"));
+    expect(screen.getByTestId("preset-summary")).toBeTruthy();
+    expect(localStorage.getItem("stomp.presetSummary")).toBe("shown");
+    localStorage.removeItem("stomp.presetSummary");
+  });
+
   it("shows input and output level meters in the top bar, and none for a channel the pedal does not report", async () => {
     viewport.wide = true;
     try {

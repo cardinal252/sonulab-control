@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { hardwareBlock, hardwareWritable, TUNER_ON, TUNER_REF } from "./policy";
+import { hardwareBlock, hardwareWritable, TUNER_ON, TUNER_REF, HEADPHONES } from "./policy";
 
 describe("hardware write policy (mirrors stomp_core::policy)", () => {
   it("the simulator may write anything", () => {
@@ -8,7 +8,7 @@ describe("hardware write policy (mirrors stomp_core::policy)", () => {
   });
   it("USB and Bluetooth only get the verified writes", () => {
     for (const src of ["usb", "ble"]) {
-      for (const p of ["root\\app\\gate\\on_off", "root\\app\\output\\vol", "root\\app\\output\\tempo_bpm", TUNER_ON, TUNER_REF])
+      for (const p of ["root\\app\\gate\\on_off", "root\\app\\output\\vol", "root\\app\\output\\tempo_bpm", TUNER_ON, TUNER_REF, HEADPHONES])
         expect(hardwareWritable(src, "value", p), p).toBe(true);
       expect(hardwareWritable(src, "presetSelect")).toBe(true);
       expect(hardwareWritable(src, "chain")).toBe(true);

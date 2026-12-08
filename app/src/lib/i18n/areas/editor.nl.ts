@@ -117,6 +117,8 @@ export const nlEditor: Record<keyof typeof enEditor, string> = {
   "editor.live.bankPresetLabel": "Bank {bank} · Preset {letter} ({label})",
   "editor.live.caption": "Standaardtoewijzing: amp Low, Mid, Treble, Gain",
   "editor.live.chain": "Signaalketen",
+  "editor.live.tapBlocks": "Blokken tikken",
+  "editor.live.tapBlock": "Tik op een blok om het aan of uit te zetten",
   "editor.live.controls": "Regelaars",
   "editor.live.done": "Klaar",
   "editor.live.empty": "Leeg",

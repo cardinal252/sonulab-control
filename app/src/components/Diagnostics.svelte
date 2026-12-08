@@ -47,7 +47,7 @@
 {/if}
 
 <style>
-  .diag { margin: 8px 0 0; }
+  .diag { padding: 8px 14px 12px; }
   .line { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
   .lbl { font-size: 14px; }
   .btns { display: flex; gap: 10px; flex-wrap: wrap; margin: 8px 0; }

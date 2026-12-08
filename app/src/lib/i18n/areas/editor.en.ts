@@ -116,6 +116,8 @@ export const enEditor = {
   "editor.live.bankPresetLabel": "Bank {bank} · Preset {letter} ({label})",
   "editor.live.caption": "Default mapping: amp Low, Mid, Treble, Gain",
   "editor.live.chain": "Signal chain",
+  "editor.live.tapBlocks": "Tap blocks",
+  "editor.live.tapBlock": "Tap a block to switch it on or off",
   "editor.live.controls": "Controls",
   "editor.live.done": "Done",
   "editor.live.empty": "Empty",

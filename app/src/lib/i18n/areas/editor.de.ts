@@ -117,6 +117,8 @@ export const deEditor: Record<keyof typeof enEditor, string> = {
   "editor.live.bankPresetLabel": "Bank {bank} · Preset {letter} ({label})",
   "editor.live.caption": "Standardzuordnung: Amp Low, Mid, Treble, Gain",
   "editor.live.chain": "Signalkette",
+  "editor.live.tapBlocks": "Blöcke tippen",
+  "editor.live.tapBlock": "Block antippen, um ihn ein- oder auszuschalten",
   "editor.live.controls": "Regler",
   "editor.live.done": "Fertig",
   "editor.live.empty": "Leer",

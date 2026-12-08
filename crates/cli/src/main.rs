@@ -26,7 +26,7 @@ fn usage() -> ! {
          delete-preset SLOT        EXPERIMENTAL: erase the preset in SLOT (from 0; needs --allow-write --experimental)\n  \
          new-preset NAME [SLOT]    EXPERIMENTAL: a BLANK preset (chain cleared, defaults) stored as NAME (needs --allow-write --experimental)\n  \
          ctl-assign CTL SLOT CC TARGET [MIN MAX]\n                            EXPERIMENTAL: make controller CTL (e.g. root\\settings\\misc\\ctl3) answer to MIDI CC 32-127 and link SLOT (1-3) to the\n                            parameter TARGET (an empty one clears the link), range MIN..MAX percent (default 0 100); prints what the pedal reports\n                            back (needs --allow-write --experimental; the app refuses this on a pedal until it is confirmed)\n  \
-         save                      overwrite the active stored preset with its current state (needs --allow-write)\n         send-ir FILE NAME SLOT    EXPERIMENTAL: put a 48 kHz mono .wav in the EMPTY IR slot SLOT (from 0) under NAME\n                            (needs --allow-write and --experimental; the app refuses this on a pedal until it is confirmed)\n         save-as NAME [SLOT]       EXPERIMENTAL: store the current preset under NAME in the first empty slot (or the empty SLOT, from 0)\n                            (needs --allow-write and --experimental; the app refuses this on a pedal until it is confirmed)\n\n\
+         save                      overwrite the active stored preset with its current state (needs --allow-write)\n         send-ir FILE NAME SLOT    EXPERIMENTAL: put a 48 kHz mono .wav in the EMPTY IR slot SLOT (from 0) under NAME\n                            (needs --allow-write and --experimental; the app refuses this on a pedal until it is confirmed)\n         headphones-test           EXPERIMENTAL: set the headphones option to the other one, read it back, restore it (needs --allow-write --experimental)\n         save-as NAME [SLOT]       EXPERIMENTAL: store the current preset under NAME in the first empty slot (or the empty SLOT, from 0)\n                            (needs --allow-write and --experimental; the app refuses this on a pedal until it is confirmed)\n\n\
          --ble connects over Bluetooth LE instead of USB (the terminal needs Bluetooth permission).\n\
          --wifi connects over the network: give HOST:PORT, or omit it to use the first pedal `scan` finds."
     );
@@ -313,6 +313,34 @@ fn run() -> stomp_core::Result<()> {
             // Same validation as the app: only the target node's metadata is needed.
             let mut t = c.browse(p)?;
             println!("{}", c.write_checked(&mut t, p, &v)?);
+        }
+        ("headphones-test", []) => {
+            // Controlled test of `root\settings\misc\headp`: write the other option, read it back, then put the original back.
+            if !(allow_write && experimental) {
+                eprintln!("refusing: headphones-test writes a setting that is not yet enabled on the pedal; pass --allow-write --experimental");
+                std::process::exit(3);
+            }
+            const HEADP: &str = "root\\settings\\misc\\headp";
+            let original = c.read_value(HEADP)?;
+            let other = if original == "STEREO" {
+                Value::from("MONO/L")
+            } else {
+                Value::from("STEREO")
+            };
+            println!("headphones now {original}; trying {other}");
+            let mut t = c.browse(HEADP)?;
+            c.write_checked(&mut t, HEADP, &other)?;
+            let back = c.read_value(HEADP)?;
+            println!("read back after the write: {back}");
+            let mut t = c.browse(HEADP)?;
+            c.write_checked(&mut t, HEADP, &original)?;
+            let restored = c.read_value(HEADP)?;
+            println!("read back after restoring: {restored}");
+            if back != other || restored != original {
+                eprintln!("MISMATCH: the pedal did not hold the value");
+                std::process::exit(4);
+            }
+            println!("ok: the write was held and the original is back");
         }
         ("latency", [p, rest @ ..]) => {
             // Times N checked writes of one parameter (alternating its value and 0.01 away), then restores it.

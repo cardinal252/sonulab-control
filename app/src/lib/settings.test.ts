@@ -1,7 +1,20 @@
 import { describe, expect, it } from "vitest";
 import fx from "../../public/tree.json";
 import { Tree } from "./model";
-import { SECTION_LABELS, isStatus, maskId, settingsSections } from "./settings";
+import { SECTION_LABELS, isStatus, maskId, settingOption, settingsSections } from "./settings";
+
+describe("headphones setting", () => {
+  it("shows plain option names and explains the group, keeping the values sent unchanged", () => {
+    const t = new Tree(fx.nodes as any);
+    const n = t.get("root\\settings\\misc\\headp")!;
+    expect(n.meta.options).toEqual(["STEREO", "MONO/L"]);
+    expect(settingOption(n, "STEREO")).toBe("Stereo");
+    expect(settingOption(n, "MONO/L")).toBe("Mono / L");
+    const out = settingsSections(t).find((x) => x.id === "io")!.groups.find((g) => g.title === "Output")!;
+    expect(out.nodes[0].path).toBe(n.path);
+    expect(out.note).toMatch(/Headphones/);
+  });
+});
 
 describe("settings sections", () => {
   it("lists every section and drops groups without nodes", () => {

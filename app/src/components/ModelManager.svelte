@@ -21,7 +21,8 @@
   /** What the pedal has room for, per group of files in the Library tab: amps and drives for models, the IR slots for IRs. */
   const room = $derived.by(() => {
     if (!store.tree) return { models: "", irs: "" };
-    const line = (ps: typeof pedal) => ps.map((p) => `${p.label}: ${t("library.mm.slotsUsed", { used: p.used.length, total: p.slots.length })}`).join(" · ");
+    // The label is only needed when a line covers two lists; under the "IRs" heading it would say IRs twice.
+    const line = (ps: typeof pedal) => ps.map((p) => `${ps.length > 1 ? `${p.label}: ` : ""}${t("library.mm.slotsUsed", { used: p.used.length, total: p.slots.length })}`).join(" · ");
     return { models: line(pedal.slice(0, 2)), irs: line(pedal.slice(2)) };
   });
   const groups = $derived([

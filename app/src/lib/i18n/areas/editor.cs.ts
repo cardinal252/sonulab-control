@@ -117,6 +117,8 @@ export const csEditor: Record<keyof typeof enEditor, string> = {
   "editor.live.bankPresetLabel": "Banka {bank} · Preset {letter} ({label})",
   "editor.live.caption": "Výchozí mapování: Low, Mid, Treble, Gain zesilovače",
   "editor.live.chain": "Signálový řetězec",
+  "editor.live.tapBlocks": "Klepání na bloky",
+  "editor.live.tapBlock": "Klepnutím na blok ho zapnete nebo vypnete",
   "editor.live.controls": "Ovládání",
   "editor.live.done": "Hotovo",
   "editor.live.empty": "Prázdné",

@@ -40,6 +40,15 @@ impl<T: Transport> Client<T> {
         Ok(())
     }
 
+    /// The network name the pedal last joined (empty when none). Read-only; never log it.
+    pub fn wifi_ssid(&mut self) -> Result<String> {
+        Ok(self
+            .read_value(WIFI_SSID)?
+            .as_str()
+            .unwrap_or("")
+            .to_string())
+    }
+
     /// The pedal's Wi-Fi state text (`DISCONNECTED` in the capture; other values unconfirmed).
     pub fn wifi_state(&mut self) -> Result<String> {
         Ok(self

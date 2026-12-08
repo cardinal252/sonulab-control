@@ -117,6 +117,8 @@ export const itEditor: Record<keyof typeof enEditor, string> = {
   "editor.live.bankPresetLabel": "Banco {bank} · Preset {letter} ({label})",
   "editor.live.caption": "Assegnazione predefinita: ampli Low, Mid, Treble, Gain",
   "editor.live.chain": "Catena del segnale",
+  "editor.live.tapBlocks": "Tocca i blocchi",
+  "editor.live.tapBlock": "Tocca un blocco per attivarlo o disattivarlo",
   "editor.live.controls": "Controlli",
   "editor.live.done": "Fatto",
   "editor.live.empty": "Vuoto",

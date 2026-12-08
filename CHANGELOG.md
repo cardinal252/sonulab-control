@@ -3,6 +3,9 @@
 ## Unreleased
 
 ### Added
+- **Command palette** (Ctrl/Cmd+K): find actions, blocks and presets by typing; write actions are greyed with the reason while editing is locked.
+- **Live: tap blocks** (Live header, off by default): the chain pills become buttons that switch a block on or off, the only write Live allows while editing is locked.
+- **Headphones** (Settings > Input and output): Stereo / Mono / L as plain options with a note, and the write is allowed on the pedal after a controlled USB test (set, read back, restored). What Mono / L sounds like is unverified.
 - **App updates on the connection screen** (desktop): with no pedal connected, a newer app version is offered with *Download* and *Later*; downloading is separate from installing and nothing restarts without a click. Not yet tried end to end with a real signed release.
 - **Level meters** (top bar, wide layout): input and output peaks with a 2 s peak hold, read-only. The pedal's meter nodes are not yet checked on hardware.
 - **Preset summary** (under the preset list): volume, tempo, footswitch LED colour and which blocks are on for the loaded preset. Read-only.

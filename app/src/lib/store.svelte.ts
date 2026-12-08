@@ -5,7 +5,7 @@ import { GLOBAL_EQ } from "./globalEq";
 import { Tree, footswitchCount, currentPreset, presetList as presetListOf, presetSlots, isBlockOn, isEditable, validateWrite } from "./model";
 import { lockedNotice, inParallel, leftParallel, parallelLane, ROUTER, chainToValue, inserted, insertedAt, moved, parseChain, removed, seriesGroup, swapped, withLink } from "./chain";
 import { availability, effectiveBlock, freeInstance, type PickerEntry } from "./blocks";
-import { applyAppearance, checkedAccent, loadAccent, loadControlStyle, loadDevMode, saveDevMode, loadChainView, saveChainView, type ChainView, type BridgeRule, loadSidebar, loadTheme, saveAccent, saveControlStyle, saveSidebar, saveTheme, type ControlStyle, type Theme, type TunerStyle } from "./prefs";
+import { applyAppearance, checkedAccent, loadAccent, loadControlStyle, loadDevMode, saveDevMode, loadChainView, saveChainView, type ChainView, type BridgeRule, loadSidebar, loadLiveBlockToggle, saveLiveBlockToggle, loadTheme, saveAccent, saveControlStyle, saveSidebar, saveTheme, type ControlStyle, type Theme, type TunerStyle } from "./prefs";
 import { hardwareBlock } from "./policy";
 import { t, type MessageKey } from "./i18n.svelte";
 import { bandResetChanges, type BandReset } from "./eqBand";
@@ -767,6 +767,20 @@ class AppStore {
    * Turn a chain block on or off, the same write as the editor's power switch (so the same editing
    * gate and hardware rules). Fixed slots can be toggled: only their position is fixed.
    */
+  /** Live mode only, and only when the user turned it on: tap a chain block to switch it on or off. The one write Live lets through while editing is locked. */
+  liveBlockToggle = $state(loadLiveBlockToggle());
+  setLiveBlockToggle(on: boolean) { this.liveBlockToggle = on; saveLiveBlockToggle(on); }
+  #liveExempt: string | null = null;
+  toggleLiveBlock(path: string) {
+    const tree = this.tree;
+    if (!tree || this.view !== "live" || !this.liveBlockToggle) return;
+    const target = effectiveBlock(tree, path);
+    const on = isBlockOn(tree, target);
+    if (on === null) return;
+    this.#liveExempt = `${target}\\on_off`;
+    try { this.setValue(this.#liveExempt, on ? "OFF" : "ON"); } finally { this.#liveExempt = null; }
+  }
+
   toggleBlock(path: string) {
     const tree = this.tree;
     if (!tree) return;
@@ -1141,7 +1155,7 @@ class AppStore {
   setValue(path: string, value: unknown) {
     const tree = this.tree;
     const node = tree?.get(path);
-    if (!tree || !node || !isEditable(node) || !(this.editing || LOCK_EXEMPT.has(path))) return;
+    if (!tree || !node || !isEditable(node) || !(this.editing || LOCK_EXEMPT.has(path) || path === this.#liveExempt)) return;
     const blocked = hardwareBlock(this.source, "value", path);
     if (blocked) { this.notice = blocked; return; }
     let v: unknown;

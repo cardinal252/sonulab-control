@@ -15,7 +15,11 @@
   const blocked = $derived(hardwareBlock(store.source, "value", WIFI_SSID));
   const label = $derived(link === "CONNECTED" ? t("chrome.wifi.connected") : link === "DISCONNECTED" || link === "" ? t("chrome.wifi.notConnected") : link.charAt(0) + link.slice(1).toLowerCase());
 
-  onMount(() => { void api.wifiState().then((s) => (link = s)).catch(() => {}); });
+  onMount(() => {
+    void api.wifiState().then((s) => (link = s)).catch(() => {});
+    // Show the network the pedal has stored, unless the user has already started typing one.
+    void api.wifiNetwork().then((n) => { if (!ssid) ssid = n; }).catch(() => {});
+  });
 
   async function join() {
     error = "";

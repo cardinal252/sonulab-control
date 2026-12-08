@@ -10,6 +10,7 @@ import { t, type MessageKey } from "./i18n.svelte";
 
 export type WriteKind = "value" | "chain" | "model" | "presetSelect" | "presetSave" | "presetMove" | "presetStore" | "presetStoreAt" | "presetNew" | "presetDelete" | "knobAssign" | "controllerAssign" | "midiSend" | "modelUpload" | "irUpload" | "presetImport" | "blockTemplate" | "action";
 
+export const HEADPHONES = "root\\settings\\misc\\headp"; // enabled 2026-12-08 after a controlled USB write test
 export const TUNER_ON = "root\\settings\\tuner\\on_off";
 export const TUNER_REF = "root\\settings\\tuner\\tuner\\ref";
 
@@ -40,7 +41,7 @@ export function hardwareBlock(source: string | null, kind: WriteKind, path = "")
   if (kind === "presetSelect" || kind === "irUpload") return null; // IR upload confirmed over USB 2026-12-06
   if (kind === "chain" || kind === "presetSave" || kind === "presetStore" || kind === "presetDelete" || kind === "presetMove" || kind === "presetStoreAt" || kind === "presetNew" || kind === "controllerAssign") return null; // controllerAssign: confirmed over USB 2026-12-06, written only by the assign function (plain writes to a controller stay blocked below)
   if (kind !== "value") return no(WHAT[kind]);
-  if (path === TUNER_ON || path === TUNER_REF) return null;
+  if (path === TUNER_ON || path === TUNER_REF || path.toLowerCase() === HEADPHONES) return null;
   if (/\\ctl\d+\\/i.test(path)) return no("editor.sim.controllers");
   if (under(path, "root\\app\\router") || under(path, "root\\app\\preset")) return no("editor.sim.router");
   if (under(path, "root\\app")) return null;

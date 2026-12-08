@@ -68,6 +68,7 @@ export function groupTitle(title: string): string {
 /** A group note for display. */
 export function groupNote(note: string): string {
   if (note.startsWith("In 1 and In 2")) return tr("prefs.note.input");
+  if (note.startsWith("Headphones play")) return tr("prefs.note.output");
   if (note.startsWith("These ask for confirmation")) return tr("prefs.note.chain");
   return note;
 }
@@ -92,6 +93,8 @@ export function settingOption(n: Node, o: string): string {
   const name = n.path.split("\\").pop() ?? "";
   if (name === "encoder") return tr(o === "CW" ? "prefs.set.cw" : "prefs.set.ccw");
   if (name.startsWith("_connected")) return tr(o === "YES" ? "prefs.set.yes" : "prefs.set.no");
+  if (name === "headp" && o === "STEREO") return tr("prefs.set.stereo");
+  if (name === "headp" && o === "MONO/L") return tr("prefs.set.monoL");
   if (name === "ref") return `${o} Hz`;
   return o;
 }
@@ -109,7 +112,8 @@ export function settingsSections(t: Tree): SettingsSection[] {
     { id: "io", label: "Input and output", groups: [
       { title: "Input", kind: "rows", nodes: kids(t, S + "input", ["gain1", "gain2", "_connected1", "_connected2"]),
         note: "In 1 and In 2 are the two channels of one stereo input. The pedal detects which jacks have a cable; with only one plugged in, it feeds that signal to both channels, so a mono guitar works as it is." },
-      { title: "Output", kind: "rows", nodes: kids(t, S + "misc", ["headp", "lift", "encoder"]) },
+      { title: "Output", kind: "rows", nodes: kids(t, S + "misc", ["headp", "lift", "encoder"]),
+        note: "Headphones play either in stereo, or Mono / L. The setting is stored on the pedal." },
     ] },
     { id: "ctl", label: "Controllers", groups: [
       ctl(3), ctl(4), ctl(5),

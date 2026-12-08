@@ -16,6 +16,8 @@
   import DeleteDialog from "./components/DeleteDialog.svelte";
   import WriteError from "./components/WriteError.svelte";
   import ModelManager from "./components/ModelManager.svelte";
+  import CommandPalette from "./components/CommandPalette.svelte";
+  let paletteOpen = $state(false);
   import LibrarySheet from "./components/LibrarySheet.svelte";
   import { shortcutFor } from "./lib/shortcuts";
   import { librarySheet } from "./lib/librarysheet.svelte";
@@ -48,7 +50,12 @@
 </script>
 
 <svelte:window onkeydown={(e) => {
-  if (e.defaultPrevented || librarySheet.open || models.open) return; // a sheet is in front: leave the keys to it
+  if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "k" && store.status === "connected" && store.tree && store.view === "main" && !librarySheet.open && !models.open) {
+    e.preventDefault();
+    paletteOpen = !paletteOpen;
+    return;
+  }
+  if (e.defaultPrevented || librarySheet.open || models.open || paletteOpen) return; // a sheet is in front: leave the keys to it
   const a = shortcutFor(e);
   if (a && store.runShortcut(a)) e.preventDefault();
 }} />
@@ -91,6 +98,7 @@
 {/if}
 <ModelManager />
 <LibrarySheet />
+<CommandPalette bind:open={paletteOpen} />
 
 <style>
   .shell { display: flex; flex-direction: column; height: 100%; position: relative; }

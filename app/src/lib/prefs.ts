@@ -19,6 +19,14 @@ export const saveControlStyle = (v: ControlStyle) => set("stomp.controlStyle", v
 export const loadSidebar = (device: string): boolean => get(`stomp.sidebar.${device}`) !== "hidden";
 export const saveSidebar = (device: string, open: boolean) => set(`stomp.sidebar.${device}`, open ? "shown" : "hidden");
 
+/** The preset summary under the preset list can be dismissed; the choice is remembered. Defaults to shown. */
+export const loadSummaryShown = (): boolean => get("stomp.presetSummary") !== "hidden";
+export const saveSummaryShown = (on: boolean) => set("stomp.presetSummary", on ? "shown" : "hidden");
+
+/** Live mode: tapping a chain block switches it on or off. Off unless the user turns it on. */
+export const loadLiveBlockToggle = (): boolean => get("stomp.liveBlockToggle") === "on";
+export const saveLiveBlockToggle = (on: boolean) => set("stomp.liveBlockToggle", on ? "on" : "off");
+
 export type TunerStyle = "needle" | "strobe";
 export const loadTunerStyle = (): TunerStyle => (get("stomp.tunerStyle") === "strobe" ? "strobe" : "needle");
 export const saveTunerStyle = (v: TunerStyle) => set("stomp.tunerStyle", v);

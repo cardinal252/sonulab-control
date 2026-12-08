@@ -18,7 +18,7 @@
   const chain = $derived.by(() => {
     void store.rev;
     const tree = store.tree;
-    return tree ? chainSlots(tree).filter((s) => s.path).map((s) => ({ name: blockName(tree, s.path!), on: isBlockOn(tree, s.path!) === true })) : [];
+    return tree ? chainSlots(tree).filter((s) => s.path).map((s) => ({ path: s.path!, name: blockName(tree, s.path!), on: isBlockOn(tree, s.path!) === true })) : [];
   });
 
   const setlist = $derived.by(() => { void store.rev; return store.activeSetlist; });
@@ -62,7 +62,7 @@
 <div class="live" data-testid="live-view">
   <header>
     <span class="status"><i></i>{t("editor.live.status", { name: store.name })}</span>
-    <span class="actions">{#if song}<button type="button" class="pill-btn" aria-pressed={notes} data-testid="live-notes-toggle" onclick={() => (notes = !notes)}>{notes ? t("editor.live.controls") : t("editor.live.notes")}</button>{/if}<button type="button" class="pill-btn iconbtn" data-testid="live-tuner" aria-label={t("editor.live.tuner")} title={t("editor.live.tuner")} onclick={() => store.openTuner()}><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3v7a4 4 0 0 0 8 0V3" /><path d="M12 14v7" /></svg></button><button type="button" class="pill-btn primary" data-testid="live-done" onclick={() => store.exitLive()}>{t("editor.live.done")}</button></span>
+    <span class="actions"><button type="button" class="pill-btn" aria-pressed={store.liveBlockToggle} data-testid="live-tap-blocks" onclick={() => store.setLiveBlockToggle(!store.liveBlockToggle)}>{t("editor.live.tapBlocks")}</button>{#if song}<button type="button" class="pill-btn" aria-pressed={notes} data-testid="live-notes-toggle" onclick={() => (notes = !notes)}>{notes ? t("editor.live.controls") : t("editor.live.notes")}</button>{/if}<button type="button" class="pill-btn iconbtn" data-testid="live-tuner" aria-label={t("editor.live.tuner")} title={t("editor.live.tuner")} onclick={() => store.openTuner()}><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3v7a4 4 0 0 0 8 0V3" /><path d="M12 14v7" /></svg></button><button type="button" class="pill-btn primary" data-testid="live-done" onclick={() => store.exitLive()}>{t("editor.live.done")}</button></span>
   </header>
 
   {#if notes && song}
@@ -148,7 +148,11 @@
 
     <section aria-label={t("editor.live.chain")} class="chain">
       {#each chain as c, i (i)}
-        <span class="pill" class:off={!c.on}><i></i>{c.name}</span>
+        {#if store.liveBlockToggle}
+          <button type="button" class="pill tap" class:off={!c.on} aria-pressed={c.on} title={t("editor.live.tapBlock")} data-testid="live-block-{i}" onclick={() => store.toggleLiveBlock(c.path)}><i></i>{c.name}</button>
+        {:else}
+          <span class="pill" class:off={!c.on}><i></i>{c.name}</span>
+        {/if}
       {/each}
     </section>
   </main>
@@ -208,6 +212,7 @@
   .chain { flex: none; display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; }
   .pill { display: flex; align-items: center; gap: 6px; height: 30px; padding: 0 10px; border-radius: 15px; background: var(--color-surface); font-size: 12px; }
   .pill i { width: 6px; height: 6px; border-radius: 50%; background: var(--color-success); }
+  .pill.tap { min-height: 44px; border-radius: 22px; padding: 0 16px; font-size: 14px; color: inherit; border: 0; cursor: pointer; }
   .pill.off { color: var(--color-text-tertiary); }
   .pill.off i { background: var(--color-text-tertiary); }
   .step:focus-visible, .fs:focus-visible { outline: 3px solid color-mix(in srgb, var(--color-accent) 50%, transparent); outline-offset: 2px; }

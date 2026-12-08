@@ -200,3 +200,38 @@ describe("Live wake lock", () => {
     expect(() => r.unmount()).not.toThrow();
   });
 });
+
+describe("Live block taps", () => {
+  const blockState = () => store.tree && screen.getAllByTestId(/^live-block-/).map((b) => b.getAttribute("aria-pressed"));
+  it("are off by default: the chain row is plain text and nothing is written", async () => {
+    store.enterLive();
+    render(LiveView);
+    expect(screen.queryAllByTestId(/^live-block-/)).toHaveLength(0);
+    const before = store.rev;
+    store.toggleLiveBlock("root\\app\\gate");
+    expect(store.rev).toBe(before);
+  });
+  it("switch one block on or off while editing stays locked, and nothing else", async () => {
+    store.enterLive();
+    expect(store.editing).toBe(false);
+    render(LiveView);
+    await fireEvent.click(screen.getByTestId("live-tap-blocks"));
+    expect(localStorage.getItem("stomp.liveBlockToggle")).toBe("on");
+    const before = blockState()!;
+    await fireEvent.click(screen.getByTestId("live-block-0"));
+    await waitFor(() => expect(blockState()![0]).not.toBe(before[0]));
+    expect(blockState()!.slice(1)).toEqual(before.slice(1));
+    // other writes stay locked, and the exemption does not linger
+    const g = "root\\app\\output\\vol";
+    const v = store.tree!.get(g)!.value;
+    store.setValue(g, 10);
+    expect(store.tree!.get(g)!.value).toBe(v);
+    expect(store.editing).toBe(false);
+  });
+  it("do nothing outside Live", () => {
+    store.setLiveBlockToggle(true);
+    const before = store.rev;
+    store.toggleLiveBlock("root\\app\\gate");
+    expect(store.rev).toBe(before);
+  });
+});

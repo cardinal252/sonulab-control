@@ -8,6 +8,7 @@ Back to the [guide index](README.md). On macOS use Cmd where this page says Ctrl
 |---|---|
 | Ctrl/Cmd+Z | Undo the last edit. Left to the text field while you are typing in one. |
 | Ctrl/Cmd+Shift+Z (or Ctrl+Y) | Redo. |
+| Ctrl/Cmd+K | Open the command palette: type to find an action, a block in the chain or a preset; Up/Down choose, Enter runs it, Esc closes. Actions that write are listed but greyed with the reason while editing is locked. |
 | Ctrl/Cmd+S | Save the current preset on the pedal. |
 | Ctrl/Cmd+Shift+B | Flip between the saved preset (A) and your edits (B). |
 | B, or Shift+Enter, on a focused chain block | Turn the block on or off. Double-clicking a block does the same. |

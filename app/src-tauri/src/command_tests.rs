@@ -136,6 +136,7 @@ fn the_device_commands_reach_the_session() {
         "CONNECTED"
     );
     assert!(run(wifi_state(h())).is_ok());
+    assert!(run(wifi_network(h())).is_ok());
 
     // the lock turns every editing command off, and disconnecting drops the session
     run(set_editing(false, h())).unwrap();

@@ -326,7 +326,7 @@ describe("on the pedal", () => {
   it("says how much room the pedal has next to the files you could send", async () => {
     await open("library");
     const irs = store.tree!.get("root\\ir_list")!.value as string[];
-    expect(screen.getByTestId("mm-room-irs").textContent).toContain(`${irs.filter(Boolean).length} of ${irs.length} slots used`);
+    expect(screen.getByTestId("mm-room-irs").textContent).toBe(`On the pedal: ${irs.filter(Boolean).length} of ${irs.length} slots used`); // no second "IRs:" under the IRs heading
     expect(screen.getByTestId("mm-room-models").textContent).toMatch(/Amp models.*slots used.*Drive models.*slots used/);
   });
 });
