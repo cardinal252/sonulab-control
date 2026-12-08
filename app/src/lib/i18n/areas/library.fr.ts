@@ -183,6 +183,7 @@ export const frLibrary: Record<keyof typeof enLibrary, string> = {
   "library.backupBusy": "La pédale est occupée ; réessaie dans un instant.",
   "library.backupStopped": "Sauvegarde interrompue : {reason}",
   "library.backupNoReturn": "impossible de revenir à « {name} » : {reason}",
+  "library.backupNoUnmute": "La sauvegarde est terminée mais le volume n’a pas pu être rétabli ; la pédale est peut-être encore en sourdine : {reason}",
   "library.backupCancelled": "Sauvegarde annulée.",
   "library.exportedPresets": "{count} presets exportés : {where}",
   "library.backedUpPresets": "{count} presets sauvegardés : {where}",

@@ -183,6 +183,7 @@ export const deLibrary: Record<keyof typeof enLibrary, string> = {
   "library.backupBusy": "Das Pedal ist beschäftigt; versuche es gleich noch einmal.",
   "library.backupStopped": "Backup gestoppt: {reason}",
   "library.backupNoReturn": "konnte nicht zu „{name}“ zurückkehren: {reason}",
+  "library.backupNoUnmute": "Das Backup ist fertig, aber die Lautstärke konnte nicht zurückgesetzt werden; das Pedal ist evtl. noch stummgeschaltet: {reason}",
   "library.backupCancelled": "Backup abgebrochen.",
   "library.exportedPresets": "{count} Presets exportiert: {where}",
   "library.backedUpPresets": "{count} Presets gesichert: {where}",

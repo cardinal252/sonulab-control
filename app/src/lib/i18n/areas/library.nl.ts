@@ -183,6 +183,7 @@ export const nlLibrary: Record<keyof typeof enLibrary, string> = {
   "library.backupBusy": "De pedal is bezig; probeer het zo opnieuw.",
   "library.backupStopped": "Back-up gestopt: {reason}",
   "library.backupNoReturn": "kon niet terug naar “{name}”: {reason}",
+  "library.backupNoUnmute": "De back-up is klaar, maar het volume kon niet worden hersteld; de pedaal kan nog gedempt zijn: {reason}",
   "library.backupCancelled": "Back-up geannuleerd.",
   "library.exportedPresets": "{count} presets geëxporteerd: {where}",
   "library.backedUpPresets": "Back-up van {count} presets gemaakt: {where}",

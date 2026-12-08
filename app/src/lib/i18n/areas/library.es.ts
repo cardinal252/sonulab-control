@@ -183,6 +183,7 @@ export const esLibrary: Record<keyof typeof enLibrary, string> = {
   "library.backupBusy": "El pedal está ocupado; inténtalo de nuevo en un momento.",
   "library.backupStopped": "Copia detenida: {reason}",
   "library.backupNoReturn": "no se pudo volver a «{name}»: {reason}",
+  "library.backupNoUnmute": "La copia está hecha, pero no se pudo restaurar el volumen; puede que el pedal siga silenciado: {reason}",
   "library.backupCancelled": "Copia cancelada.",
   "library.exportedPresets": "Se exportaron {count} presets: {where}",
   "library.backedUpPresets": "Copia de seguridad de {count} presets: {where}",

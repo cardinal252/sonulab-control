@@ -182,6 +182,7 @@ export const enLibrary = {
   "library.backupBusy": "The pedal is busy; try again in a moment.",
   "library.backupStopped": "Backup stopped: {reason}",
   "library.backupNoReturn": "could not return to “{name}”: {reason}",
+  "library.backupNoUnmute": "The backup is done but the volume could not be put back, so the pedal may still be muted: {reason}",
   "library.backupCancelled": "Backup cancelled.",
   "library.exportedPresets": "Exported {count} presets: {where}",
   "library.backedUpPresets": "Backed up {count} presets: {where}",

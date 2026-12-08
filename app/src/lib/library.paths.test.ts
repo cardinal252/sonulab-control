@@ -126,6 +126,29 @@ describe("whole-pedal backup", () => {
     expect(await store.backupAll()).toBeNull();
     expect(store.writeError).toMatch(/Backup stopped: gone|could not return/);
   }, 30000);
+  it("mutes the pedal while it steps through the presets and puts the volume back, even when the backup fails", async () => {
+    const VOL = "root\\app\\output\\vol";
+    const before = store.tree!.get(VOL)!.value;
+    const writes: unknown[] = [];
+    const wv = vi.spyOn(api, "writeValue").mockImplementation(async (p, v) => { if (p === VOL) writes.push(v); return { path: p, value: v }; });
+    const real = api.selectPreset;
+    let during: unknown;
+    vi.spyOn(api, "selectPreset").mockImplementation(async (name) => { during = store.tree!.get(VOL)!.value; return real(name); });
+    vi.spyOn(api, "saveTextFile").mockResolvedValue("x.json");
+    await store.exportPresets(presetList(store.tree!).map((p) => p.name).filter(Boolean).slice(0, 2));
+    expect(during).toBe(store.tree!.get(VOL)!.meta.min ?? 0);
+    expect(writes).toEqual([store.tree!.get(VOL)!.meta.min ?? 0, before]);
+    expect(store.tree!.get(VOL)!.value).toBe(before);
+    // a failure part-way still restores it
+    writes.length = 0;
+    vi.spyOn(api, "selectPreset").mockImplementation(async () => { throw new Error("link lost"); });
+    expect(await store.backupAll()).toBeNull();
+    expect(writes[writes.length - 1]).toBe(before);
+    // and a restore that fails is reported, since the pedal may still be muted
+    wv.mockImplementation(async (p, v) => { if (writes.length >= 3) throw new Error("no link"); writes.push(v); return { path: p, value: v }; });
+    await store.backupAll();
+    expect(store.writeError).toMatch(/may still be muted: no link/);
+  }, 30000);
   it("cancel stops after the current preset", async () => {
     const real = api.selectPreset;
     vi.spyOn(api, "selectPreset").mockImplementation(async (name) => { store.cancelBackup(); return real(name); });

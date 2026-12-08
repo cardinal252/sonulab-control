@@ -183,6 +183,7 @@ export const csLibrary: Record<keyof typeof enLibrary, string> = {
   "library.backupBusy": "Pedál je zaneprázdněn; zkuste to za chvíli znovu.",
   "library.backupStopped": "Záloha zastavena: {reason}",
   "library.backupNoReturn": "nepodařilo se vrátit na “{name}”: {reason}",
+  "library.backupNoUnmute": "Záloha je hotová, ale hlasitost se nepodařilo vrátit zpět; pedál může být stále ztlumený: {reason}",
   "library.backupCancelled": "Záloha zrušena.",
   "library.exportedPresets": "Exportováno presetů: {count}: {where}",
   "library.backedUpPresets": "Zálohováno presetů: {count}: {where}",

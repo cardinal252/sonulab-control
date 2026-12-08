@@ -7,6 +7,9 @@ import type { Tree } from "./model";
 import { t } from "./i18n.svelte";
 
 /** What the library needs from the store. */
+/** The global volume, muted while a backup steps through the presets. */
+const MASTER_VOLUME = "root\\app\\output\\vol";
+
 export interface LibraryHost {
   tree(): Tree | null;
   /** Firmware version and device name of the connection. */
@@ -142,8 +145,19 @@ export class SnapshotLibrary {
     const out: Snapshot[] = [];
     this.#cancelBackup = false;
     let failed = "";
+    // Silence the pedal while it steps through the presets: set the global volume to its minimum and put it back after.
+    const volNode = tree.get(MASTER_VOLUME);
+    const volume = volNode?.value;
+    let muted = false;
+    let unmuteFailed = "";
     const ran = await this.#host.exclusive(async () => {
       try {
+        if (volNode && typeof volume === "number") {
+          try {
+            this.#host.applyChanges([await api.writeValue(MASTER_VOLUME, Number(volNode.meta.min ?? 0))]);
+            muted = true;
+          } catch { /* backing up without silence is still a backup */ }
+        }
         for (const [i, name] of names.entries()) {
           if (this.#cancelBackup) break;
           this.backup = { done: i, total: names.length, name };
@@ -154,12 +168,16 @@ export class SnapshotLibrary {
         failed = msg(e);
       } finally {
         try { if (currentPreset(tree) !== original) this.#host.applyChanges(await api.selectPreset(original)); } catch (e) { failed ||= t("library.backupNoReturn", { name: original, reason: e instanceof Error ? e.message : String(e) }); }
+        if (muted) {
+          try { this.#host.applyChanges([await api.writeValue(MASTER_VOLUME, volume)]); } catch (e) { unmuteFailed = e instanceof Error ? e.message : String(e); }
+        }
         this.#host.markClean();
         this.backup = null;
       }
     });
     if (!ran) { this.#host.setNotice(t("library.backupBusy")); return null; }
-    if (failed) { this.#host.setWriteError(t("library.backupStopped", { reason: failed })); return null; }
+    if (unmuteFailed) this.#host.setWriteError(t("library.backupNoUnmute", { reason: unmuteFailed }));
+    else if (failed) { this.#host.setWriteError(t("library.backupStopped", { reason: failed })); return null; }
     if (this.#cancelBackup) { this.#host.setNotice(t("library.backupCancelled")); return null; }
     return { format: "stompstation-backup", version: 1, created: new Date().toISOString(), device: this.#host.deviceName(), firmware: this.#host.version(), presets: out, ...(slots ? { slots } : {}) };
   }
