@@ -3,6 +3,11 @@
 ## Unreleased
 
 ### Added
+- **Level meters** (top bar, wide layout): input and output peaks with a 2 s peak hold, read-only. The pedal's meter nodes are not yet checked on hardware.
+- **Preset summary** (under the preset list): volume, tempo, footswitch LED colour and which blocks are on for the loaded preset. Read-only.
+- **Room on the pedal** (Models and IRs): slot counts next to the files you could send, and a bar per list on the pedal tab.
+- **Bluetooth signal** on the connect screen, in words and dBm. Wi-Fi and USB show none.
+- **Settings list** has group headings and a one-line description under each section.
 - **Firmware check** (Settings > About > Pedal firmware): compares the connected pedal's firmware with the versions on the vendor's StompStation PRO page and says whether a newer one is listed; with *Check for updates at start* on it looks when About is opened. It reads that page only: it downloads no firmware, writes nothing to the pedal and opens the vendor's page for you to follow their guide. The app does not install firmware yet (the update commands have never been captured). Tried against the live page's links only; not run in the desktop app on a pedal.
 
 ## 0.9.1 - 2026-12-07
