@@ -738,3 +738,15 @@ fn scanning_without_bluetooth_lists_usb_and_wifi_only() {
     // the default follows the build type and platform (an unset override)
     let _ = bluetooth_default();
 }
+
+#[test]
+fn meters_read_the_four_peaks_and_need_a_connection() {
+    assert_eq!(crate::meters::meters_in(None).unwrap_err(), "not connected");
+    let mut s = session();
+    let m = crate::meters::meters_in(Some(&mut s)).unwrap();
+    assert!(m
+        .inputs
+        .iter()
+        .chain(m.outputs.iter())
+        .all(|v| v.is_some_and(|d| (-110.0..=0.0).contains(&d))));
+}

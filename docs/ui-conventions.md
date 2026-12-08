@@ -50,3 +50,10 @@ The main poll of the pedal pauses while the window is hidden and runs once when 
 
 ## Language
 All UI text goes through `t()`; Settings > Theme > Language picks English, German, Dutch, Italian, French, Spanish or Czech (or Auto), and a Pseudo test language appears with Development features on. New text needs a key in every language; see [i18n.md](i18n.md). The translations are drafts without native-speaker review.
+
+## Read-only pedal information
+- **Preset summary** (under the preset list, `PresetSummary.svelte`): volume, tempo, footswitch LED colour (`root\app\output\pst\color`) and which blocks are on, for the loaded preset only. Shown, never written: no LED colour write has been tried on a pedal.
+- **Models and IRs room**: the Library tab says how many amp, drive and IR slots are used on the pedal, and the "On the pedal" tab draws a bar per list. Slots only: the pedal's free memory is not known, so there are no megabytes.
+- **Level meters** (top bar, wide layout, `LevelMeters.svelte`, `lib/meters.svelte.ts`): peak dB of `root\sys\_meters\_in0/_in1/_out0/_out1` with a 2 s peak hold. Read about 7 times a second over USB and 2.5 times over Wi-Fi or Bluetooth, only while the window is visible, the connection is idle and the tuner is closed. Unverified on a real pedal: which node is which channel (the pedal names `_out0` "Out 2 Peak"), the units, and the cost of the reads. The browser demo shows a made-up signal.
+- **Bluetooth signal** on the connect screen: the strength in dBm of the last advertisement (strong from -60 dBm, fair to -75, weak below). Wi-Fi (mDNS) and USB report none, so nothing is shown for them.
+- **Settings list** has group headings (Sound, Playing, Your pedal, This app) and a one-line description under each section; the order and the section numbers are unchanged. The descriptions are hidden in the narrow layout.

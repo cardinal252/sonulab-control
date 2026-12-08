@@ -171,6 +171,7 @@ export const frLibrary: Record<keyof typeof enLibrary, string> = {
   "library.mm.libFoot": "Ces fichiers sont sur cet ordinateur. Une IR peut être envoyée dans un emplacement d'IR vide de la pédale (essayé en USB uniquement) ; l'envoi de modèles n'existe pas encore. Seules les IR mono 48 kHz sont prises en charge ; les 2048 premiers échantillons sont utilisés, à niveau égalisé, comme le fait VoidX.",
   "library.mm.pedalNote": "Ce que contient la pédale en ce moment (lecture seule). L'envoi d'une IR fonctionne ; les modèles, le renommage et la suppression n'existent pas encore.",
   "library.mm.slotsUsed": "{used} emplacements sur {total} utilisés",
+  "library.mm.onThePedal": "Sur la pédale :",
   "library.mm.emptySlot": "Vide",
   "library.mm.notConnected": "Non connecté",
   "library.mm.tagsFull": "Impossible de retenir les tags (le stockage du navigateur est plein).",

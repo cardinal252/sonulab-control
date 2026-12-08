@@ -108,7 +108,7 @@ describe("Settings extras", () => {
     store.setDevMode(true);
     await fireEvent.click(screen.getByTestId("open-settings"));
     await screen.findByTestId("settings");
-    await fireEvent.click(screen.getAllByRole("button").find((b) => b.textContent === "MIDI")!);
+    await fireEvent.click(screen.getByTestId("nav-2"));
     const inputs = await screen.findAllByTestId("midi-cc-input");
     await fireEvent.change(inputs[0], { target: { value: "12" } });
     store.setDevMode(false);

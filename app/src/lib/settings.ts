@@ -2,7 +2,7 @@
 // (root\settings, global Master volume/tempo) live here; preset-scoped output items (root\app\output\pst)
 // never do.
 import { isReadOnlyNode, type Node, type Tree } from "./model";
-import { t as tr } from "./i18n.svelte";
+import { t as tr, type MessageKey } from "./i18n.svelte";
 
 export type Kind = "rows" | "actions" | "danger";
 export interface SettingsGroup { title: string; kind: Kind; nodes: Node[]; note?: string }
@@ -23,6 +23,29 @@ export function sectionLabel(label: string): string {
     case "About": return tr("prefs.section.about");
     default: return label;
   }
+}
+
+/** Headings over the section list, in order; each section sits under one (the order of SECTION_LABELS is unchanged). */
+const SECTION_GROUP: Record<(typeof SECTION_LABELS)[number], "sound" | "playing" | "pedal" | "app"> = {
+  "Input and output": "sound", Controllers: "playing", MIDI: "playing", Tuner: "playing", Chain: "pedal", Device: "pedal", Theme: "app", About: "app",
+};
+const GROUP_HEADING = { sound: "prefs.settings.group.sound", playing: "prefs.settings.group.playing", pedal: "prefs.settings.group.pedal", app: "prefs.settings.group.app" } as const;
+const SECTION_NOTE: Record<(typeof SECTION_LABELS)[number], MessageKey> = {
+  "Input and output": "prefs.settings.note.io", Controllers: "prefs.settings.note.controllers", MIDI: "prefs.settings.note.midi", Tuner: "prefs.settings.note.tuner",
+  Chain: "prefs.settings.note.chain", Device: "prefs.settings.note.device", Theme: "prefs.settings.note.theme", About: "prefs.settings.note.about",
+};
+export interface NavEntry { index: number; label: (typeof SECTION_LABELS)[number]; note: string; heading: string | null }
+/** The Settings section list: each section with its one-line description, and the group heading where a new group starts. Chain is listed only with unconfirmed features on. */
+export function navEntries(showChain: boolean): NavEntry[] {
+  const out: NavEntry[] = [];
+  let last: string | null = null;
+  SECTION_LABELS.forEach((label, index) => {
+    if (label === "Chain" && !showChain) return;
+    const g = SECTION_GROUP[label];
+    out.push({ index, label, note: tr(SECTION_NOTE[label]), heading: g === last ? null : tr(GROUP_HEADING[g]) });
+    last = g;
+  });
+  return out;
 }
 
 /** A group title for display (pedal-supplied titles, such as a controller's name, pass through). */

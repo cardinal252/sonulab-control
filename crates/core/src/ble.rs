@@ -259,9 +259,22 @@ async fn open() -> Result<(Peripheral, String)> {
     }
 }
 
+/// A StompStation heard advertising: its name and the signal strength of the last advertisement
+/// (dBm, `None` where the platform does not report one).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BleFound {
+    pub name: String,
+    pub rssi: Option<i16>,
+}
+
 /// Names of the StompStations advertising within `wait`; nothing is connected. Needs a Bluetooth
 /// adapter (an error otherwise). Runs on its own thread with its own runtime, like [`BleTransport`].
 pub fn scan(wait: Duration) -> Result<Vec<String>> {
+    Ok(scan_found(wait)?.into_iter().map(|f| f.name).collect())
+}
+
+/// Like [`scan`], with the signal strength of each pedal heard.
+pub fn scan_found(wait: Duration) -> Result<Vec<BleFound>> {
     std::thread::Builder::new()
         .name("stomp-ble-scan".into())
         .spawn(move || {
@@ -276,7 +289,7 @@ pub fn scan(wait: Duration) -> Result<Vec<String>> {
         .map_err(|_| Error::Protocol("bluetooth scan stopped".into()))?
 }
 
-async fn scan_names(wait: Duration) -> Result<Vec<String>> {
+async fn scan_names(wait: Duration) -> Result<Vec<BleFound>> {
     let manager = Manager::new().await.map_err(ble_err)?;
     let adapter = manager
         .adapters()
@@ -291,14 +304,17 @@ async fn scan_names(wait: Duration) -> Result<Vec<String>> {
         .map_err(ble_err)?;
     tokio::time::sleep(wait).await;
     diag::log("ble", format!("scan listened {} ms", wait.as_millis()));
-    let mut names: Vec<String> = Vec::new();
+    let mut names: Vec<BleFound> = Vec::new();
     for p in adapter.peripherals().await.map_err(ble_err)? {
         if let Ok(Some(props)) = p.properties().await {
             let by_name = props.local_name.as_deref().is_some_and(is_stomp_name);
             if by_name || props.services.contains(&NUS_SERVICE) {
                 let name = props.local_name.unwrap_or_else(|| "StompStation".into());
-                if !names.contains(&name) {
-                    names.push(name);
+                if !names.iter().any(|f| f.name == name) {
+                    names.push(BleFound {
+                        name,
+                        rssi: props.rssi,
+                    });
                 }
             }
         }

@@ -1,6 +1,6 @@
 // Transport states and the fastest pedal found.
 import { describe, expect, it } from "vitest";
-import { fastest, transportInfo } from "./transports";
+import { fastest, signalLevel, transportInfo } from "./transports";
 
 describe("transports", () => {
   const none = { found: [], checked: true, bluetooth: true };
@@ -27,5 +27,12 @@ describe("transports", () => {
     expect(fastest([d("ble"), d("wifi")])?.source).toBe("wifi");
     expect(fastest([d("ble"), d("usb")])?.source).toBe("usb");
     expect(fastest([])).toBeUndefined();
+  });
+  it("puts a Bluetooth signal into words", () => {
+    expect(signalLevel(-45)).toBe("strong");
+    expect(signalLevel(-60)).toBe("strong");
+    expect(signalLevel(-61)).toBe("fair");
+    expect(signalLevel(-75)).toBe("fair");
+    expect(signalLevel(-76)).toBe("weak");
   });
 });

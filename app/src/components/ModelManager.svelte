@@ -18,6 +18,12 @@
       return { label, slots, used: slots.filter(Boolean) };
     });
   });
+  /** What the pedal has room for, per group of files in the Library tab: amps and drives for models, the IR slots for IRs. */
+  const room = $derived.by(() => {
+    if (!store.tree) return { models: "", irs: "" };
+    const line = (ps: typeof pedal) => ps.map((p) => `${p.label}: ${t("library.mm.slotsUsed", { used: p.used.length, total: p.slots.length })}`).join(" · ");
+    return { models: line(pedal.slice(0, 2)), irs: line(pedal.slice(2)) };
+  });
   const groups = $derived([
     ["models", t("library.mm.models"), models.items.filter((i) => i.kind === "models")],
     ["irs", t("library.mm.irs"), models.items.filter((i) => i.kind === "irs")],
@@ -166,6 +172,7 @@
           {#each groups as [id, title, all] (id)}
             {@const rows = all.filter((i) => models.matches(i))}
             <h3>{title} <span class="muted small">{rows.length === all.length ? rows.length : t("library.ofTotal", { n: rows.length, total: all.length })}</span></h3>
+            {#if room[id as "models" | "irs"]}<p class="muted small room" data-testid="mm-room-{id}">{t("library.mm.onThePedal")} {room[id as "models" | "irs"]}</p>{/if}
             <ul class="files" data-testid="mm-files-{id}">
               {#each rows as i (i.id)}
                 {@const n = models.noteOf(i.id)}
@@ -217,6 +224,7 @@
           <p class="muted" data-testid="mm-pedal-note">{t("library.mm.pedalNote")}</p>
           {#each pedal as p (p.label)}
             <h3>{p.label} <span class="muted small" data-testid="mm-slots">{t("library.mm.slotsUsed", { used: p.used.length, total: p.slots.length })}</span></h3>
+            {#if p.slots.length}<div class="cap" role="progressbar" aria-label={p.label} aria-valuemin="0" aria-valuemax={p.slots.length} aria-valuenow={p.used.length} data-testid="mm-cap"><div class:full={p.used.length >= p.slots.length} style:width="{Math.round((100 * p.used.length) / p.slots.length)}%"></div></div>{/if}
             <ul class="slots">
               {#each p.used as n, k (k + n)}<li>{n}</li>{:else}<li class="muted">{store.tree ? t("library.mm.emptySlot") : t("library.mm.notConnected")}</li>{/each}
             </ul>
@@ -279,6 +287,10 @@
   .saved { color: var(--color-accent); font-weight: 600; }
   .fn { flex: 1; min-width: 0; display: flex; flex-direction: column; }
   .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .room { margin: -4px 0 6px; }
+  .cap { height: 6px; border-radius: 3px; background: var(--color-track); overflow: hidden; margin: 2px 0 8px; }
+  .cap div { height: 100%; background: var(--color-accent); }
+  .cap div.full { background: var(--color-danger); }
   .slots { columns: 2 220px; font-size: 13px; }
   .slots li { padding: 2px 0; break-inside: avoid; }
   .danger { background: var(--color-danger); color: var(--color-white); }

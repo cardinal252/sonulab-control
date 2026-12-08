@@ -171,6 +171,7 @@ export const itLibrary: Record<keyof typeof enLibrary, string> = {
   "library.mm.libFoot": "Questi file sono su questo computer. Un IR può essere inviato a uno slot IR libero sul pedale (provato solo via USB); l'invio dei modelli non è ancora realizzato. Sono supportati solo IR mono a 48 kHz; vengono usati i primi 2048 campioni, con livello allineato, come fa VoidX.",
   "library.mm.pedalNote": "Cosa contiene ora il pedale (sola lettura). L'invio di un IR funziona; modelli, rinomina ed eliminazione non sono ancora realizzati.",
   "library.mm.slotsUsed": "{used} di {total} slot usati",
+  "library.mm.onThePedal": "Sul pedale:",
   "library.mm.emptySlot": "Vuoto",
   "library.mm.notConnected": "Non connesso",
   "library.mm.tagsFull": "Impossibile ricordare i tag (la memoria del browser è piena).",

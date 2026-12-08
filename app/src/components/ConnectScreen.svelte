@@ -4,7 +4,7 @@
   import { t, fmtNumber } from "../lib/i18n.svelte";
   import { updates } from "../lib/updates.svelte";
   import Diagnostics from "./Diagnostics.svelte";
-  import { fastest } from "../lib/transports";
+  import { fastest, signalLevel } from "../lib/transports";
   import { availableSources, bluetoothDefault, inTauri, scan, type Discovered } from "../lib/api";
   const desktop = inTauri();
   let address = $state("");
@@ -55,6 +55,7 @@
 
   /** How a found pedal is reached, in words: "USB cable", "Bluetooth", "Wi-Fi 192.168.1.20:5555". */
   const how = (d: Discovered) => d.source === "usb" ? t("connect.viaUsbCable") : d.source === "wifi" ? t("connect.viaWifi", { address: d.address ?? "" }).trim() : t("connect.viaBluetooth");
+  const signal = (d: Discovered) => (typeof d.signal === "number" ? t("connect.signal", { level: t(`connect.signal.${signalLevel(d.signal)}`), dbm: d.signal }) : "");
   const key = (d: Discovered) => `${d.source}:${d.address ?? d.name}`;
   const quickest = $derived(fastest(found));
   const connecting = (d: Discovered) => via(d.source);
@@ -91,7 +92,7 @@
         <ul class="list" data-testid="found-list">
           {#each found as d (key(d))}
             <li>
-              <span class="nm"><strong>{d.name}</strong><span class="dim small">{how(d)}{#if found.length > 1 && d === quickest} · {t("connect.fastest")}{/if}</span></span>
+              <span class="nm"><strong>{d.name}</strong><span class="dim small">{how(d)}{#if signal(d)} · <span data-testid="found-signal">{signal(d)}</span>{/if}{#if found.length > 1 && d === quickest} · {t("connect.fastest")}{/if}</span></span>
               <button class:primary={found.length < 2 || d === quickest} data-testid="connect-found" data-source={d.source} disabled={busy} aria-busy={connecting(d)} onclick={() => store.connect(d.source, d.address ?? undefined)}>
                 {#if connecting(d)}{@render spin()}{t("connect.connecting")}{:else}{t("connect.connect")}{/if}
               </button>

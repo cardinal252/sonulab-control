@@ -317,6 +317,17 @@ describe("on the pedal", () => {
     const amps = store.tree!.get("root\\nam_amp")!.value as string[];
     expect(counts[0]).toBe(`${amps.filter(Boolean).length} of ${amps.length} slots used`);
     expect(screen.getByTestId("mm-pedal-note").textContent).toMatch(/read only/);
+    const bars = screen.getAllByTestId("mm-cap");
+    expect(bars).toHaveLength(3);
+    expect(bars[0].getAttribute("aria-valuenow")).toBe(String(amps.filter(Boolean).length));
+    expect(bars[0].getAttribute("aria-valuemax")).toBe(String(amps.length));
+  });
+
+  it("says how much room the pedal has next to the files you could send", async () => {
+    await open("library");
+    const irs = store.tree!.get("root\\ir_list")!.value as string[];
+    expect(screen.getByTestId("mm-room-irs").textContent).toContain(`${irs.filter(Boolean).length} of ${irs.length} slots used`);
+    expect(screen.getByTestId("mm-room-models").textContent).toMatch(/Amp models.*slots used.*Drive models.*slots used/);
   });
 });
 

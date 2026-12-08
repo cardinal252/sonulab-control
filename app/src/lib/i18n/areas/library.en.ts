@@ -170,6 +170,7 @@ export const enLibrary = {
   "library.mm.libFoot": "These files are on this computer. An IR can be sent to an empty IR slot on the pedal (tried over USB only); sending models is not built yet. Only 48 kHz mono IRs are supported; the first 2048 samples are used, level-matched, as VoidX does.",
   "library.mm.pedalNote": "What the pedal holds now (read only). Sending an IR works; models, renaming and deleting are not built yet.",
   "library.mm.slotsUsed": "{used} of {total} slots used",
+  "library.mm.onThePedal": "On the pedal:",
   "library.mm.emptySlot": "Empty",
   "library.mm.notConnected": "Not connected",
   "library.mm.tagsFull": "Could not remember tags (browser storage is full).",

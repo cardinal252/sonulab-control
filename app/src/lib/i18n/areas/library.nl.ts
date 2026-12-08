@@ -171,6 +171,7 @@ export const nlLibrary: Record<keyof typeof enLibrary, string> = {
   "library.mm.libFoot": "Deze bestanden staan op deze computer. Een IR kan naar een leeg IR-slot op de pedal worden gestuurd (alleen via USB geprobeerd); modellen sturen is nog niet gebouwd. Alleen 48 kHz mono-IR's worden ondersteund; de eerste 2048 samples worden gebruikt, niveau-gecorrigeerd, zoals VoidX doet.",
   "library.mm.pedalNote": "Wat de pedal nu bevat (alleen lezen). Een IR sturen werkt; modellen, hernoemen en verwijderen zijn nog niet gebouwd.",
   "library.mm.slotsUsed": "{used} van {total} slots gebruikt",
+  "library.mm.onThePedal": "Op de pedaal:",
   "library.mm.emptySlot": "Leeg",
   "library.mm.notConnected": "Niet verbonden",
   "library.mm.tagsFull": "Kon de tags niet onthouden (de browseropslag is vol).",

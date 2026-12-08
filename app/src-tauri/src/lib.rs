@@ -6,6 +6,7 @@ mod device;
 mod diagnostics;
 mod discovery;
 mod export;
+mod meters;
 mod session;
 mod tone3000;
 mod tuner;
@@ -116,6 +117,7 @@ pub fn run() {
             tone3000::tone3000_library_delete,
             tone3000::tone3000_open_library,
             tone3000::tone3000_open_url,
+            meters::read_meters,
             updater::update_check,
             updater::update_download,
             updater::update_install,

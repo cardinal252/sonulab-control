@@ -2,7 +2,7 @@
   import { store } from "../lib/store.svelte";
   import { sourceLabel } from "../lib/api";
   import Diagnostics from "./Diagnostics.svelte";
-  import { SECTION_LABELS, settingLabel, groupNote, groupTitle, maskId, sectionLabel, settingsSections, type SettingsGroup } from "../lib/settings";
+  import { SECTION_LABELS, navEntries, settingLabel, groupNote, groupTitle, maskId, sectionLabel, settingsSections, type SettingsGroup } from "../lib/settings";
   import type { Node } from "../lib/model";
   import SettingsRow from "./SettingsRow.svelte";
   import MidiMap from "./MidiMap.svelte";
@@ -70,10 +70,9 @@
   </header>
   <div class="body">
     <nav aria-label={t("prefs.settings.sections")}>
-      {#each SECTION_LABELS as l, i (l)}
-        {#if l !== "Chain" || store.unconfirmedUi}
-        <button type="button" class:cur={store.settingsSection === i} aria-current={store.settingsSection === i ? "true" : undefined} onclick={() => (store.settingsSection = i)}>{sectionLabel(l)}</button>
-        {/if}
+      {#each navEntries(store.unconfirmedUi) as e (e.label)}
+        {#if e.heading}<div class="grp" data-testid="nav-group">{e.heading}</div>{/if}
+        <button type="button" class:cur={store.settingsSection === e.index} aria-current={store.settingsSection === e.index ? "true" : undefined} data-testid="nav-{e.index}" aria-describedby="nav-note-{e.index}" onclick={() => (store.settingsSection = e.index)}><span>{sectionLabel(e.label)}</span><small id="nav-note-{e.index}" aria-hidden="true">{e.note}</small></button>
       {/each}
       <button type="button" data-testid="nav-models" onclick={() => models.show("library")}>{t("prefs.settings.models")}</button>
     </nav>
@@ -253,8 +252,11 @@
   .ttl { flex: 1; text-align: center; font-size: 15px; font-weight: 600; }
   .body { flex: 1; display: flex; min-height: 0; }
   nav { width: 240px; flex: none; background: var(--color-sidebar); border-right: 1px solid var(--hairline); padding: 12px 8px; overflow: auto; }
-  nav button { width: 100%; min-height: var(--size-touch); display: flex; align-items: center; padding: 0 12px; border-radius: var(--radius-control); text-align: left; font-size: 14px; }
+  nav .grp { padding: 14px 12px 4px; font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
+  nav button { width: 100%; min-height: var(--size-touch); display: flex; flex-direction: column; align-items: flex-start; justify-content: center; padding: 6px 12px; border-radius: var(--radius-control); text-align: left; font-size: 14px; }
+  nav button small { font-size: 12px; color: var(--muted); }
   nav button.cur { background: var(--color-accent); color: var(--color-white); }
+  nav button.cur small { color: var(--color-white); opacity: 0.85; }
   main { flex: 1; min-width: 0; padding: 28px 40px; overflow: auto; display: flex; flex-direction: column; gap: 22px; }
   h1 { margin: 0; font-size: 28px; font-weight: 700; letter-spacing: -0.02em; }
   .col { max-width: 700px; display: flex; flex-direction: column; gap: 22px; }
@@ -325,6 +327,7 @@
     .body { flex-direction: column; }
     nav { width: auto; flex: none; display: flex; gap: 4px; padding: 6px 8px; border-right: 0; border-bottom: 1px solid var(--hairline); overflow-x: auto; overflow-y: hidden; }
     nav button { width: auto; flex: none; white-space: nowrap; }
+    nav .grp, nav button small { display: none; }
     main { padding: 16px 12px; }
     .side { width: auto; }
     .seg { max-width: 70%; }

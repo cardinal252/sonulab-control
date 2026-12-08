@@ -89,11 +89,12 @@ describe("connect screen", () => {
       install([
         { source: "usb", name: "StompStation PRO", address: "/dev/cu.usbmodem2101" },
         { source: "wifi", name: "voidx1A2B", address: "192.168.1.20:5555" },
-        { source: "ble", name: "StompStation PRO", address: null },
+        { source: "ble", name: "StompStation PRO", address: null, signal: -64 },
       ]);
       render(App);
       const list = await screen.findByTestId("found-list");
       const rows = within(list).getAllByTestId("connect-found");
+      expect(within(list).getAllByTestId("found-signal").map((e) => e.textContent)).toEqual(["Signal fair (-64 dBm)"]); // Bluetooth only
       expect(rows.map((b) => b.getAttribute("data-source"))).toEqual(["usb", "wifi", "ble"]);
       expect(list.textContent).toContain("USB cable");
       expect(list.textContent).toContain("Wi-Fi 192.168.1.20:5555");
@@ -301,6 +302,27 @@ describe("connected", () => {
     await waitFor(() => expect(dial.getAttribute("aria-valuenow")).toBe("1"));
     expect(before).not.toBe("1");
     store.setControlStyle("sliders");
+  });
+
+  it("summarises the loaded preset under the list: volume, tempo, LED colour and blocks", async () => {
+    await openDemo();
+    const sum = screen.getByTestId("preset-summary");
+    expect(within(sum).getByTestId("sum-level").textContent).toMatch(/dB/);
+    expect(within(sum).getByTestId("sum-tempo").textContent).toMatch(/BPM/);
+    expect(within(sum).getByTestId("sum-led").textContent).toMatch(/#[0-9A-F]{6}/);
+    expect(within(sum).getByTestId("sum-chain").querySelectorAll("li").length).toBeGreaterThan(3);
+    expect(sum.textContent).toMatch(/\d+ of \d+ on/);
+  });
+
+  it("shows input and output level meters in the top bar, and none for a channel the pedal does not report", async () => {
+    viewport.wide = true;
+    try {
+      await openDemo();
+      const m = await screen.findByTestId("level-meters");
+      expect(within(m).getAllByRole("meter")).toHaveLength(4);
+      await waitFor(() => expect(screen.getByTestId("meter-out1").getAttribute("aria-valuenow")).not.toBeNull());
+      expect(screen.getByTestId("meter-in2").getAttribute("data-zone")).toBe("none");
+    } finally { viewport.wide = false; }
   });
 
   it("remembers the sidebar per device and toggles it", async () => {
@@ -1527,8 +1549,12 @@ describe("settings view", () => {
   it("opens from the cog next to Tuner; Done returns; nav lists the eight sections", async () => {
     await open();
     expect(screen.getByTestId("settings-title").textContent).toBe("Input and output");
-    const items = within(screen.getByRole("navigation", { name: "Settings sections" })).getAllByRole("button").map((b) => b.textContent);
+    const items = within(screen.getByRole("navigation", { name: "Settings sections" })).getAllByRole("button").map((b) => b.querySelector("span")?.textContent ?? b.textContent);
     expect(items).toEqual(["Input and output", "Controllers", "MIDI", "Tuner", "Chain", "Device", "Theme", "About", "Models and IRs…"]);
+    // headings over the sections, and a one-line description under each name
+    expect(screen.getAllByTestId("nav-group").map((e) => e.textContent)).toEqual(["Sound", "Playing", "Your pedal", "This app"]);
+    expect(screen.getByTestId("nav-3").textContent).toContain("Reference pitch, hum filter");
+    expect(screen.getByRole("button", { name: "Tuner" }).getAttribute("aria-describedby")).toBe("nav-note-3");
     await fireEvent.click(screen.getByTestId("nav-models"));
     expect(await screen.findByText("My library")).toBeTruthy();
     await fireEvent.keyDown(window, { key: "Escape" });

@@ -228,8 +228,13 @@ fn the_start_screen_list_has_usb_then_the_network_then_bluetooth() {
     let list = discovered(
         vec!["/dev/ttyACM0".into()],
         vec![found],
-        vec!["StompStation".into()],
+        vec![stomp_core::ble::BleFound {
+            name: "StompStation".into(),
+            rssi: Some(-64),
+        }],
     );
+    let signals: Vec<_> = list.iter().map(|d| d.signal).collect();
+    assert_eq!(signals, [None, None, Some(-64)]);
     let seen: Vec<_> = list
         .iter()
         .map(|d| (d.source.as_str(), d.name.as_str(), d.address.as_deref()))

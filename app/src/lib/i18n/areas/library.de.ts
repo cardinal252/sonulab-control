@@ -171,6 +171,7 @@ export const deLibrary: Record<keyof typeof enLibrary, string> = {
   "library.mm.libFoot": "Diese Dateien liegen auf diesem Computer. Ein IR kann an einen freien IR-Platz auf dem Pedal gesendet werden (nur über USB getestet); das Senden von Modellen gibt es noch nicht. Unterstützt werden nur 48-kHz-Mono-IRs; die ersten 2048 Samples werden verwendet, pegelangepasst, wie es VoidX macht.",
   "library.mm.pedalNote": "Was das Pedal gerade enthält (nur lesend). Das Senden eines IRs funktioniert; Modelle, Umbenennen und Löschen gibt es noch nicht.",
   "library.mm.slotsUsed": "{used} von {total} Plätzen belegt",
+  "library.mm.onThePedal": "Auf dem Pedal:",
   "library.mm.emptySlot": "Leer",
   "library.mm.notConnected": "Nicht verbunden",
   "library.mm.tagsFull": "Tags konnten nicht gemerkt werden (der Browserspeicher ist voll).",

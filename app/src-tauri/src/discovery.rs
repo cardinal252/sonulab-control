@@ -10,6 +10,8 @@ pub(crate) struct Discovered {
     pub(crate) name: String,
     /// The port path (`usb`) or `ip:port` (`wifi`) to pass as `address`; none for Bluetooth.
     pub(crate) address: Option<String>,
+    /// Signal strength in dBm where the scan reports one (Bluetooth only); none otherwise.
+    pub(crate) signal: Option<i16>,
 }
 
 /// How long the network and Bluetooth scans listen.
@@ -27,7 +29,7 @@ pub(crate) fn scan_devices(bluetooth: bool) -> Vec<Discovered> {
     // Bluetooth is only scanned on request: the first scan makes macOS ask for permission.
     #[cfg(not(target_os = "android"))]
     let ble = bluetooth
-        .then(|| std::thread::spawn(|| stomp_core::ble::scan(SCAN_WAIT).unwrap_or_default()))
+        .then(|| std::thread::spawn(|| stomp_core::ble::scan_found(SCAN_WAIT).unwrap_or_default()))
         .map(|h| h.join().unwrap_or_default())
         .unwrap_or_default();
     #[cfg(target_os = "android")]
@@ -53,22 +55,25 @@ pub(crate) fn scan_devices(bluetooth: bool) -> Vec<Discovered> {
 pub(crate) fn discovered(
     ports: Vec<String>,
     wifi: Vec<stomp_core::net::Found>,
-    ble: Vec<String>,
+    ble: Vec<stomp_core::ble::BleFound>,
 ) -> Vec<Discovered> {
     let usb = ports.into_iter().map(|port| Discovered {
         source: "usb".into(),
         name: "StompStation PRO".into(),
         address: Some(port),
+        signal: None,
     });
     let net = wifi.into_iter().map(|f| Discovered {
         source: "wifi".into(),
         name: f.name,
         address: Some(f.address),
+        signal: None,
     });
-    let bt = ble.into_iter().map(|name| Discovered {
+    let bt = ble.into_iter().map(|f| Discovered {
         source: "ble".into(),
-        name,
+        name: f.name,
         address: None,
+        signal: f.rssi,
     });
     usb.chain(net).chain(bt).collect()
 }

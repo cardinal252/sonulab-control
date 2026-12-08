@@ -44,3 +44,9 @@ export function fastest(found: Discovered[]): Discovered | undefined {
   }
   return undefined;
 }
+
+/** Bluetooth signal strength in words: strong at -60 dBm or better, fair down to -75, weak below. */
+export type SignalLevel = "strong" | "fair" | "weak";
+export function signalLevel(dbm: number): SignalLevel {
+  return dbm >= -60 ? "strong" : dbm >= -75 ? "fair" : "weak";
+}

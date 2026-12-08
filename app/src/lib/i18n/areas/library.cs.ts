@@ -171,6 +171,7 @@ export const csLibrary: Record<keyof typeof enLibrary, string> = {
   "library.mm.libFoot": "Tyto soubory jsou v tomto počítači. IR lze odeslat do prázdného slotu IR v pedálu (vyzkoušeno jen přes USB); odesílání modelů zatím není hotové. Podporovány jsou jen mono IR 48 kHz; použije se prvních 2048 vzorků, s vyrovnanou hlasitostí, stejně jako ve VoidX.",
   "library.mm.pedalNote": "Co pedál právě obsahuje (jen pro čtení). Odesílání IR funguje; modely, přejmenování a mazání zatím nejsou hotové.",
   "library.mm.slotsUsed": "Využito slotů: {used} z {total}",
+  "library.mm.onThePedal": "Na pedálu:",
   "library.mm.emptySlot": "Prázdný",
   "library.mm.notConnected": "Nepřipojeno",
   "library.mm.tagsFull": "Štítky se nepodařilo uložit (úložiště prohlížeče je plné).",

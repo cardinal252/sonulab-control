@@ -4,6 +4,7 @@
   import { viewport } from "../lib/viewport.svelte";
   import { currentPreset, presetLabel, presetSlots } from "../lib/model";
   import { t } from "../lib/i18n.svelte";
+  import PresetSummary from "./PresetSummary.svelte";
   // Every slot, empty ones too (like VoidX); rev: the list changes when presets are reordered, created or deleted.
   const all = $derived.by(() => { void store.rev; return store.tree ? presetSlots(store.tree) : []; });
   const current = $derived.by(() => { void store.rev; return store.tree ? currentPreset(store.tree) : ""; });
@@ -123,6 +124,7 @@
       </li>
     {/each}
   </ol>
+  <PresetSummary />
   {#if picking}
     <div class="selbar" data-testid="select-bar">
       <span data-testid="select-count">{t("chrome.presets.selected", { count })}</span>

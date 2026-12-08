@@ -22,7 +22,7 @@ let demo: Tree | null = null;
 let demoBase = new Map<string, unknown>();
 
 /** A pedal the start screen found and how to reach it (`address` is the USB port path or the Wi-Fi `host:port`). */
-export interface Discovered { source: Exclude<Source, "sim">; name: string; address: string | null }
+export interface Discovered { source: Exclude<Source, "sim">; name: string; address: string | null; /** dBm where the scan reports it (Bluetooth only). */ signal?: number | null }
 
 /** Look for pedals over USB and on the network, and over Bluetooth when `bluetooth` is set (the first
  * Bluetooth scan makes the system ask for permission, so it is only done on request). Empty in the browser build. */
@@ -478,3 +478,13 @@ export async function bridgeStart(exclude: string[], rules: BridgeRuleDto[], on:
 }
 export const bridgeSetRules = (rules: BridgeRuleDto[]) => (inTauri() ? invoke<void>("bridge_set_rules", { rules }) : Promise.resolve());
 export const bridgeStop = () => (inTauri() ? invoke<void>("bridge_stop") : Promise.resolve());
+
+/** Peak levels in dB per channel (-110 is silence); `null` where the pedal reports nothing for a channel. */
+export interface Meters { inputs: (number | null)[]; outputs: (number | null)[] }
+
+/** One read of the pedal's level meters. The browser demo has no pedal, so it returns a slow made-up signal. */
+export async function readMeters(now = Date.now()): Promise<Meters> {
+  if (inTauri()) return invoke<Meters>("read_meters");
+  const wave = (t: number, f: number, lo: number, hi: number) => lo + (hi - lo) * (0.5 + 0.5 * Math.sin((2 * Math.PI * t * f) / 1000));
+  return { inputs: [wave(now, 0.7, -40, -8), null], outputs: [wave(now, 0.5, -34, -4), wave(now, 0.43, -36, -5)] };
+}
