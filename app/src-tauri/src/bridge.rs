@@ -13,14 +13,15 @@
 //! are told apart by their MIDI channel (a merged or chained port works the same way). Two controllers on the same
 //! channel and CC cannot be separated, and a message does not say which port it came from.
 
+use crate::session::Session;
 use crate::{write_many_in, AppState, ValueChange};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Condvar, Mutex};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
-use stomp_core::{parse_cc, rule_value, validate_rule, BridgeRule};
+use stomp_core::bridge_queue::{BridgeOut, BridgeTarget, Shared as CoreShared};
+use stomp_core::{validate_rule, BridgeRule, MidiEvent, MidiParser, Trigger};
 use tauri::{AppHandle, Emitter, Manager, Runtime};
 
 /// The shortest gap between two rounds of writes (the sliders send at most one write per 40 ms): a fast knob sweep
@@ -34,22 +35,42 @@ const ERROR_EVERY: Duration = Duration::from_secs(1);
 #[derive(Deserialize, Debug, Clone)]
 pub struct RuleDto {
     pub channel: Option<u8>,
+    /// The CC number, or the note or 14-bit controller number for those kinds (unused for pitch bend and pressure).
+    #[serde(default, alias = "number")]
     pub cc: u8,
+    /// What the rule listens for: `cc` (the default, and what older screens send), `cc14`, `note`, `pitchbend`
+    /// or `pressure`.
+    #[serde(default)]
+    pub kind: Option<String>,
     pub target: String,
     pub min: f64,
     pub max: f64,
 }
 
-impl From<RuleDto> for BridgeRule {
-    fn from(r: RuleDto) -> Self {
-        BridgeRule {
+impl TryFrom<RuleDto> for BridgeRule {
+    type Error = String;
+
+    fn try_from(r: RuleDto) -> Result<Self, String> {
+        let trigger = match r.kind.as_deref() {
+            None | Some("cc") => Trigger::Cc(r.cc),
+            Some("cc14") => Trigger::Cc14(r.cc),
+            Some("note") => Trigger::Note(r.cc),
+            Some("pitchbend") => Trigger::PitchBend,
+            Some("pressure") => Trigger::ChannelPressure,
+            Some(other) => return Err(format!("unknown rule kind {other:?}")),
+        };
+        Ok(BridgeRule {
             channel: r.channel,
-            cc: r.cc,
+            trigger,
             target: r.target,
             min: r.min,
             max: r.max,
-        }
+        })
     }
+}
+
+fn rules_from(dtos: Vec<RuleDto>) -> Result<Vec<BridgeRule>, String> {
+    dtos.into_iter().map(BridgeRule::try_from).collect()
 }
 
 #[derive(Serialize, Debug, Clone, PartialEq)]
@@ -65,146 +86,82 @@ pub enum Out {
     Error(String),
 }
 
-/// A queued value: the rule that produced it and the CC value.
-type Queued = (Arc<BridgeRule>, u8);
-
-/// A rule with its target shared, so queuing a CC costs two reference counts and no allocation.
-struct Rule {
-    rule: Arc<BridgeRule>,
-    target: Arc<str>,
-}
-
+/// The queue itself lives in the core crate (so a program on the pedal can use it too); this adds the app's
+/// types around it: the session as the thing written to, and the screen's own `Out`.
 #[derive(Default)]
 pub struct Shared {
-    rules: Mutex<Vec<Rule>>,
-    /// The latest value per target waiting to be written, with the rule that produced it.
-    pending: Mutex<HashMap<Arc<str>, Queued>>,
-    /// The latest control change seen, for the screen's monitor and Learn.
-    seen: Mutex<Option<MidiSeen>>,
-    /// Set when a CC arrives; the worker sleeps on it instead of waking up on a timer.
-    work: Mutex<bool>,
-    wake: Condvar,
+    inner: CoreShared,
+}
+
+/// The session, locked for one flush: the tree rules are checked against and the place a batch is written.
+struct Locked<'a>(std::sync::MutexGuard<'a, Option<Session>>);
+
+impl BridgeTarget for Locked<'_> {
+    type Change = ValueChange;
+
+    fn tree(&self) -> Result<&stomp_core::Tree, String> {
+        match self.0.as_ref() {
+            None => Err("not connected".to_string()),
+            // A link that already failed is not tried again: every attempt would block until the transport
+            // times out, with the session locked for everything else.
+            Some(s) if s.broken => Err("the pedal is not responding".to_string()),
+            Some(s) => Ok(&s.tree),
+        }
+    }
+
+    fn write(&mut self, batch: &[(String, Value)]) -> Vec<Result<ValueChange, String>> {
+        write_many_in(self.0.as_mut(), batch)
+    }
 }
 
 impl Shared {
     pub fn set_rules(&self, rules: Vec<BridgeRule>) {
-        if let Ok(mut r) = self.rules.lock() {
-            *r = rules
-                .into_iter()
-                .map(|rule| Rule {
-                    target: Arc::from(rule.target.as_str()),
-                    rule: Arc::new(rule),
-                })
-                .collect();
-        }
-        self.clear();
+        self.inner.set_rules(rules);
     }
 
     /// Sleep until a CC arrives (or `timeout` passes, or [`Shared::wake_up`]); false when it timed out idle.
     pub fn wait_for_work(&self, timeout: Duration) -> bool {
-        let Ok(mut work) = self.work.lock() else {
-            return false;
-        };
-        if !*work {
-            work = match self.wake.wait_timeout_while(work, timeout, |w| !*w) {
-                Ok((w, _)) => w,
-                Err(_) => return false,
-            };
-        }
-        std::mem::take(&mut *work)
+        self.inner.wait_for_work(timeout)
     }
 
     /// Wake the worker now (the bridge was stopped or replaced).
     pub fn wake_up(&self) {
-        if let Ok(mut w) = self.work.lock() {
-            *w = true;
-        }
-        self.wake.notify_all();
+        self.inner.wake_up();
     }
 
-    /// Called for every MIDI message from the port; cheap, takes no session lock.
+    /// Called for every event read from a port; cheap, takes no session lock.
+    pub fn on_event(&self, ev: &MidiEvent) {
+        self.inner.on_event(ev);
+    }
+
+    /// One whole MIDI message with no state kept between calls (a port that hands over whole messages and a
+    /// connection that has no running status to carry; a live connection uses its own `MidiParser`).
+    #[cfg(test)]
     pub fn on_message(&self, msg: &[u8]) {
-        let Some((channel, cc, value)) = parse_cc(msg) else {
-            return;
-        };
-        if let Ok(mut s) = self.seen.lock() {
-            *s = Some(MidiSeen { channel, cc, value });
+        for ev in MidiParser::new().feed_all(msg) {
+            self.on_event(&ev);
         }
-        let (Ok(rules), Ok(mut pending)) = (self.rules.lock(), self.pending.lock()) else {
-            return;
-        };
-        for r in rules.iter().filter(|r| r.rule.matches(channel, cc)) {
-            pending.insert(r.target.clone(), (r.rule.clone(), value));
-        }
-        drop((rules, pending));
-        self.wake_up(); // also for a CC no rule uses: the monitor and Learn show it
     }
 
     /// Drop what has not been written yet (the app switched preset: those values belonged to the old sound).
     pub fn clear(&self) {
-        if let Ok(mut p) = self.pending.lock() {
-            p.clear();
-        }
+        self.inner.clear();
     }
 
     /// Write what is pending and report it. A rule is checked against the live tree again at write time.
     pub fn flush(&self, state: &AppState, emit: &mut dyn FnMut(Out)) {
-        if let Some(s) = self.seen.lock().ok().and_then(|mut s| s.take()) {
-            emit(Out::Seen(s));
-        }
-        let pending: Vec<(Arc<str>, Queued)> = match self.pending.lock() {
-            Ok(mut p) if !p.is_empty() => p.drain().collect(),
-            _ => return,
-        };
-        let Ok(mut guard) = state.0.lock() else {
+        let Ok(guard) = state.0.lock() else {
             return;
         };
-        let mut problem = None;
-        // Work out every value first, then send them all together: one message (and one wait for the pedal's
-        // answer) for a whole sweep instead of one per parameter.
-        let mut batch: Vec<(String, Value)> = Vec::new();
-        for (target, (rule, v)) in pending {
-            let value = match guard.as_ref() {
-                None => Err("not connected".to_string()),
-                // A link that already failed is not tried again: every attempt would block until the
-                // transport times out, with the session locked for everything else.
-                Some(s) if s.broken => Err("the pedal is not responding".to_string()),
-                Some(s) => rule_value(&s.tree, &rule, v).map_err(|e| e.to_string()),
-            };
-            match value {
-                // The pedal already has this value: nothing to send.
-                Ok(value)
-                    if guard
-                        .as_ref()
-                        .is_some_and(|s| same_value(&s.tree, &target, &value)) => {}
-                Ok(value) => batch.push((target.to_string(), value)),
-                Err(e) => problem = Some(e),
-            }
-        }
-        let mut done = Vec::new();
-        if !batch.is_empty() {
-            for r in write_many_in(guard.as_mut(), &batch) {
-                match r {
-                    Ok(c) => done.push(c),
-                    Err(e) => problem = Some(e),
-                }
-            }
-        }
-        if !done.is_empty() {
-            emit(Out::Changes(done));
-        }
-        if let Some(e) = problem {
-            emit(Out::Error(e));
-        }
-    }
-}
-
-/// Is `value` what the tree already holds at `path`? Numbers compare as numbers (`1` and `1.0` are the same).
-fn same_value(tree: &stomp_core::Tree, path: &str, value: &Value) -> bool {
-    match (tree.get(path).map(|n| &n.value), value) {
-        (Some(Value::Number(a)), Value::Number(b)) => a.as_f64() == b.as_f64(),
-        (Some(have), want) => have == want,
-        (None, _) => false,
+        self.inner.flush(&mut Locked(guard), &mut |o| match o {
+            BridgeOut::Changes(c) => emit(Out::Changes(c)),
+            BridgeOut::Seen(s) => emit(Out::Seen(MidiSeen {
+                channel: s.channel,
+                cc: s.cc,
+                value: s.value,
+            })),
+            BridgeOut::Error(e) => emit(Out::Error(e)),
+        });
     }
 }
 
@@ -259,16 +216,28 @@ fn input_names() -> Result<Vec<String>, String> {
 #[cfg(not(target_os = "android"))]
 fn connect_at(index: usize, name: &str, shared: Arc<Shared>) -> Result<Conn, String> {
     let mut m = midir::MidiInput::new("stompstation-control").map_err(|e| e.to_string())?;
-    m.ignore(midir::Ignore::All);
+    // Clock and active sensing are of no use to a rule; everything else, System Exclusive included, is read.
+    m.ignore(midir::Ignore::TimeAndActiveSense);
     let p = m
         .ports()
         .into_iter()
         .nth(index)
         .filter(|p| m.port_name(p).is_ok_and(|n| n == name))
         .ok_or_else(|| format!("MIDI input {name:?} not found"))?;
-    m.connect(&p, "bridge", move |_, msg, _| shared.on_message(msg), ())
-        .map(|c| Box::new(c) as Conn)
-        .map_err(|e| e.to_string())
+    // Each port has its own parser: running status belongs to one cable, not to the merged stream.
+    let mut parser = MidiParser::new();
+    m.connect(
+        &p,
+        "bridge",
+        move |_, msg, _| {
+            for ev in parser.feed_all(msg) {
+                shared.on_event(&ev);
+            }
+        },
+        (),
+    )
+    .map(|c| Box::new(c) as Conn)
+    .map_err(|e| e.to_string())
 }
 
 /// Open the first port with this name (tests).
@@ -425,7 +394,7 @@ pub async fn bridge_start<R: Runtime>(
     app: AppHandle<R>,
 ) -> Result<Vec<String>, String> {
     tauri::async_runtime::spawn_blocking(move || {
-        let rules: Vec<BridgeRule> = rules.into_iter().map(Into::into).collect();
+        let rules = rules_from(rules)?;
         let b = app.state::<BridgeState>();
         let started = start_in(
             &app.state::<AppState>(),
@@ -454,7 +423,7 @@ pub async fn bridge_set_rules<R: Runtime>(
     app: AppHandle<R>,
 ) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || {
-        let rules: Vec<BridgeRule> = rules.into_iter().map(Into::into).collect();
+        let rules = rules_from(rules)?;
         set_rules_in(&app.state::<AppState>(), &app.state::<BridgeState>(), rules)
     })
     .await
@@ -490,13 +459,7 @@ mod tests {
     }
 
     fn rule(cc: u8, target: &str, min: f64, max: f64) -> BridgeRule {
-        BridgeRule {
-            channel: Some(1),
-            cc,
-            target: target.into(),
-            min,
-            max,
-        }
+        BridgeRule::cc(Some(1), cc, target, min, max)
     }
 
     fn run(shared: &Shared, st: &AppState) -> Vec<Out> {
@@ -856,6 +819,7 @@ mod tests {
         let dto = |target: &str| RuleDto {
             channel: None,
             cc: 40,
+            kind: None,
             target: target.into(),
             min: 0.0,
             max: 100.0,
@@ -881,17 +845,18 @@ mod tests {
 
     #[test]
     fn rules_from_the_screen_keep_every_field() {
-        let r: BridgeRule = RuleDto {
+        let r = BridgeRule::try_from(RuleDto {
             channel: Some(3),
             cc: 7,
+            kind: None,
             target: "root\\x".into(),
             min: 1.0,
             max: 9.0,
-        }
-        .into();
+        })
+        .unwrap();
         assert_eq!(
-            (r.channel, r.cc, r.target.as_str()),
-            (Some(3), 7, "root\\x")
+            (r.channel, r.trigger, r.target.as_str()),
+            (Some(3), Trigger::Cc(7), "root\\x")
         );
         assert_eq!((r.min, r.max), (1.0, 9.0));
         let dto: RuleDto = serde_json::from_value(
@@ -899,6 +864,63 @@ mod tests {
         )
         .unwrap();
         assert!(dto.channel.is_none());
+        assert!(dto.kind.is_none());
+    }
+
+    #[test]
+    fn a_rule_from_the_screen_can_name_what_it_listens_for() {
+        let from = |v: Value| BridgeRule::try_from(serde_json::from_value::<RuleDto>(v).unwrap());
+        let kind = |k: &str| {
+            from(json!({"channel": 2, "number": 9, "kind": k, "target": "t", "min": 0, "max": 100}))
+                .map(|r| r.trigger)
+        };
+        assert_eq!(kind("cc"), Ok(Trigger::Cc(9)));
+        assert_eq!(kind("cc14"), Ok(Trigger::Cc14(9)));
+        assert_eq!(kind("note"), Ok(Trigger::Note(9)));
+        assert_eq!(kind("pitchbend"), Ok(Trigger::PitchBend));
+        assert_eq!(kind("pressure"), Ok(Trigger::ChannelPressure));
+        assert!(kind("sysex").is_err());
+        // a screen that sends no kind still means a control change
+        assert_eq!(
+            from(json!({"channel": null, "cc": 5, "target": "t", "min": 0, "max": 1}))
+                .unwrap()
+                .trigger,
+            Trigger::Cc(5)
+        );
+        assert!(rules_from(vec![]).unwrap().is_empty());
+    }
+
+    #[test]
+    fn notes_and_pitch_bend_from_a_port_reach_their_rules_and_running_status_is_per_connection() {
+        let shared = Shared::default();
+        shared.set_rules(vec![
+            BridgeRule {
+                channel: None,
+                trigger: Trigger::PitchBend,
+                target: "root\\app\\reverb\\mix".into(),
+                min: 0.0,
+                max: 100.0,
+            },
+            BridgeRule {
+                channel: None,
+                trigger: Trigger::Note(60),
+                target: "root\\app\\delay\\fdbk".into(),
+                min: 0.0,
+                max: 100.0,
+            },
+        ]);
+        let st = state(true);
+        // one connection's bytes arrive in slices, with running status for the second note
+        let mut parser = MidiParser::new();
+        for chunk in [&[0xE0u8, 0x7F][..], &[0x7F, 0x90, 60], &[127]] {
+            for ev in parser.feed_all(chunk) {
+                shared.on_event(&ev);
+            }
+        }
+        let out = run(&shared, &st);
+        assert!(out
+            .iter()
+            .any(|o| matches!(o, Out::Changes(c) if c.len() == 2)));
     }
 
     #[test]
