@@ -635,7 +635,7 @@ fn editing_lock_and_session_helpers() {
 }
 
 fn state_with_session() -> AppState {
-    AppState(Mutex::new(Some(session())))
+    AppState::from(Mutex::new(Some(session())))
 }
 
 #[test]

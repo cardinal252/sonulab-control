@@ -287,7 +287,30 @@ class AppStore {
   switching = $state<Transport | null>(null);
   supportedSources = $state<string[]>(["usb", "ble", "wifi"]);
 
+  /** The connect in flight, so a second request waits for it instead of opening a second link. */
+  #connecting: Promise<void> | null = null;
+  /** Changes on every disconnect: a connect that finishes under an older value was cancelled. */
+  #epoch = 0;
+
   async connect(source: api.Source, address?: string) {
+    let waited = false;
+    while (this.#connecting) {
+      waited = true;
+      await this.#connecting.catch(() => {});
+    }
+    if (waited && this.tree) return; // the request we waited for already connected
+    // (Connecting again while connected is deliberate: switching transport does it.)
+    const task = this.#connectOnce(source, address);
+    this.#connecting = task;
+    try {
+      await task;
+    } finally {
+      if (this.#connecting === task) this.#connecting = null;
+    }
+  }
+
+  async #connectOnce(source: api.Source, address?: string) {
+    const epoch = this.#epoch;
     this.#connAddress = address;
     this.status = "connecting";
     this.connectingSource = source;
@@ -307,6 +330,7 @@ class AppStore {
       .catch(() => () => {});
     try {
       const snap = await api.connect(source, address);
+      if (epoch !== this.#epoch) return; // disconnected while connecting: do not bring it back
       const tree = new Tree(snap.nodes);
       this.source = snap.source;
       this.name = snap.name;
@@ -322,13 +346,16 @@ class AppStore {
       this.status = "connected";
       this.#startPolling();
     } catch (e) {
+      if (epoch !== this.#epoch) return; // cancelled by a disconnect: nothing to report
       this.status = "idle";
       this.error = e instanceof Error ? e.message : String(e);
     } finally {
       off();
-      this.connectingSource = null;
-      this.connectStage = "";
-      this.connectBytes = 0;
+      if (epoch === this.#epoch) {
+        this.connectingSource = null;
+        this.connectStage = "";
+        this.connectBytes = 0;
+      }
     }
   }
 
@@ -374,6 +401,7 @@ class AppStore {
   }
 
   async disconnect() {
+    this.#epoch++;
     this.#stopPolling();
     this.#clearPending();
     this.editing = false;

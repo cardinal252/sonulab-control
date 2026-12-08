@@ -68,9 +68,8 @@ pub fn run() {
             ) {
                 let app = window.app_handle();
                 app.state::<TunerPoll>().0.fetch_add(1, Ordering::SeqCst);
-                if let Ok(mut g) = app.state::<AppState>().0.lock() {
-                    tuner_off_in(g.as_mut());
-                };
+                // Never wait for the device lock on the window thread: a stuck request would freeze the close.
+                let _ = disconnect_in(&app.state::<AppState>());
             }
         })
         .invoke_handler(tauri::generate_handler![
@@ -137,3 +136,6 @@ mod tests;
 
 #[cfg(test)]
 mod command_tests;
+
+#[cfg(test)]
+mod lifecycle_proof_tests;
