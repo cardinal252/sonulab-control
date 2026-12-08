@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.9.6 - 2026-12-08
+
+### Changed
+- **Backups mute the pedal.** A whole-pedal backup, or exporting chosen presets, sets the global volume to its minimum while it steps through the presets and puts it back afterwards (also if the backup fails or is cancelled). If putting it back fails the app says the pedal may still be muted. Tested against the simulator only; not tried on a real pedal.
+
+### Fixed
+- **The app stopped following the pedal.** The pedal gives each change to whichever read arrives first, whatever path it names, and the app's level-meter reads (every 150 ms over USB) took changes before the main refresh could see them, so a knob or block moved on the pedal showed late or never (the app could end up on an old value). The meter read now reads the app's values first in the same request and applies what it finds. Found by reading the real pedal over USB (a meter read first hid the change, a `root\\app` read first returned it) and covered by a store test; after the fix the app followed the volume knob on a real pedal over USB (the user checked); not tried over Bluetooth or Wi-Fi, nor a block switched on and off from the pedal or the iPad.
+
 ## 0.9.5 - 2026-12-08
 
 ### Fixed

@@ -42,6 +42,11 @@ This is the browser build, which only offers the demo; the desktop and iPad apps
 
 Building from source, running the tests and the command-line tool are covered in [docs/development.md](docs/development.md).
 
+## New in 0.9.6
+
+- **The app follows the pedal again.** The level meters were taking changes made on the pedal before the app could see them, so a knob could show late or stay on an old value. Checked on a real pedal over USB with the volume knob; Bluetooth and Wi-Fi not tried.
+- **Backups mute the pedal** while they step through the presets and put the volume back afterwards ([presets and Library](docs/guide/presets-library.md)). Simulator only so far; not tried on a pedal.
+
 ## New in 0.9.5
 
 - **Pedal changes no longer get lost** while the app is busy: a block switched on or off on the pedal at that moment now shows up on the next refresh. Update banner shown while connected too. Unverified on a real pedal.
