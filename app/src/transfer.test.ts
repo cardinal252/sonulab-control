@@ -99,3 +99,21 @@ describe("store import and export", () => {
     expect(store.setlists.lists).toHaveLength(0);
   });
 });
+
+describe("bridge rule kinds", () => {
+  const base = { channel: null, cc: 5, target: "root\\app\\reverb\\mix", min: 0, max: 100 };
+  it("writes a kind only when it is not a plain control change, so older files are unchanged", () => {
+    const out = JSON.parse(serializeBridgeRules([{ ...base }, { ...base, kind: "cc" }, { ...base, kind: "note" }]));
+    expect(out.rules.map((r: { kind?: string }) => r.kind)).toEqual([undefined, undefined, "note"]);
+  });
+  it("reads a kind back, drops an unknown one, and refuses a 14-bit controller above 31", () => {
+    const file = (rules: object[]) => JSON.stringify({ format: "stompstation-bridge-rules", version: 1, rules });
+    const got = parseBridgeRules(file([{ ...base, kind: "pitchbend" }, { ...base, kind: "sysex" }, { ...base, cc: 40, kind: "cc14" }, { ...base, cc: 4, kind: "cc14" }]));
+    expect(got.map((r) => [r.kind, r.cc])).toEqual([["pitchbend", 5], [undefined, 5], ["cc14", 4]]);
+  });
+  it("does not merge a note rule into a control change rule with the same number", () => {
+    const { rules, added } = mergeBridgeRules([{ ...base }], [{ ...base, kind: "note" }, { ...base, kind: "cc" }]);
+    expect(added).toBe(1);
+    expect(rules[1].kind).toBe("note");
+  });
+});

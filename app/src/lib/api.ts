@@ -448,7 +448,7 @@ export async function saveTextFile(fileName: string, text: string): Promise<stri
 }
 
 export interface MidiSeen { channel: number; cc: number; value: number }
-export interface BridgeRuleDto { channel: number | null; cc: number; target: string; min: number; max: number }
+export interface BridgeRuleDto { channel: number | null; cc: number; kind?: string; target: string; min: number; max: number }
 
 /** MIDI input ports of this computer (desktop app only). */
 export async function bridgePorts(): Promise<string[]> {

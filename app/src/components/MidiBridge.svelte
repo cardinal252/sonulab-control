@@ -5,6 +5,7 @@
   import { bridgeTargets } from "../lib/midimap";
   import { TRANSFER_MAX_BYTES } from "../lib/transfer";
   import { t } from "../lib/i18n.svelte";
+  import { BRIDGE_KINDS, isBridgeKind, type BridgeKind } from "../lib/prefs";
   const desktop = inTauri();
   let ports = $state<string[]>([]);
   let portError = $state("");
@@ -61,8 +62,14 @@
         <div class="row" data-testid="bridge-rule">
           <label class="num ed">{t("prefs.bridge.ch")} <input type="number" min="1" max="16" aria-label={t("prefs.bridge.channelAria")} value={r.channel ?? ""} placeholder={t("prefs.bridge.any")}
             onchange={(e) => set(i, { channel: e.currentTarget.value === "" ? null : Number(e.currentTarget.value) })} /></label>
-          <label class="num ed">CC <input type="number" min="0" max="127" aria-label={t("prefs.bridge.ccAria")} data-testid="bridge-cc" value={r.cc} onchange={(e) => set(i, { cc: Number(e.currentTarget.value) })} /></label>
-          <button type="button" data-testid="bridge-learn" disabled={!store.bridgeOn} onclick={() => (store.bridgeLearn = store.bridgeLearn === i ? null : i)}>{store.bridgeLearn === i ? t("prefs.bridge.listening") : t("prefs.bridge.learn")}</button>
+          <select class="kind" aria-label={t("prefs.bridge.kindAria")} data-testid="bridge-kind" value={r.kind ?? "cc"}
+            onchange={(e) => { const v = e.currentTarget.value; const kind: BridgeKind = isBridgeKind(v) ? v : "cc"; set(i, { kind: kind === "cc" ? undefined : kind, ...(kind === "cc14" && r.cc > 31 ? { cc: 1 } : {}) }); }}>
+            {#each BRIDGE_KINDS as k (k)}<option value={k}>{t(`prefs.bridge.kind.${k}`)}</option>{/each}
+          </select>
+          {#if (r.kind ?? "cc") !== "pitchbend" && (r.kind ?? "cc") !== "pressure"}
+            <label class="num ed"><input type="number" min="0" max={r.kind === "cc14" ? 31 : 127} aria-label={(r.kind ?? "cc") === "cc" ? t("prefs.bridge.ccAria") : t("prefs.bridge.numberAria")} data-testid="bridge-cc" value={r.cc} onchange={(e) => set(i, { cc: Number(e.currentTarget.value) })} /></label>
+          {/if}
+          <button type="button" data-testid="bridge-learn" disabled={!store.bridgeOn || (r.kind ?? "cc") !== "cc"} onclick={() => (store.bridgeLearn = store.bridgeLearn === i ? null : i)}>{store.bridgeLearn === i ? t("prefs.bridge.listening") : t("prefs.bridge.learn")}</button>
           <select aria-label={t("prefs.bridge.parameter")} data-testid="bridge-target" value={r.target} onchange={(e) => set(i, { target: e.currentTarget.value })}>
             <option value="">{t("prefs.bridge.chooseParam")}</option>
             {#if r.target && !targets.some((x) => x.path === r.target)}<option value={r.target}>{label(r.target)}</option>{/if}
@@ -93,6 +100,7 @@
   .grow { flex: 1; }
   .chk { width: auto; min-height: 0; }
   input { width: 56px; min-height: 30px; padding: 0 6px; border: 0; border-radius: var(--radius-control); background: var(--fill); color: inherit; font: inherit; }
+  select.kind { flex: none; }
   select { flex: 1; min-width: 0; min-height: 36px; padding: 0 8px; border: 0; border-radius: var(--radius-control); background: var(--fill); color: inherit; font: inherit; }
   button { min-height: 36px; padding: 0 14px; border: 0; border-radius: var(--radius-control); background: var(--fill); color: inherit; font: inherit; }
   button:disabled { opacity: 0.5; }

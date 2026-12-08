@@ -3,7 +3,7 @@
 // something to trust, so every field is validated and unknown fields are dropped.
 import { SONG_NOTE_MAX, newSetlist, type Setlist, type SetlistItem } from "./library";
 import { PDF_MAX_BYTES } from "./pdfstore";
-import type { BridgeRule } from "./prefs";
+import { isBridgeKind, type BridgeRule } from "./prefs";
 
 const BRIDGE_FORMAT = "stompstation-bridge-rules";
 const SETLIST_FORMAT = "stompstation-setlists";
@@ -34,7 +34,8 @@ export const setlistsFileName = (names: string[]) =>
 // ---- MIDI bridge rules ----
 /** The rules only: the MIDI port is a name that differs from device to device, so it stays behind. */
 export function serializeBridgeRules(rules: BridgeRule[]): string {
-  const clean = rules.map((r) => ({ channel: r.channel, cc: r.cc, target: r.target, min: r.min, max: r.max }));
+  // `kind` is written only when it is not a plain control change, so files from before it existed are unchanged.
+  const clean = rules.map((r) => ({ channel: r.channel, cc: r.cc, ...(r.kind && r.kind !== "cc" ? { kind: r.kind } : {}), target: r.target, min: r.min, max: r.max }));
   return JSON.stringify({ format: BRIDGE_FORMAT, version: 1, rules: clean }, null, 2) + "\n";
 }
 
@@ -45,17 +46,19 @@ export function parseBridgeRules(text: string): BridgeRule[] {
   const out: BridgeRule[] = [];
   for (const r of o.rules.slice(0, MAX_RULES) as Record<string, unknown>[]) {
     if (!r || typeof r !== "object" || !Number.isInteger(r.cc) || (r.cc as number) < 0 || (r.cc as number) > 127) continue;
+    const kind = isBridgeKind(r.kind) && r.kind !== "cc" ? r.kind : undefined;
+    if (kind === "cc14" && (r.cc as number) > 31) continue;
     if (typeof r.target !== "string" || r.target.length > 200 || !Number.isFinite(Number(r.min)) || !Number.isFinite(Number(r.max))) continue;
     const ch = r.channel;
     out.push({
       channel: Number.isInteger(ch) && (ch as number) >= 1 && (ch as number) <= 16 ? (ch as number) : null,
-      cc: r.cc as number, target: r.target, min: clamp(r.min, 0, 100), max: clamp(r.max, 0, 100),
+      cc: r.cc as number, ...(kind ? { kind } : {}), target: r.target, min: clamp(r.min, 0, 100), max: clamp(r.max, 0, 100),
     });
   }
   return out;
 }
 
-const same = (a: BridgeRule, b: BridgeRule) => a.channel === b.channel && a.cc === b.cc && a.target === b.target && a.min === b.min && a.max === b.max;
+const same = (a: BridgeRule, b: BridgeRule) => a.channel === b.channel && a.cc === b.cc && (a.kind ?? "cc") === (b.kind ?? "cc") && a.target === b.target && a.min === b.min && a.max === b.max;
 /** Imported rules after the ones already there; an identical rule is not added twice. */
 export function mergeBridgeRules(have: BridgeRule[], incoming: BridgeRule[]): { rules: BridgeRule[]; added: number } {
   const rules = [...have];

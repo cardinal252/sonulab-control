@@ -89,12 +89,16 @@ export const loadChainView = (): ChainView => (get("stomp.chainview") === "faces
 export const saveChainView = (v: ChainView) => set("stomp.chainview", v);
 
 /** MIDI bridge: the rules and the input ports switched off are remembered on this computer (never sent to the pedal). Every other port is listened on. */
-export interface BridgeRule { channel: number | null; cc: number; target: string; min: number; max: number }
+/** What a rule listens for. A missing kind means a control change (what every rule was before this existed). */
+export const BRIDGE_KINDS = ["cc", "cc14", "note", "pitchbend", "pressure"] as const;
+export type BridgeKind = (typeof BRIDGE_KINDS)[number];
+export const isBridgeKind = (v: unknown): v is BridgeKind => (BRIDGE_KINDS as readonly unknown[]).includes(v);
+export interface BridgeRule { channel: number | null; cc: number; kind?: BridgeKind; target: string; min: number; max: number }
 export interface BridgePrefs { off: string[]; rules: BridgeRule[] }
 export const loadBridge = (): BridgePrefs => {
   try {
     const v = JSON.parse(get("stomp.bridge") ?? "null");
-    const rules = Array.isArray(v?.rules) ? v.rules.filter((r: BridgeRule) => Number.isInteger(r?.cc) && typeof r?.target === "string" && Number.isFinite(r?.min) && Number.isFinite(r?.max)) : [];
+    const rules = Array.isArray(v?.rules) ? v.rules.filter((r: BridgeRule) => Number.isInteger(r?.cc) && typeof r?.target === "string" && Number.isFinite(r?.min) && Number.isFinite(r?.max)).map((r: BridgeRule) => (isBridgeKind(r.kind) ? r : { ...r, kind: undefined })) : [];
     const off = Array.isArray(v?.off) ? v.off.filter((n: unknown) => typeof n === "string") : [];
     return { off, rules };
   } catch { return { off: [], rules: [] }; }

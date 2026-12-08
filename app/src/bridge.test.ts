@@ -91,7 +91,7 @@ describe("in the desktop app", () => {
     expect(store.bridgeRules[0].channel).toBeNull();
     await fireEvent.change(screen.getByTestId("bridge-cc"), { target: { value: "74" } });
     expect(store.bridgeRules[0].cc).toBe(74);
-    const targets = row.querySelector("select") as HTMLSelectElement;
+    const targets = screen.getByTestId("bridge-target") as HTMLSelectElement;
     const path = Array.from(targets.options).find((o) => o.value)!.value;
     await fireEvent.change(targets, { target: { value: path } });
     expect(store.bridgeRules[0].target).toBe(path);
@@ -101,6 +101,29 @@ describe("in the desktop app", () => {
     expect(JSON.parse(localStorage.getItem("stomp.bridge")!).rules[0]).toMatchObject({ cc: 74, min: 10, max: 90 });
     await fireEvent.click(screen.getByLabelText("Remove rule"));
     expect(store.bridgeRules).toEqual([]);
+  });
+
+  it("lets a rule listen for a note, a 14-bit controller, pitch bend or pressure", async () => {
+    vi.spyOn(api, "bridgePorts").mockResolvedValue(["P"]);
+    render(MidiBridge);
+    await fireEvent.click(screen.getByTestId("bridge-add"));
+    const kind = screen.getByTestId("bridge-kind") as HTMLSelectElement;
+    expect(kind.value).toBe("cc");
+    await fireEvent.change(screen.getByTestId("bridge-cc"), { target: { value: "74" } });
+    await fireEvent.change(kind, { target: { value: "note" } });
+    expect(store.bridgeRules[0]).toMatchObject({ kind: "note", cc: 74 });
+    expect(screen.getByLabelText("Number")).toBeTruthy();
+    // a 14-bit controller only has 0 to 31, so a bigger number is put back in range
+    await fireEvent.change(kind, { target: { value: "cc14" } });
+    expect(store.bridgeRules[0]).toMatchObject({ kind: "cc14", cc: 1 });
+    // pitch bend and pressure have no number; Learn only fills in control changes
+    await fireEvent.change(kind, { target: { value: "pitchbend" } });
+    expect(screen.queryByTestId("bridge-cc")).toBeNull();
+    expect((screen.getByTestId("bridge-learn") as HTMLButtonElement).disabled).toBe(true);
+    // back to a control change: no kind is stored, as before
+    await fireEvent.change(kind, { target: { value: "cc" } });
+    expect("kind" in store.bridgeRules[0] && store.bridgeRules[0].kind !== undefined).toBe(false);
+    expect(screen.getByTestId("bridge-cc")).toBeTruthy();
   });
 
   it("names a stored target that is no longer offered by its path", async () => {
