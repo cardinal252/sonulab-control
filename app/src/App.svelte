@@ -3,6 +3,7 @@
   import { store } from "./lib/store.svelte";
   import { inTauri } from "./lib/api";
   import ConnectScreen from "./components/ConnectScreen.svelte";
+  import UpdateBanner from "./components/UpdateBanner.svelte";
   import Header from "./components/Header.svelte";
   import PresetList from "./components/PresetList.svelte";
   import ChainView from "./components/ChainView.svelte";
@@ -77,6 +78,7 @@
   <DeleteDialog />
 {:else if store.status === "connected" && store.tree}
   <div class="shell">
+    <UpdateBanner />
     <Header />
     <div class="body">
       <PresetList />
