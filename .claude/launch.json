@@ -1,6 +1,39 @@
 {
   "version": "0.0.1",
   "configurations": [
-    { "name": "ui", "runtimeExecutable": "pnpm", "runtimeArgs": ["--dir", "app", "dev"], "port": 1420 }
+    {
+      "name": "ui",
+      "runtimeExecutable": "pnpm",
+      "runtimeArgs": [
+        "--dir",
+        "app",
+        "dev"
+      ],
+      "port": 1420
+    },
+    {
+      "name": "desktop",
+      "runtimeExecutable": "pnpm",
+      "runtimeArgs": [
+        "--dir",
+        "app",
+        "tauri",
+        "dev"
+      ],
+      "port": 1420
+    },
+    {
+      "name": "simulator",
+      "runtimeExecutable": "cargo",
+      "runtimeArgs": [
+        "run",
+        "-p",
+        "stompsim",
+        "--",
+        "--port",
+        "5555"
+      ],
+      "port": 5555
+    }
   ]
 }

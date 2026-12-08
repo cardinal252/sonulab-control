@@ -42,6 +42,18 @@ This is the browser build, which only offers the demo; the desktop and iPad apps
 
 Building from source, running the tests and the command-line tool are covered in [docs/development.md](docs/development.md).
 
+## Coming in the next release
+
+- **Level meters** (top bar on a wide window): input and output peaks with a short peak hold. Read-only; which meter is which channel is not yet checked on a pedal.
+- **Preset summary** under the preset list: volume, tempo, footswitch LED colour and which blocks are on for the loaded preset.
+- **Room on the pedal** ([Models and IRs](docs/guide/models-irs.md)): how many amp, drive and IR slots are used, next to the files you could send, with a bar per list.
+- **Bluetooth signal** on the connect screen, in words and dBm (Wi-Fi and USB report none).
+- **Settings** has group headings and a one-line description for each section.
+- **App updates on the connection screen** (desktop): a newer version is offered with Download and Later before you connect a pedal. Nothing installs or restarts without a click.
+- **Firmware check** (Settings > About): says whether the vendor lists a newer firmware than the pedal has. The app installs no firmware.
+
+Not yet tried on a real pedal; see [Known limits](docs/guide/limits.md).
+
 ## New in 0.9.1
 
 - **Settings in your language**: the pedal's own labels (inputs, controllers, tuner, chain) and their values are translated, German from a customer's review. The update feed now always points at the highest version.
