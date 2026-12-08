@@ -20,12 +20,16 @@
   import { ACCENTS, THEMES, type Theme } from "../lib/prefs";
   import Segmented from "./Segmented.svelte";
   import { updates } from "../lib/updates.svelte";
+  import { firmware } from "../lib/firmware.svelte";
   import { inTauri } from "../lib/api";
   import { i18n, t, nativeName, LOCALES, type LocaleChoice, type MessageKey } from "../lib/i18n.svelte";
 
   const sections = $derived(store.tree ? settingsSections(store.tree) : []);
   const section = $derived(sections[store.settingsSection] ?? sections[0]);
   const sys = (n: string) => { void store.rev; return String(store.tree?.get(`root\\sys\\${n}`)?.value ?? "–"); };
+  const fwVersion = $derived((() => { const v = sys("_ver"); return v === "–" ? "" : v; })());
+  // with "check for updates at start" on, look once per pedal version when About is opened; otherwise only on the button
+  $effect(() => { if (store.settingsSection === 7 && updates.auto && fwVersion && !firmware.resultFor(fwVersion)) void firmware.check(fwVersion, true); });
   const deviceId = $derived.by(() => { void store.rev; return maskId(store.tree?.get("root\\sys\\_id")?.value); });
 
   // "Match system" follows the OS live (the page itself does so through CSS; this is for the preview).
@@ -199,6 +203,15 @@
             <div class="row"><span class="lbl">{t("prefs.about.firmware")}</span><span class="val">{sys("_ver")}</span></div>
             <div class="row"><span class="lbl">{t("prefs.about.deviceId")}</span><span class="val" data-testid="device-id">{deviceId}</span></div>
           </div></div>
+          <div><h3>{t("prefs.fw.title")}</h3><div class="card" data-testid="firmware">
+            <div class="row">
+              <span class="lbl" data-testid="firmware-status">{firmware.line(fwVersion)}</span>
+              {#if firmware.resultFor(fwVersion)?.state === "newer"}
+                <button type="button" class="upbt primary" data-testid="firmware-open" onclick={() => firmware.openPage()}>{t("prefs.fw.openPage")}</button>
+              {/if}
+              <button type="button" class="upbt" data-testid="firmware-check" disabled={firmware.checking || !fwVersion} onclick={() => firmware.check(fwVersion)}>{firmware.checking ? t("prefs.about.checking") : t("prefs.fw.check")}</button>
+            </div>
+          </div><p class="note">{t("prefs.fw.note")}</p></div>
           {#if inTauri()}
             <div><h3>{t("prefs.about.updates")}</h3><div class="card" data-testid="updates">
               <div class="row"><span class="lbl">{t("prefs.about.checkAtStart")}</span><Switch on={updates.auto} label={t("prefs.about.checkAtStart")} testid="update-auto" onchange={(v) => updates.setAuto(v)} /></div>

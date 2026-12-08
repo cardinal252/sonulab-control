@@ -62,3 +62,5 @@ The tuner rule has not been tried through the bridge on a pedal. Tested: a real 
 **Development features** shows controls that have not been tried on a real pedal: choosing models, the Settings actions and Chain page, the MIDI test, assigning the Live knobs, editing the MIDI page's CC and program numbers, effect templates and the Whole setup backup. The pedal's own protections stay on, so writes it has not been shown to accept are still refused over USB, Bluetooth and Wi-Fi.
 
 ![Settings > About: updates, diagnostics and development features](../screenshots/settings-about.png)
+
+**Pedal firmware** (also in About) compares the firmware the pedal reports with the versions listed on the vendor's StompStation PRO page and tells you if a newer one is listed, with a button that opens that page. The app reads the page only; it does not download or install firmware, so follow the vendor's firmware guide to update. If the page changes layout the check says it could not read the list rather than claiming you are up to date.

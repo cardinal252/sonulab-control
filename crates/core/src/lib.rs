@@ -12,6 +12,7 @@ pub mod chain;
 pub mod client;
 pub mod diag;
 pub mod error;
+pub mod firmware;
 pub mod frame;
 pub mod irfile;
 pub mod midi_in;

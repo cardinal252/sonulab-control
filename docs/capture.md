@@ -34,3 +34,5 @@ dns-sd -P voidxPROXY1 _http._tcp local 5556 fakeproxy.local 127.0.0.1 id=voidx n
 Pick "Proxy Stomp" in VoidX, do one action at a time, then read `traces/capture.log`. Quit the app and `stompctl` first: the pedal takes one client at a time.
 
 **Captured (delete, 2026-12-05):** VoidX deleting a middle preset is one `dwrite` of a blank record (see protocol.md); it is now the app's delete. Reorder (`dmove`) was captured the same day (see protocol.md), as were save as, Clear Chain and Wi-Fi join (2026-12-05) and an IR and a model upload (2026-12-06). Still open: a preset rename, F1-F4 assignment, model upload footer (write-policy.md, "Simulator only"). The proxy logs `dwrite` and writes; its log markers are `>> WRITE`, `>> DWRITE`, `>> TOKEN` and `!! UNHANDLED`.
+
+**Firmware update (never captured):** see [firmware-update-capture.md](firmware-update-capture.md) for the staged plan (fake pedal first, then the proxy on a same-version re-flash). Do not send `supd`/`upd` to a real pedal outside that plan.
