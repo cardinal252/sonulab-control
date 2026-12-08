@@ -259,13 +259,7 @@ async fn open() -> Result<(Peripheral, String)> {
     }
 }
 
-/// A StompStation heard advertising: its name and the signal strength of the last advertisement
-/// (dBm, `None` where the platform does not report one).
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct BleFound {
-    pub name: String,
-    pub rssi: Option<i16>,
-}
+pub use crate::net::BleFound;
 
 /// Names of the StompStations advertising within `wait`; nothing is connected. Needs a Bluetooth
 /// adapter (an error otherwise). Runs on its own thread with its own runtime, like [`BleTransport`].

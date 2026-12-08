@@ -229,7 +229,7 @@ fn the_start_screen_list_has_usb_then_the_network_then_bluetooth() {
     let list = discovered(
         vec!["/dev/ttyACM0".into()],
         vec![found],
-        vec![stomp_core::ble::BleFound {
+        vec![stomp_core::net::BleFound {
             name: "StompStation".into(),
             rssi: Some(-64),
         }],

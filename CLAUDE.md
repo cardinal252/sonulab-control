@@ -23,7 +23,7 @@ tools/semgrep.sh                        # security rules (see README)
 - Tests, layout, fixtures: [docs/development.md](docs/development.md); captures: [docs/capture.md](docs/capture.md)
 - TONE3000 and the Models and IRs manager: [docs/tone3000.md](docs/tone3000.md)
 - Languages (UI text, `t()`, adding a language): [docs/i18n.md](docs/i18n.md)
-- Android: [docs/android.md](docs/android.md); releases: [docs/release-checklist.md](docs/release-checklist.md)
+- Android: [docs/android.md](docs/android.md); releases: `/release <version>` (`.claude/skills/release`), hardware checks in [docs/release-checklist.md](docs/release-checklist.md)
 
 ## Rules that matter
 - Hardware writes are gated by one function, mirrored in the UI. New write capabilities start simulator-only and are enabled after a controlled test on the real pedal (write-policy.md). Parallel routing is allowed on hardware but only lightly tested (see write-policy.md).

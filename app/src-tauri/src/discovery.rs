@@ -55,7 +55,7 @@ pub(crate) fn scan_devices(bluetooth: bool) -> Vec<Discovered> {
 pub(crate) fn discovered(
     ports: Vec<String>,
     wifi: Vec<stomp_core::net::Found>,
-    ble: Vec<stomp_core::ble::BleFound>,
+    ble: Vec<stomp_core::net::BleFound>,
 ) -> Vec<Discovered> {
     let usb = ports.into_iter().map(|port| Discovered {
         source: "usb".into(),

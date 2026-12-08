@@ -121,6 +121,16 @@ impl Transport for TcpTransport {
     }
 }
 
+/// A StompStation heard advertising over Bluetooth: its name and the signal strength of the last
+/// advertisement (dBm, `None` where the platform does not report one). Lives here, not in `ble`,
+/// because that module is compiled out on platforms without Bluetooth (Android) and the start
+/// screen's list is built everywhere.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BleFound {
+    pub name: String,
+    pub rssi: Option<i16>,
+}
+
 /// A pedal found on the network.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Found {
