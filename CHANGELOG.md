@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.9.5 - 2026-12-08
+
+### Fixed
+- **The app could miss a change made on the pedal.** The pedal reports each change only once. If the app's background read arrived while it was busy with a preset or chain operation, the app threw the reply away and never showed that change (for example a block switched on or off on the pedal) until it changed again. The changes are now kept and shown on the next read, unless you have changed that value yourself in the meantime. Covered by a store test with a simulated reply; not tried on a real pedal, so unverified there, over Bluetooth, or on iPad and Android.
+
+### Added
+- **Update banner while connected.** When a newer version is available, a banner with Download and Later now shows above the editor, not only on the connect screen. Component test only; the real updater was not run.
+
+### Tests
+- Poll test for a change held back during an operation; component tests for the update banner. No pedal writes.
+
 ## 0.9.4 - 2026-12-08
 
 ### Added

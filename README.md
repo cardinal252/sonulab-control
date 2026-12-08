@@ -42,6 +42,10 @@ This is the browser build, which only offers the demo; the desktop and iPad apps
 
 Building from source, running the tests and the command-line tool are covered in [docs/development.md](docs/development.md).
 
+## New in 0.9.5
+
+- **Pedal changes no longer get lost** while the app is busy: a block switched on or off on the pedal at that moment now shows up on the next refresh. Update banner shown while connected too. Unverified on a real pedal.
+
 ## New in 0.9.4
 
 - **Settings icons and keyboard** ([Settings](docs/guide/settings-midi.md), [shortcuts](docs/guide/shortcuts.md)): every section has an icon; Up/Down step through the sections, Cmd/Ctrl+, moves into the controls and Esc goes back, then closes Settings. Tried in a browser with the demo only.
