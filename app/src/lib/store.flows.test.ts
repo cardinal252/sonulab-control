@@ -865,6 +865,20 @@ describe("polling", () => {
     await tick();
     expect(val(GATE)).toBe(-60);
   });
+  it("keeps a change the pedal reported during an operation and applies it on the next poll", async () => {
+    // The pedal reports each change once, so a dropped batch must not be lost.
+    let reply!: () => void;
+    vi.spyOn(api, "refresh").mockImplementationOnce(() => new Promise((r) => { reply = () => r([{ path: GATE, value: -5 }]); }));
+    await tick(1500);
+    store.busy = true;
+    reply();
+    await tick();
+    expect(val(GATE)).toBe(-60);
+    store.busy = false;
+    vi.spyOn(api, "refresh").mockResolvedValue([]);
+    await tick(1500);
+    expect(val(GATE)).toBe(-5);
+  });
   it("ignores values that were written since the poll began", async () => {
     let reply!: () => void;
     vi.spyOn(api, "refresh").mockImplementation(() => new Promise((r) => { reply = () => r([{ path: GATE, value: -5 }, { path: "root\\app\\gate\\attack", value: 1 }]); }));

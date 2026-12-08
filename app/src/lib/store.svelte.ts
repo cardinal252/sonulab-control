@@ -266,6 +266,8 @@ class AppStore {
   #busy = false;
   /** When the last preset/chain/model operation finished; a poll that started earlier may be stale. */
   #lastExclusiveEnd = 0;
+  /** Pedal changes a poll fetched but could not apply (a preset/chain operation was running). The device reports each change only once, so they are kept for the next poll. */
+  #missed = new Map<string, unknown>();
 
   /** Which kind of connection is being made, for the progress indicator. */
   connectingSource = $state<api.Source | null>(null);
@@ -577,6 +579,7 @@ class AppStore {
 
   /** Apply device-reported changes to the tree. */
   #applyChanges(changes: { path: string; value: unknown }[]) {
+    for (const c of changes) this.#missed.delete(c.path); // newer than anything a poll held back
     if (this.tree?.apply(changes)) this.rev++;
   }
 
@@ -1245,6 +1248,7 @@ class AppStore {
     for (const p of this.#pending.values()) if (p.timer) clearTimeout(p.timer);
     this.#pending.clear();
     this.#lastSent.clear();
+    this.#missed.clear();
     this.#notifyIdle();
   }
 
@@ -1270,8 +1274,14 @@ class AppStore {
       const fetched = await api.refresh();
       // The reply describes the device as of the request. Drop values for anything written since
       // (they would roll a fresh edit back), and the whole batch if a preset/chain operation ran.
-      if (this.busy || this.#lastExclusiveEnd >= started) return;
-      const changes = fetched.filter((c) => !this.#pending.has(c.path) && (this.#lastSent.get(c.path) ?? 0) < started);
+      if (this.busy || this.#lastExclusiveEnd >= started) {
+        for (const c of fetched) this.#missed.set(c.path, c.value);
+        return;
+      }
+      for (const c of fetched) this.#missed.set(c.path, c.value);
+      const batch = [...this.#missed].map(([path, value]) => ({ path, value }));
+      this.#missed.clear();
+      const changes = batch.filter((c) => !this.#pending.has(c.path) && (this.#lastSent.get(c.path) ?? 0) < started);
       if (this.tree?.apply(changes)) this.rev++;
     } catch (e) {
       this.error = t("editor.msg.lostConnection", { why: e instanceof Error ? e.message : String(e) });
