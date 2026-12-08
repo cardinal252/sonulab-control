@@ -5,7 +5,8 @@ Status: proposal, revision 3 (2026-12-07). Decisions recorded below. Nothing her
 ## Progress (branch `device-model`)
 
 - Done: neutral model and capability types, graph operations and fit checks (`app/src/lib/device/types.ts`, `graph.ts`), the pedal adapter over the existing tree (`pedal.ts`), a fake backend with arbitrary limits (`fake.ts`), conformance and limits tests, and `store.capabilities` / `store.deviceModel()` (read only). No behaviour change; all existing tests pass.
-- Not done: moving the store, chain editing and components onto the model (the chain code in `chain.ts` is still the only place that knows the 14 slots), the Rust `DeviceBackend`, and everything in Phases 0, 3 and 4 (RigForge spike, routing rework, engine backend, graph editor).
+- Done (chain edits, first part): neutral edits by block id (`edit.ts`: remove, insert, move, parallel, series), a general graph implementation with capability checks (long branches and nesting on graph devices), the pedal translation (`pedalEdit`), and the store routing remove, parallel-lane and leave-parallel through it (`store.applyChainEdit` for new callers). Known difference: the pedal's slot shifting steps blocks over the locked amp slot (existing `chain.ts` behaviour), the general edit keeps their order; tests pin this.
+- Not done: slot-gesture edits (slot-to-slot move, swap, drop on a wire, link toggles, add/replace from the picker) still use `chain.ts` directly; components still read `parseChain`; the rest of the store (blocks, params, assets, presets), the Rust `DeviceBackend`, and everything in Phases 0, 3 and 4 (RigForge spike, routing rework, engine backend, graph editor).
 
 ## Principle
 

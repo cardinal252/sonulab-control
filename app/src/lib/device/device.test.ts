@@ -3,7 +3,9 @@ import fx from "../../../public/tree.json";
 import { Tree } from "../model";
 import { FakeBackend, GRAPH_CAPABILITIES, MINIMAL_CAPABILITIES } from "./fake";
 import { INPUT, OUTPUT, blocksIn, fitProblems, fromLinkedSlots, graphProblems, isLinkable, nesting, seriesGraph, topoOrder } from "./graph";
-import { PEDAL_CAPABILITIES, pedalModel } from "./pedal";
+import { applyEdit, editGraph, routingText, type ChainEdit } from "./edit";
+import { PEDAL_CAPABILITIES, chainToGraph, pedalEdit, pedalModel } from "./pedal";
+import { parseChain } from "../chain";
 import type { ChainGraph, DeviceModel } from "./types";
 
 const pedal = () => pedalModel(new Tree(structuredClone(fx.nodes) as any), "sim", "StompStation PRO", "1");
@@ -109,5 +111,102 @@ describe("limits: devices unlike the pedal", () => {
     expect(() => d.writeParam("a", "gain", 99)).toThrow(/range/);
     expect(d.writeParam("a", "gain", 3).blocks[0].params[0].value).toBe(3);
     expect(() => d.writeParam("a", "nope", 1)).toThrow();
+  });
+});
+
+
+describe("neutral chain edits", () => {
+  const blocks = ["a", "b", "c", "d", "e"].map((id) => ({ id, type: "fx", label: id, bypassed: false, params: [] }));
+  const model = (g: ChainGraph, caps = GRAPH_CAPABILITIES): DeviceModel => ({ kind: "engine", name: "x", version: "1", capabilities: caps, blockTypes: [{ id: "fx", label: "fx", category: "misc", maxInstances: null }], blocks, chain: g });
+
+  it("inserts, moves and removes in series", () => {
+    let g = seriesGraph(["a", "b"]);
+    g = editGraph(g, { op: "insert", block: "c", after: "a" });
+    expect(routingText(g)).toBe("a>c>b");
+    g = editGraph(g, { op: "move", block: "a", after: "b" });
+    expect(routingText(g)).toBe("c>b>a");
+    g = editGraph(g, { op: "remove", block: "b" });
+    expect(routingText(g)).toBe("c>a");
+    expect(graphProblems(g)).toEqual([]);
+  });
+  it("builds parallel branches, adds lanes, and collapses a split left with one branch", () => {
+    let g = seriesGraph(["a", "b", "c"]);
+    g = editGraph(g, { op: "parallel", block: "c", beside: "a" });
+    expect(routingText(g)).toBe("(a|c)>b");
+    g = editGraph(g, { op: "parallel", block: "b", beside: "a" });
+    expect(routingText(g)).toBe("(a|b|c)");
+    expect(graphProblems(g)).toEqual([]);
+    g = editGraph(g, { op: "series", block: "b" });
+    expect(routingText(g)).toBe("(a|c)>b");
+    g = editGraph(g, { op: "remove", block: "c" });
+    expect(routingText(g)).toBe("a>b");
+  });
+  it("nests splits and grows long branches on a graph device, and refuses the same on the minimal one", () => {
+    let g = seriesGraph(["a", "b", "c", "d"]);
+    g = editGraph(g, { op: "parallel", block: "d", beside: "a" });
+    g = editGraph(g, { op: "insert", block: "e", after: "a" });
+    expect(routingText(g)).toBe("(a>e|d)>b>c");
+    expect(graphProblems(g)).toEqual([]);
+    g = editGraph(g, { op: "parallel", block: "c", beside: "e" });
+    expect(routingText(g)).toBe("(a>(c|e)|d)>b");
+    expect(nesting(g)).toBe(2);
+    const m = model(seriesGraph(["a", "b"]), { ...MINIMAL_CAPABILITIES, chain: { ...MINIMAL_CAPABILITIES.chain, maxNesting: 0 } });
+    expect(() => applyEdit(m, { op: "parallel", block: "b", beside: "a" })).toThrow(/single blocks|nest/);
+    expect(() => applyEdit(model(seriesGraph(["a"])), { op: "insert", block: "zz", after: null })).toThrow(/not a block/);
+  });
+  it("refuses locked blocks, repeats and places that do not exist", () => {
+    const g = seriesGraph(["a", "b"], new Set(["a"]));
+    expect(() => editGraph(g, { op: "remove", block: "a" })).toThrow(/locked/);
+    expect(() => editGraph(g, { op: "move", block: "a", after: "b" })).toThrow(/locked/);
+    expect(() => editGraph(g, { op: "insert", block: "a", after: null })).toThrow(/already/);
+    expect(() => editGraph(g, { op: "remove", block: "q" })).toThrow(/not in the chain/);
+    expect(() => editGraph(g, { op: "series", block: "b" })).toThrow(/alone in a parallel/);
+  });
+});
+
+describe("the pedal does the same edits as the general implementation", () => {
+  const p = (n: string) => `root\\app\\${n}`;
+  const run = (edit: ChainEdit) => {
+    const t = new Tree(structuredClone(fx.nodes) as any);
+    const c = parseChain(t)!;
+    const m = pedalModel(t, "sim", "x", "1");
+    const viaPedal = chainToGraph(pedalEdit(t, c, edit));
+    const viaModel = applyEdit(m, edit);
+    return { viaPedal, viaModel, t, c };
+  };
+  // Same routing when no locked slot is in the way.
+  const same: [string, ChainEdit][] = [
+    ["remove", { op: "remove", block: p("drive") }],
+    ["move gate after eq", { op: "move", block: p("gate"), after: p("eq") }],
+    ["parallel drive beside comp", { op: "parallel", block: p("drive"), beside: p("comp") }],
+  ];
+  for (const [name, edit] of same) it(name, () => { const r = run(edit); expect(routingText(r.viaPedal)).toBe(routingText(r.viaModel)); });
+
+  // Known difference, existing behaviour of chain.ts: when blocks are shifted along to make room they step over
+  // the locked amp slot, so a block that was before the amp ends up after it. The general edit keeps the order.
+  // Both results must still be sound, hold the same blocks, and do what was asked.
+  const shifted: [string, ChainEdit][] = [
+    ["insert after gate", { op: "insert", block: p("pitch_time"), after: p("gate") }],
+    ["parallel gate beside pitch", { op: "parallel", block: p("gate"), beside: p("pitch") }],
+  ];
+  for (const [name, edit] of shifted) {
+    it(`${name} (shifts across the locked amp)`, () => {
+      const { viaPedal, viaModel } = run(edit);
+      for (const g of [viaPedal, viaModel]) expect(graphProblems(g)).toEqual([]);
+      expect(blocksIn(viaPedal).sort()).toEqual(blocksIn(viaModel).sort());
+      expect(routingText(viaPedal)).not.toBe(routingText(viaModel));
+      if (edit.op === "parallel") for (const g of [viaPedal, viaModel]) expect(routingText(g)).toContain(`(${edit.block}|${edit.beside})`);
+    });
+  }
+
+  it("series takes a block out of its group in both", () => {
+    const edit: ChainEdit = { op: "parallel", block: p("drive"), beside: p("comp") };
+    const t = new Tree(structuredClone(fx.nodes) as any);
+    const par = pedalEdit(t, parseChain(t)!, edit);
+    const back = routingText(chainToGraph(pedalEdit(t, par, { op: "series", block: p("drive") })));
+    const m = pedalModel(t, "sim", "x", "1");
+    const viaModel = routingText(editGraph(editGraph(m.chain, edit), { op: "series", block: p("drive") }));
+    expect(back).toBe(viaModel);
+    expect(back).not.toContain("(");
   });
 });

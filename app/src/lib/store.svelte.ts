@@ -19,7 +19,8 @@ import { Templates } from "./templates.svelte";
 import type { BlockTemplate, TemplateEntry } from "./blockTemplate";
 import { Setlists } from "./setlists.svelte";
 import { MidiBridge } from "./bridge.svelte";
-import { PEDAL_CAPABILITIES, pedalModel } from "./device/pedal";
+import { PEDAL_CAPABILITIES, pedalEdit, pedalModel } from "./device/pedal";
+import type { ChainEdit } from "./device/edit";
 import type { Capabilities, DeviceModel } from "./device/types";
 import { KNOB_CONTROLLERS } from "./live";
 import { TunerLive, type View } from "./tunerlive.svelte";
@@ -659,9 +660,15 @@ class AppStore {
   removeBlock(slot: number) {
     if (!this.requireEditing("remove effects")) return Promise.resolve(false);
     const gone = this.tree && parseChain(this.tree)?.slots[slot];
-    return this.#writeChain((c) => removed(c, slot), () => {
+    return this.#writeChain((c, t) => (c.slots[slot] ? pedalEdit(t, c, { op: "remove", block: c.slots[slot] }) : removed(c, slot)), () => {
       if (gone && this.selected === gone) this.selected = null; // its editor goes with it
     });
+  }
+
+  /** A chain edit in the device-neutral form (docs/engine-plan.md); the pedal carries it out in its own slots. */
+  applyChainEdit(edit: ChainEdit) {
+    if (!this.requireEditing("change the routing")) return Promise.resolve(false);
+    return this.#writeChain((c, t) => pedalEdit(t, c, edit));
   }
 
   /** Run the block in `slot` in parallel with the next block, or put that link back to Series. */
@@ -679,7 +686,7 @@ class AppStore {
   /** Open a new lane after the group that ends at `last` and put the block from `from` in it (parallel). */
   parallelLane(from: number, last: number) {
     if (!this.requireEditing("change the routing")) return Promise.resolve(false);
-    return this.#writeChain((c, t) => parallelLane(c, from, last, t));
+    return this.#writeChain((c, t) => (c.slots[from] && c.slots[last] && from !== last ? pedalEdit(t, c, { op: "parallel", block: c.slots[from], beside: c.slots[last] }) : parallelLane(c, from, last, t)));
   }
 
   /** Every link inside a parallel group back to Series. */
@@ -697,7 +704,7 @@ class AppStore {
     if (chain.fixed[from]) { this.notice = lockedNotice(); return Promise.resolve(false); }
     if (wire === from || wire === from + 1) {
       // Already in that place: a block of a parallel group dropped beside its own group leaves the group (it stays here, in series).
-      return inParallel(chain, from) ? this.#writeChain((c) => leftParallel(c, from)) : Promise.resolve(false);
+      return inParallel(chain, from) ? this.#writeChain((c, t) => pedalEdit(t, c, { op: "series", block: path })) : Promise.resolve(false);
     }
     try { insertedAt(removed(chain, from), wire, path, tree); } catch (e) {
       this.notice = e instanceof Error ? e.message : String(e);

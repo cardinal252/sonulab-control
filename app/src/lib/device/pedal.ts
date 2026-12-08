@@ -1,9 +1,10 @@
 // The pedal adapter: reads the device's node tree and produces the neutral model. This is the only
 // place that knows the pedal's paths and tokens (via chain.ts, blocks.ts and model.ts for now).
 import { blockCategory, blockName } from "../blocks";
-import { PARALLEL_LINK, SLOTS, parseChain } from "../chain";
+import { PARALLEL_LINK, SLOTS, chainItems, inParallel, insertedAt, leftParallel, parallelLane, parseChain, removed, type Chain } from "../chain";
 import { blockParams, type Node, type ParamGroup, type Tree } from "../model";
 import { fromLinkedSlots, seriesGraph } from "./graph";
+import type { ChainEdit } from "./edit";
 import type { BlockInstance, BlockType, Capabilities, DeviceModel, ParamDescriptor } from "./types";
 
 /** What the pedal can do. Limits here are the pedal's, not the app's. */
@@ -58,9 +59,7 @@ export function pedalModel(tree: Tree, source: "usb" | "ble" | "wifi" | "sim", n
     else types.set(b.type, { id: b.type, label: b.type, category: blockCategory(b.id), maxInstances: 1 });
   }
   const chain = parseChain(tree);
-  const graph = chain
-    ? fromLinkedSlots(chain.slots, chain.slots.map((_, i) => chain.links[i] === PARALLEL_LINK), new Set(chain.slots.filter((_, i) => chain.fixed[i])))
-    : seriesGraph([]);
+  const graph = chain ? chainToGraph(chain) : seriesGraph([]);
   return {
     kind: source === "sim" ? "sim" : "pedal",
     name, version,
@@ -69,4 +68,35 @@ export function pedalModel(tree: Tree, source: "usb" | "ble" | "wifi" | "sim", n
     blocks,
     chain: graph,
   };
+}
+
+/** The pedal's slots and links as a routing graph. */
+export const chainToGraph = (c: Chain) =>
+  fromLinkedSlots(c.slots, c.slots.map((_, i) => c.links[i] === PARALLEL_LINK), new Set(c.slots.filter((_, i) => c.fixed[i])));
+
+/**
+ * A neutral edit as the pedal does it: slots shift, locked slots stay, parallel is always single-block lanes.
+ * Returns the new chain (or the same one when nothing changes); throws with the reason otherwise.
+ */
+export function pedalEdit(tree: Tree, c: Chain, edit: ChainEdit): Chain {
+  const slotOf = (block: string): number => {
+    const i = c.slots.indexOf(block);
+    if (i < 0) throw new Error(`${block} is not in the chain`);
+    return i;
+  };
+  const wireAfter = (after: string | null) => (after === null ? 0 : slotOf(after) + 1);
+  switch (edit.op) {
+    case "remove": return removed(c, slotOf(edit.block));
+    case "insert": return insertedAt(c, wireAfter(edit.after), edit.block, tree);
+    case "move": {
+      const from = slotOf(edit.block), wire = wireAfter(edit.after);
+      if (wire === from || wire === from + 1) return inParallel(c, from) ? leftParallel(c, from) : c;
+      return insertedAt(removed(c, from), wire, edit.block, tree);
+    }
+    case "parallel": {
+      const group = chainItems(c).find((it) => it.slots.includes(slotOf(edit.beside)))!;
+      return parallelLane(c, slotOf(edit.block), group.slots[group.slots.length - 1], tree);
+    }
+    case "series": return leftParallel(c, slotOf(edit.block));
+  }
 }

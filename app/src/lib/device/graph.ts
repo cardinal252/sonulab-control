@@ -56,6 +56,8 @@ export function fromLinkedSlots(slots: string[], parallel: boolean[], fixed: Set
 
 const outs = (g: ChainGraph, id: string) => g.edges.filter((e) => e.from === id).map((e) => e.to);
 const ins = (g: ChainGraph, id: string) => g.edges.filter((e) => e.to === id).map((e) => e.from);
+export const outsOf = outs;
+export const insOf = ins;
 
 /** Node ids in signal order, or null when the graph has a cycle. */
 export function topoOrder(g: ChainGraph): string[] | null {
