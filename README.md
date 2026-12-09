@@ -44,8 +44,8 @@ Building from source, running the tests and the command-line tool are covered in
 
 ## New in 0.9.6
 
-- **The app follows the pedal again.** The level meters were taking changes made on the pedal before the app could see them, so a knob could show late or stay on an old value. Checked on a real pedal over USB with the volume knob; Bluetooth and Wi-Fi not tried.
-- **Backups mute the pedal** while they step through the presets and put the volume back afterwards ([presets and Library](docs/guide/presets-library.md)). Simulator only so far; not tried on a pedal.
+- **The app follows the pedal again.** The level meters were taking changes made on the pedal before the app could see them, so a knob could show late or stay on an old value. Checked on a real pedal over USB (volume, block on/off and other parameters); Bluetooth and Wi-Fi not tried.
+- **Backups mute the pedal** while they step through the presets and put the volume back afterwards ([presets and Library](docs/guide/presets-library.md)). Being tried on a real pedal by a community tester; unconfirmed until they report.
 
 ## New in 0.9.5
 
