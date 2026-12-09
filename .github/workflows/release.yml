@@ -1,7 +1,8 @@
 name: release
 
 # Tag `vX.Y.Z` (must match app/src-tauri/tauri.conf.json "version") to build every platform
-# and attach the installers to a draft GitHub release. Run manually to get build artifacts
+# and attach the installers to a draft GitHub release, which the last job publishes when every build succeeded.
+# Run manually to get build artifacts
 # without publishing anything.
 on:
   push:
@@ -364,3 +365,25 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: gh release upload "$GITHUB_REF_NAME" "${{ steps.sign.outputs.path }}" --clobber
+
+  # Last step of a tag run: once every build that ran has succeeded, publish the draft so the update feed
+  # (releases/latest/download/latest.json) sees it. Nothing is published when any build failed or was cancelled, or on a
+  # manual run. Publishing with GITHUB_TOKEN does not start the `latest` workflow, so Latest is set here too, and only
+  # when this is the highest version (an older tag re-run must not take Latest from a newer release).
+  publish:
+    needs: [prepare, desktop, ios, android]
+    if: ${{ always() && needs.prepare.outputs.is_tag == 'true' && needs.desktop.result == 'success' && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          tag="$GITHUB_REF_NAME"
+          highest=$(gh release list --limit 100 --json tagName,isDraft -q '.[] | select(.isDraft | not) | .tagName' | { cat; echo "$tag"; } | sort -V | tail -1)
+          if [[ "$highest" == "$tag" ]]; then latest=true; else latest=false; fi
+          gh release edit "$tag" --draft=false --latest="$latest"
+          echo "Published $tag (Latest: $latest)" >> "$GITHUB_STEP_SUMMARY"
