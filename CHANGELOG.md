@@ -10,6 +10,9 @@
 
 ## 0.9.5 - 2026-12-08
 
+### Known issue
+- **The app can miss changes made on the pedal** (a knob or block moved on the pedal shows late, or never). The level meters read the pedal every 150 ms over USB and took changes before the main refresh saw them. Fixed in 0.9.6; update to that.
+
 ### Fixed
 - **The app could miss a change made on the pedal.** The pedal reports each change only once. If the app's background read arrived while it was busy with a preset or chain operation, the app threw the reply away and never showed that change (for example a block switched on or off on the pedal) until it changed again. The changes are now kept and shown on the next read, unless you have changed that value yourself in the meantime. Covered by a store test with a simulated reply; not tried on a real pedal, so unverified there, over Bluetooth, or on iPad and Android.
 
@@ -21,6 +24,9 @@
 
 ## 0.9.4 - 2026-12-08
 
+### Known issue
+- **The app can miss changes made on the pedal** (a knob or block moved on the pedal shows late, or never). The level meters read the pedal every 150 ms over USB and took changes before the main refresh saw them. Fixed in 0.9.6; update to that.
+
 ### Added
 - **Settings icons and keys.** Each section in the Settings list now has an icon, and the list works from the keyboard like the effects chain: Up/Down step through the sections, Cmd/Ctrl+, moves focus into the section's controls, and Esc goes back to the list and then closes Settings (an open dialog, the Models and IRs sheet or the Library takes the Esc first). Settings opens with focus on the current section. Tried in a desktop browser with the demo only; not tried with a screen reader, on a real pedal, on Windows or Linux, or on an iPad or Android device. No new text and no pedal writes.
 
@@ -28,6 +34,9 @@
 - Component tests for the icons (drawn as SVG), Up/Down, Cmd+, and the two-step Esc.
 
 ## 0.9.3 - 2026-12-08
+
+### Known issue
+- **The app can miss changes made on the pedal** (a knob or block moved on the pedal shows late, or never). The level meters read the pedal every 150 ms over USB and took changes before the main refresh saw them. Fixed in 0.9.6; update to that.
 
 ### Fixed
 - **Connect and disconnect races.** Disconnecting while a connection is still opening now cancels it instead of letting the pedal reappear a moment later; a second connect request waits for the one in flight; and a command queued before a disconnect or a newer connect is refused rather than run on the wrong connection. Closing the window no longer waits for a stuck request. Covered by simulator and fake-transport tests; not yet tried on a real pedal, over Bluetooth, or on Windows, Linux, iPad or Android.
@@ -40,6 +49,9 @@
 - Fault-injection tests: scripted client faults, real TCP wire faults and a Bluetooth drop (fake worker). No new pedal writes.
 
 ## 0.9.2 - 2026-12-08
+
+### Known issue
+- **The app can miss changes made on the pedal** (a knob or block moved on the pedal shows late, or never). The level meters read the pedal every 150 ms over USB and took changes before the main refresh saw them. Fixed in 0.9.6; update to that.
 
 ### Added
 - **Command palette** (Ctrl/Cmd+K): find actions, blocks and presets by typing; write actions are greyed with the reason while editing is locked.

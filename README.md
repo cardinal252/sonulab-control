@@ -49,19 +49,23 @@ Building from source, running the tests and the command-line tool are covered in
 
 ## New in 0.9.5
 
+- **Known issue:** the app can miss changes made on the pedal (fixed in 0.9.6).
 - **Pedal changes no longer get lost** while the app is busy: a block switched on or off on the pedal at that moment now shows up on the next refresh. Update banner shown while connected too. Unverified on a real pedal.
 
 ## New in 0.9.4
 
+- **Known issue:** the app can miss changes made on the pedal (fixed in 0.9.6).
 - **Settings icons and keyboard** ([Settings](docs/guide/settings-midi.md), [shortcuts](docs/guide/shortcuts.md)): every section has an icon; Up/Down step through the sections, Cmd/Ctrl+, moves into the controls and Esc goes back, then closes Settings. Tried in a browser with the demo only.
 
 ## New in 0.9.3
 
+- **Known issue:** the app can miss changes made on the pedal (fixed in 0.9.6).
 - **More reliable connecting**: disconnecting while a connection is opening now cancels it, repeated connect requests no longer open a second link, and closing the window no longer waits on a stuck request. Tried against the simulator and in tests, not on a real pedal.
 - **Release builds** use the newer Tauri release action; the in-app update path is still to be checked on the first release.
 
 ## New in 0.9.2
 
+- **Known issue:** the app can miss changes made on the pedal (fixed in 0.9.6).
 - **Level meters** (top bar on a wide window): input and output peaks with a short peak hold. Read-only; which meter is which channel is not yet checked on a pedal.
 - **Command palette** (Ctrl/Cmd+K): find actions, blocks and presets by typing; write actions are greyed with the reason while editing is locked.
 - **Live: tap blocks** (Live header, off by default): tap a block in the chain to switch it on or off while the rest of Live stays locked.
