@@ -181,7 +181,7 @@ export const frChrome: Record<keyof typeof enChrome, string> = {
   "chrome.palette.a.tuner": "Ouvrir l'accordeur",
   "chrome.palette.a.live": "Lancer le mode Live",
   "chrome.palette.a.settings": "Ouvrir les réglages",
-  "chrome.palette.a.models": "Modèles et IR",
+  "chrome.palette.a.models": "Captures et IR",
   "chrome.palette.a.library": "Ouvrir la bibliothèque",
   "chrome.palette.off": "off",
   "chrome.palette.on": "on",

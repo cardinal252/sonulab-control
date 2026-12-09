@@ -181,7 +181,7 @@ export const csChrome: Record<keyof typeof enChrome, string> = {
   "chrome.palette.a.tuner": "Otevřít ladičku",
   "chrome.palette.a.live": "Spustit režim Live",
   "chrome.palette.a.settings": "Otevřít nastavení",
-  "chrome.palette.a.models": "Modely a IR",
+  "chrome.palette.a.models": "Záznamy a IR",
   "chrome.palette.a.library": "Otevřít knihovnu",
   "chrome.palette.off": "vyp",
   "chrome.palette.on": "zap",

@@ -49,7 +49,7 @@ Building from source, running the tests and the command-line tool are covered in
 
 ## New in 0.9.7
 
-- **Models and IRs manager** ([guide](docs/guide/models-irs.md)): add `.nam`, `.wav` and zip files (zips inside zips too) to library folders, tick several and send them at once, give each file its own name, tags and note in an info panel. On the pedal list, drag to reorder, rename, delete, and copy amp or drive models back into the library. Confirmed on a real pedal over USB (amp, drive and IR lists); not tried over Wi-Fi or Bluetooth, on Windows, Linux, iPad or Android.
+- **Captures and IRs manager** ([guide](docs/guide/models-irs.md)): add `.nam`, `.wav` and zip files (zips inside zips too) to library folders, tick several and send them at once, give each file its own name, tags and note in an info panel. On the pedal list, drag to reorder, rename, delete, and copy amp or drive captures back into the library. Confirmed on a real pedal over USB (amp, drive and IR lists); not tried over Wi-Fi or Bluetooth, on Windows, Linux, iPad or Android.
 - **IR upload fixed for current firmware** (the pedal asks for 1024-byte pieces).
 - **Unit report** ([Settings > About](docs/guide/settings-midi.md#about-updates-and-diagnostics)): save or copy a text file describing the connected unit (name, firmware, node tree, nodes the app expects but the unit lacks) with an optional note, for bug reports. Contains no licence key, passwords or Wi-Fi details.
 - **Firmware check for the Core**: a connected Core is compared with the vendor's Core page. Read only; the app installs no firmware.
@@ -79,7 +79,7 @@ Building from source, running the tests and the command-line tool are covered in
 - **Headphones** (Settings > Input and output): Stereo or Mono / L; writing it to a pedal was tried once over USB, what Mono / L sounds like is unchecked.
 - **Wi-Fi network name**: the Wi-Fi card shows the network the pedal has stored.
 - **Preset summary** under the preset list: volume, tempo, footswitch LED colour and which blocks are on for the loaded preset.
-- **Room on the pedal** ([Models and IRs](docs/guide/models-irs.md)): how many amp, drive and IR slots are used, next to the files you could send, with a bar per list.
+- **Room on the pedal** ([Captures and IRs](docs/guide/models-irs.md)): how many amp, drive and IR slots are used, next to the files you could send, with a bar per list.
 - **Bluetooth signal** on the connect screen, in words and dBm (Wi-Fi and USB report none).
 - **Settings** has group headings and a one-line description for each section.
 - **App updates on the connection screen** (desktop): a newer version is offered with Download and Later before you connect a pedal. Nothing installs or restarts without a click.
@@ -152,7 +152,7 @@ Screenshots are from the built-in demo (`pnpm dev`), which runs against a simula
 | [Presets, undo and the Library](docs/guide/presets-library.md) | Save as, delete, reorder, export; undo and A/B; snapshots, backup, setlists |
 | [Live mode and the tuner](docs/guide/live-and-tuner.md) | The stage view, setlists and notes, the tuner |
 | [Settings and MIDI](docs/guide/settings-midi.md) | Global settings, theme, assigning a CC, the live MIDI bridge |
-| [Models and IRs (TONE3000)](docs/guide/models-irs.md) | Download models and IRs, send an IR to the pedal |
+| [Captures and IRs (TONE3000)](docs/guide/models-irs.md) | Download captures and IRs, send an IR to the pedal |
 | [Keyboard shortcuts](docs/guide/shortcuts.md) | Every key in one table |
 | [Known limits](docs/guide/limits.md) | What has been tried on a real pedal, what is demo only, platform status |
 | [Troubleshooting](docs/guide/troubleshooting.md) | Connection problems, locked editing, unsigned builds |

@@ -405,7 +405,7 @@ describe("models", () => {
   it("needs editing, a tree and a different name", async () => {
     store.setEditing(false);
     await store.selectModel(PATH, names()[0]);
-    expect(store.notice).toContain("change models");
+    expect(store.notice).toContain("change captures");
     store.setEditing(true);
     const spy = vi.spyOn(api, "selectModel");
     await store.selectModel(PATH, val(PATH) as string);

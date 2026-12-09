@@ -158,7 +158,7 @@ describe("tone page and downloads", () => {
       models: [{ id: 990, name: "m", size: "standard", tone_id: 99 }],
     });
     await openTone(/Plexi/);
-    expect(screen.getByTestId("mm-detail").textContent).toMatch(/only uses NAM models and IRs/);
+    expect(screen.getByTestId("mm-detail").textContent).toMatch(/only uses NAM captures and IRs/);
     expect((screen.getByTestId("mm-download") as HTMLButtonElement).disabled).toBe(true);
   });
 
@@ -250,7 +250,7 @@ describe("sending an IR to the pedal", () => {
     vi.spyOn(t3k, "importFiles").mockImplementation(async () => t3k.importDemoFiles([{ name: "one.wav", size: 5 }, { name: "two.WAV", size: 5 }, { name: "amp.nam", size: 5 }, { name: "x.zip", size: 5 }]));
     await open("library");
     await fireEvent.click(screen.getByTestId("mm-import"));
-    await waitFor(() => expect(screen.getByTestId("mm-import-note").textContent).toContain("1 models and 2 IRs"));
+    await waitFor(() => expect(screen.getByTestId("mm-import-note").textContent).toContain("1 captures and 2 IRs"));
     expect(screen.getByTestId("mm-import-note").textContent).toContain("x.zip");
     expect(within(screen.getByTestId("mm-files-irs")).getAllByTestId("mm-file")).toHaveLength(2);
     await fireEvent.click(screen.getByTestId("mm-kind-amp"));
@@ -418,7 +418,7 @@ describe("on the pedal", () => {
     const amps = store.tree!.get("root\\nam_amp")!.value as string[];
     expect(screen.getByTestId("mm-slots").textContent).toBe(`${amps.filter(Boolean).length} of ${amps.length} slots used`);
     expect(screen.getByTestId("mm-kind-amp").textContent).toContain(`${amps.filter(Boolean).length}/${amps.length}`);
-    expect(screen.getByTestId("mm-pedal-note").textContent).toMatch(/Use loads a model/);
+    expect(screen.getByTestId("mm-pedal-note").textContent).toMatch(/Use loads a capture/);
     const bar = screen.getByTestId("mm-cap");
     expect(bar.getAttribute("aria-valuenow")).toBe(String(amps.filter(Boolean).length));
     expect(bar.getAttribute("aria-valuemax")).toBe(String(amps.length));
@@ -493,7 +493,7 @@ describe("on the pedal", () => {
     store.source = "sim";
   });
 
-  it("Use loads a model into the editor's amp and marks the one in use (Revert, as it is not the preset's own)", async () => {
+  it("Use loads a capture into the editor's amp and marks the one in use (Revert, as it is not the preset's own)", async () => {
     store.setEditing(true);
     await open("pedal", "amp");
     const amps = (store.tree!.get("root\\nam_amp")!.value as string[]).filter(Boolean);
@@ -527,7 +527,7 @@ describe("on the pedal", () => {
     await open("library", "ir");
     const irs = store.tree!.get("root\\ir_list")!.value as string[];
     expect(screen.getByTestId("mm-kind-ir").textContent).toContain(`${irs.filter(Boolean).length}/${irs.length}`);
-    expect(screen.getByTestId("mm-kind-amp").textContent).toMatch(/Amp models \d+\/\d+/);
+    expect(screen.getByTestId("mm-kind-amp").textContent).toMatch(/Amp captures \d+\/\d+/);
   });
 
   describe("dragging a library file onto a slot", () => {

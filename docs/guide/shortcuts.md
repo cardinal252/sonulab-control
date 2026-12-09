@@ -34,7 +34,7 @@ Back to the [guide index](README.md). On macOS use Cmd where this page says Ctrl
 |---|---|
 | Up / Down | Step to the previous or next section (with the list focused or nothing focused; not while typing in a field or using a slider). |
 | Ctrl/Cmd+, | Move focus into the section's first control. |
-| Esc | From the controls, back to the section list; from the list, close Settings. A dialog, the Models and IRs sheet or the Library takes the Esc first. |
+| Esc | From the controls, back to the section list; from the list, close Settings. A dialog, the Captures and IRs sheet or the Library takes the Esc first. |
 
 ## Faces view
 
@@ -50,4 +50,4 @@ Back to the [guide index](README.md). On macOS use Cmd where this page says Ctrl
 | Left / Right, Page Up / Page Down | With a setlist in Live: previous or next song. Without one: previous or next preset. |
 | Esc | Close the Notes view, then leave Live. In the Library, close the note editor first, then the sheet. In the tuner, close it. With an EQ band menu open, close only the menu. |
 
-Undo, redo, save and A/B work only on the main editing screen: they are ignored in Settings, Live and the tuner, while a dialog is open, and while a sheet (the Library or Models and IRs) is open.
+Undo, redo, save and A/B work only on the main editing screen: they are ignored in Settings, Live and the tuner, while a dialog is open, and while a sheet (the Library or Captures and IRs) is open.

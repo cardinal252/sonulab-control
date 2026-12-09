@@ -181,7 +181,7 @@ export const nlChrome: Record<keyof typeof enChrome, string> = {
   "chrome.palette.a.tuner": "Stemapparaat openen",
   "chrome.palette.a.live": "Livemodus starten",
   "chrome.palette.a.settings": "Instellingen openen",
-  "chrome.palette.a.models": "Modellen en IR's",
+  "chrome.palette.a.models": "Captures en IR's",
   "chrome.palette.a.library": "Bibliotheek openen",
   "chrome.palette.off": "uit",
   "chrome.palette.on": "aan",
