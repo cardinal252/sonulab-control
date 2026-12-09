@@ -1,14 +1,17 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/svelte";
 
+let inTauri = () => false;
 const saveTextFile = vi.fn(async (_n: string, _t: string) => "report.txt");
-vi.mock("./lib/api", async (orig) => ({ ...(await orig<typeof import("./lib/api")>()), inTauri: () => false, saveTextFile: (n: string, t: string) => saveTextFile(n, t) }));
+vi.mock("./lib/api", async (orig) => ({ ...(await orig<typeof import("./lib/api")>()), inTauri: () => inTauri(), saveTextFile: (n: string, t: string) => saveTextFile(n, t) }));
 
 import UnitReport from "./components/UnitReport.svelte";
 import { store } from "./lib/store.svelte";
 import { Tree } from "./lib/model";
 
 beforeEach(() => {
+  inTauri = () => false;
+  saveTextFile.mockImplementation(async () => "report.txt");
   saveTextFile.mockClear();
   store.tree = new Tree([
     { path: "root\\sys\\_name", meta: { value: "StompStation CORE" } },
@@ -29,5 +32,39 @@ describe("unit report card", () => {
     expect(text).toContain("bought 2026");
     expect(text).not.toContain("SECRET-LICENCE");
     expect((await screen.findByTestId("unit-report-status")).textContent).toContain("report.txt");
+  });
+
+  it("copies the report to the clipboard and says so", async () => {
+    const writeText = vi.fn(async () => {});
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    render(UnitReport);
+    await fireEvent.click(screen.getByTestId("unit-report-copy"));
+    await vi.waitFor(() => expect(writeText).toHaveBeenCalled());
+    expect(String(writeText.mock.calls[0][0])).not.toContain("SECRET-LICENCE");
+    expect((await screen.findByTestId("unit-report-status")).textContent).not.toBe("");
+  });
+
+  it("shows the reason when copying or saving fails, and nothing when the save is cancelled", async () => {
+    Object.defineProperty(navigator, "clipboard", { value: { writeText: async () => { throw new Error("no clipboard"); } }, configurable: true });
+    render(UnitReport);
+    await fireEvent.click(screen.getByTestId("unit-report-copy"));
+    expect((await screen.findByTestId("unit-report-status")).textContent).toContain("no clipboard");
+    saveTextFile.mockImplementation(async () => { throw new Error("disk full"); });
+    await fireEvent.click(screen.getByTestId("unit-report-save"));
+    await vi.waitFor(() => expect(screen.getByTestId("unit-report-status").textContent).toContain("disk full"));
+    saveTextFile.mockImplementation(async () => null as unknown as string);
+    await fireEvent.click(screen.getByTestId("unit-report-save"));
+    await vi.waitFor(() => expect(screen.queryByTestId("unit-report-status")).toBeNull());
+  });
+
+  it("uses the app version in the desktop app and the buttons are off with no unit", async () => {
+    inTauri = () => true;
+    vi.doMock("@tauri-apps/api/app", () => ({ getVersion: async () => "9.9.9" }));
+    render(UnitReport);
+    await fireEvent.click(screen.getByTestId("unit-report-save"));
+    await vi.waitFor(() => expect(saveTextFile).toHaveBeenCalled());
+    expect(saveTextFile.mock.calls[0][1]).toMatch(/9\.9\.9|unknown/);
+    store.tree = null;
+    await vi.waitFor(() => expect((screen.getByTestId("unit-report-save") as HTMLButtonElement).disabled).toBe(true));
   });
 });

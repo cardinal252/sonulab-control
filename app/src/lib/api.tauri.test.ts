@@ -80,6 +80,23 @@ describe("MIDI bridge in the desktop app", () => {
     expect(off).toHaveBeenCalledTimes(2);
   });
 
+  it("reports model upload and model copy-off progress and stops listening afterwards, also on failure", async () => {
+    const handlers: Record<string, (e: { payload: unknown }) => void> = {};
+    const off = vi.fn();
+    listen.mockImplementation(async (name: string, h: (e: { payload: unknown }) => void) => { handlers[name] = h; return off; });
+    invoke.mockImplementation(async () => { handlers["ir-progress"]({ payload: { done: 1, total: 4 } }); return []; });
+    const seen: [number, number][] = [];
+    await api.uploadModel("root\\nam_amp", 3, "M", "models/a.nam", (d, t) => seen.push([d, t]));
+    await api.downloadModel("root\\nam_amp", 3, "M", (d, t) => seen.push([d, t]));
+    expect(seen).toEqual([[1, 4], [1, 4]]);
+    expect(off).toHaveBeenCalledTimes(2);
+    invoke.mockRejectedValueOnce(new Error("refused"));
+    await expect(api.uploadModel("root\\nam_amp", 3, "M", "models/a.nam", () => {})).rejects.toThrow("refused");
+    invoke.mockRejectedValueOnce(new Error("busy"));
+    await expect(api.downloadModel("root\\nam_amp", 3, "M", () => {})).rejects.toThrow("busy");
+    expect(off).toHaveBeenCalledTimes(4);
+  });
+
   it("drops its listeners when Rust refuses to start", async () => {
     const off = vi.fn();
     listen.mockResolvedValue(off);
