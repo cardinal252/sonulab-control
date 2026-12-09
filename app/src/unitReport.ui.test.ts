@@ -35,12 +35,12 @@ describe("unit report card", () => {
   });
 
   it("copies the report to the clipboard and says so", async () => {
-    const writeText = vi.fn(async () => {});
+    const writeText = vi.fn(async (_t: string) => {});
     Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
     render(UnitReport);
     await fireEvent.click(screen.getByTestId("unit-report-copy"));
     await vi.waitFor(() => expect(writeText).toHaveBeenCalled());
-    expect(String(writeText.mock.calls[0][0])).not.toContain("SECRET-LICENCE");
+    expect(writeText.mock.calls[0][0]).not.toContain("SECRET-LICENCE");
     expect((await screen.findByTestId("unit-report-status")).textContent).not.toBe("");
   });
 
