@@ -1,0 +1,8 @@
+# Test code and the Semgrep rule fixtures hold dummy Wi-Fi passwords on purpose ("correct horse", "short"): they
+# check that the app validates and never logs them. CodeQL reads those as hard-coded secrets and logging of secrets.
+# Shipped code is still scanned.
+name: stompstation CodeQL config
+paths-ignore:
+  - semgrep-rules
+  - "**/tests.rs"
+  - "**/command_tests.rs"
