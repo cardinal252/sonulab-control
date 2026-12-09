@@ -47,10 +47,12 @@ Building from source, running the tests and the command-line tool are covered in
 - **The app follows the pedal again.** The level meters were taking changes made on the pedal before the app could see them, so a knob could show late or stay on an old value. Checked on a real pedal over USB (volume, block on/off and other parameters); Bluetooth and Wi-Fi not tried.
 - **Backups mute the pedal** while they step through the presets and put the volume back afterwards ([presets and Library](docs/guide/presets-library.md)). Being tried on a real pedal by a community tester; unconfirmed until they report.
 
-## Unreleased
+## New in 0.9.7
 
 - **Models and IRs manager** ([guide](docs/guide/models-irs.md)): add `.nam`, `.wav` and zip files (zips inside zips too) to library folders, tick several and send them at once, give each file its own name, tags and note in an info panel. On the pedal list, drag to reorder, rename, delete, and copy amp or drive models back into the library. Confirmed on a real pedal over USB (amp, drive and IR lists); not tried over Wi-Fi or Bluetooth, on Windows, Linux, iPad or Android.
 - **IR upload fixed for current firmware** (the pedal asks for 1024-byte pieces).
+- **Unit report** ([Settings > About](docs/guide/settings-midi.md#about-updates-and-diagnostics)): save or copy a text file describing the connected unit (name, firmware, node tree, nodes the app expects but the unit lacks) with an optional note, for bug reports. Contains no licence key, passwords or Wi-Fi details.
+- **Firmware check for the Core**: a connected Core is compared with the vendor's Core page. Read only; the app installs no firmware.
 
 ## New in 0.9.5
 

@@ -40,6 +40,13 @@ assignment and Settings actions are hidden on a pedal; if they show with Develop
 - [ ] Change a parameter on a ZZ preset and Save; select another preset and back: the change is kept
 - [ ] Right-click, Delete a ZZ preset: the slot is empty, later presets did not move, another preset is active
 
+## Models and IRs on the pedal (amp, drive and IR lists confirmed over USB 2026-12-09 with throwaway entries)
+- [ ] Repeat over Wi-Fi and Bluetooth with a throwaway amp model: send, rename, drag to reorder, copy off (byte-identical), delete; no other slot changes
+- [ ] Drag a row onto another and onto an empty slot in the app, with editing on; the padlock off blocks dragging
+- [ ] Do not delete or move the model the active preset uses (never tried)
+- [ ] Info panel: set a name, tags and note on a library file; the list shows the name; sending uses it by default
+- [ ] Settings > About > Unit report: save and copy; open the file and check it holds no key, password or Wi-Fi value
+
 ## Hidden on hardware (Settings > About > Development features off)
 - [ ] No MIDI test, no Live knob assignment, no Chain page or action buttons in Settings; amp/drive/IR model rows are read-only
 - [ ] Turning Development features on shows them again (they are unconfirmed; do not use them on a pedal you care about)

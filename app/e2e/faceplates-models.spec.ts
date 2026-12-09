@@ -66,27 +66,30 @@ test.describe("faceplates", () => {
 });
 
 test.describe("Models and IRs manager", () => {
-  test("opens from Settings, explains it needs the desktop app, and closes with Escape and with the close button", async ({ page }) => {
+  const openModels = async (page: Page) => {
     await openDemo(page);
-    await page.getByTestId("open-settings").click();
-    await page.getByTestId("nav-models").click();
-    await expect(page.getByTestId("models-sheet")).toBeVisible();
-    await expect(page.getByTestId("models-sheet")).toContainText(/desktop|sign|TONE3000|library/i);
+    await page.getByTestId("open-library").click();
+    await page.getByTestId("ls-tab-models").click();
+    await expect(page.getByTestId("library-sheet")).toBeVisible();
+  };
+  test("opens from the Library, shows the files beside the pedal, and closes with Escape and with the close button", async ({ page }) => {
+    await openModels(page);
+    await expect(page.getByTestId("mm-pane-library")).toBeVisible();
+    await expect(page.getByTestId("mm-pane-pedal")).toBeVisible();
     await page.keyboard.press("Escape");
-    await expect(page.getByTestId("models-sheet")).toBeHidden();
-    await page.getByTestId("nav-models").click();
-    await page.getByTestId("mm-close").click();
-    await expect(page.getByTestId("models-sheet")).toBeHidden();
+    await expect(page.getByTestId("library-sheet")).toBeHidden();
+    await page.getByTestId("open-library").click();
+    await page.getByTestId("ls-tab-models").click();
+    await page.getByTestId("ls-close").click();
+    await expect(page.getByTestId("library-sheet")).toBeHidden();
   });
 
   test("a click on the backdrop closes it; a click inside does not", async ({ page }) => {
-    await openDemo(page);
-    await page.getByTestId("open-settings").click();
-    await page.getByTestId("nav-models").click();
-    await page.getByTestId("models-sheet").click({ position: { x: 4, y: 4 } });
-    await expect(page.getByTestId("models-sheet")).toBeVisible();
-    await page.getByTestId("models-scrim").click({ position: { x: 2, y: 2 } });
-    await expect(page.getByTestId("models-sheet")).toBeHidden();
+    await openModels(page);
+    await page.getByTestId("library-sheet").click({ position: { x: 4, y: 4 } });
+    await expect(page.getByTestId("library-sheet")).toBeVisible();
+    await page.getByTestId("library-scrim").click({ position: { x: 2, y: 2 } });
+    await expect(page.getByTestId("library-sheet")).toBeHidden();
   });
 });
 

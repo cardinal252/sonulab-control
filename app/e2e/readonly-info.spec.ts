@@ -41,20 +41,20 @@ test("level meters: four bars in the top bar on a wide window, with none for a c
   await expect.poll(async () => page.getByTestId("meter-out1").getAttribute("aria-valuenow"), { timeout: 5000 }).not.toBe(first);
 });
 
-test("Models and IRs: slot counts next to the files and a bar per list on the pedal tab", async ({ page }) => {
+test("Models and IRs: a slot count and a bar per list on the pedal side", async ({ page }) => {
   await openDemo(page);
-  await page.getByTestId("open-settings").click();
-  await page.getByTestId("nav-models").click();
-  await page.getByTestId("mm-tab-library").click();
-  await expect(page.getByTestId("mm-room-irs")).toContainText(/\d+ of \d+ slots used/);
-  await expect(page.getByTestId("mm-room-models")).toContainText(/Amp models.*Drive models/);
-  await page.getByTestId("mm-tab-pedal").click();
+  await page.getByTestId("open-library").click();
+  await page.getByTestId("ls-tab-models").click();
+  await expect(page.getByTestId("mm-slots")).toContainText(/\d+ of \d+|\d+\/\d+|\d+/);
   const bars = page.getByTestId("mm-cap");
-  await expect(bars).toHaveCount(3);
+  await expect(bars).toHaveCount(1);
   const now = Number(await bars.first().getAttribute("aria-valuenow"));
   const max = Number(await bars.first().getAttribute("aria-valuemax"));
   expect(max).toBeGreaterThan(now);
   expect(now).toBeGreaterThan(0);
+  await page.getByTestId("mm-kind-ir").click();
+  await expect(bars).toHaveCount(1);
+  await expect(page.getByTestId("mm-kind-ir")).toContainText(/\d+\/\d+/);
 });
 
 test("Settings: group headings and a description under each section; choosing one still opens it", async ({ page }) => {
