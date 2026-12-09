@@ -19,12 +19,12 @@ class Firmware {
   error = $state("");
 
   /** Compare `current` (the pedal's reported version) with the vendor's list. Safe to call with no pedal: does nothing. */
-  async check(current: string, silent = false): Promise<void> {
+  async check(current: string, silent = false, core = false): Promise<void> {
     if (!inTauri() || !current || this.checking) return;
     this.checking = true;
     if (!silent) this.error = "";
     try {
-      this.result = await invoke<FirmwareCheck>("firmware_check", { current });
+      this.result = await invoke<FirmwareCheck>("firmware_check", core ? { current, core } : { current });
       this.for = current;
     } catch (e) {
       if (!silent) this.error = e instanceof Error ? e.message : String(e);
@@ -51,9 +51,9 @@ class Firmware {
     }
   }
 
-  async openPage(): Promise<void> {
-    if (inTauri()) await invoke("firmware_open_page");
-    else window.open("https://sonulab.com/stompstationpro/", "_blank", "noopener,noreferrer");
+  async openPage(core = false): Promise<void> {
+    if (inTauri()) await invoke("firmware_open_page", core ? { core } : {});
+    else window.open(`https://sonulab.com/stompstation${core ? "core" : "pro"}/`, "_blank", "noopener,noreferrer");
   }
 }
 

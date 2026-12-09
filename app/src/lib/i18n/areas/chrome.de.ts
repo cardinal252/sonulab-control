@@ -77,7 +77,7 @@ export const deChrome: Record<keyof typeof enChrome, string> = {
   "chrome.presets.heading": "Presets",
   "chrome.presets.selectTip": "Presets zum Exportieren auswählen (oder Cmd/Strg-Klick, Shift-Klick für einen Bereich)",
   "chrome.presets.select": "Auswählen",
-  "chrome.presets.importTip": "Eine Preset-Datei (.stomppreset.json) als neues Preset importieren oder ein Backup in die Bibliothek",
+  "chrome.presets.importTip": "Eine Preset-Datei (.stomppreset.json) als neues Preset importieren oder ein Backup in die Bibliothek (oder Zips davon)",
   "chrome.presets.import": "Importieren…",
   "chrome.presets.bank": "Bank {n}",
   "chrome.presets.emptySlotAria": "Leerer Slot {slot}: hier ein Preset anlegen",

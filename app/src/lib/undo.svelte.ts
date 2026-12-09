@@ -214,6 +214,13 @@ export class UndoCompare {
     h.setDirty(true);
   }
 
+  /** The model a picker held when the preset was loaded or last saved here, or undefined if not known. */
+  savedModel(path: string): string | undefined {
+    void this.#host.rev();
+    const v = this.#baseline?.models?.[path];
+    return typeof v === "string" && v ? v : undefined;
+  }
+
   /** What differs between the saved preset (as loaded or last saved here) and the sound on the pedal now. */
   diffFromSaved(): SnapshotDiff | null {
     void this.#host.rev();

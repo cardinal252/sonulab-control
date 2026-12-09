@@ -4,6 +4,7 @@
   import { viewport } from "../lib/viewport.svelte";
   import { currentPreset, presetLabel, presetSlots } from "../lib/model";
   import { t } from "../lib/i18n.svelte";
+  import { expandJsonFiles } from "../lib/zip";
   import PresetSummary from "./PresetSummary.svelte";
   // Every slot, empty ones too (like VoidX); rev: the list changes when presets are reordered, created or deleted.
   const all = $derived.by(() => { void store.rev; return store.tree ? presetSlots(store.tree) : []; });
@@ -74,8 +75,10 @@
   async function picked(e: Event & { currentTarget: HTMLInputElement }) {
     const files = [...(e.currentTarget.files ?? [])];
     e.currentTarget.value = "";
-    const problem = await store.importPresetFiles(files);
+    const { files: expanded, unreadable } = await expandJsonFiles(files);
+    const problem = await store.importPresetFiles(expanded);
     if (problem) store.writeError = problem;
+    else if (unreadable.length) store.writeError = t("library.zipUnreadable", { names: unreadable.join(", ") });
   }
   function menuDo(act: "switch" | "create" | "saveas" | "delete" | "export") {
     const m = menu;
@@ -105,7 +108,7 @@
   <div class="heading"><span>{t("chrome.presets.heading")}</span>
     <button type="button" class="imp" data-testid="select-presets" aria-pressed={picking} title={t("chrome.presets.selectTip")} onclick={() => (picking ? clearPick() : (picking = true))}>{picking ? t("chrome.common.done") : t("chrome.presets.select")}</button>
     <button type="button" class="imp" data-testid="import-preset" title={t("chrome.presets.importTip")} onclick={() => importInput?.click()}>{t("chrome.presets.import")}</button>
-    <input bind:this={importInput} type="file" accept=".json,application/json" multiple hidden data-testid="import-preset-file" onchange={picked} />
+    <input bind:this={importInput} type="file" accept=".json,.zip,application/json,application/zip" multiple hidden data-testid="import-preset-file" onchange={picked} />
   </div>
   <ol>
     {#each shown as p, k (p.index)}

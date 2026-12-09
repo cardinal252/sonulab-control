@@ -225,8 +225,6 @@ export const csEditor: Record<keyof typeof enEditor, string> = {
   "editor.sim.irUpload": "Nahrávání IR funguje při tomto připojení jen v simulátoru (na pedálu zatím nepotvrzeno).",
   "editor.sim.knobAssign": "Přiřazování potenciometrů funguje při tomto připojení jen v simulátoru (na pedálu zatím nepotvrzeno).",
   "editor.sim.midiSend": "Odesílání MIDI funguje při tomto připojení jen v simulátoru (na pedálu zatím nepotvrzeno).",
-  "editor.sim.model": "Změna modelů funguje při tomto připojení jen v simulátoru (na pedálu zatím nepotvrzeno).",
-  "editor.sim.modelUpload": "Nahrávání modelů funguje při tomto připojení jen v simulátoru (na pedálu zatím nepotvrzeno).",
   "editor.sim.outside": "Zápis mimo bloky efektů funguje při tomto připojení jen v simulátoru (na pedálu zatím nepotvrzeno).",
   "editor.sim.presetImport": "Použití snímku presetu funguje při tomto připojení jen v simulátoru (na pedálu zatím nepotvrzeno).",
   "editor.sim.router": "Přímý zápis routeru nebo presetu funguje při tomto připojení jen v simulátoru (na pedálu zatím nepotvrzeno).",

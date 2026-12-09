@@ -77,7 +77,7 @@ export const nlChrome: Record<keyof typeof enChrome, string> = {
   "chrome.presets.heading": "Presets",
   "chrome.presets.selectTip": "Presets kiezen om te exporteren (of Cmd/Ctrl-klik, Shift-klik voor een bereik)",
   "chrome.presets.select": "Selecteren",
-  "chrome.presets.importTip": "Importeer een presetbestand (.stomppreset.json) als nieuw preset, of een back-up in de bibliotheek",
+  "chrome.presets.importTip": "Importeer een presetbestand (.stomppreset.json) als nieuw preset, of een back-up in de bibliotheek (of zips daarvan)",
   "chrome.presets.import": "Importeren…",
   "chrome.presets.bank": "Bank {n}",
   "chrome.presets.emptySlotAria": "Leeg slot {slot}: maak hier een preset",

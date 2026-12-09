@@ -6,6 +6,9 @@ all-features = true
 [advisories]
 version = 2
 yanked = "warn"
+# chrono is only an optional dependency of serde_with in Cargo.lock and is never compiled
+# (`cargo tree -i chrono --target all` is empty). Remove once upstream drops the edge.
+ignore = ["RUSTSEC-2026-0543"]
 
 [bans]
 multiple-versions = "warn"

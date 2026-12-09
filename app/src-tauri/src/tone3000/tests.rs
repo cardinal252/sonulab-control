@@ -129,7 +129,9 @@ fn library_ids_are_confined() {
     );
     for bad in [
         "models/../x.nam",
-        "models/a/b.nam",
+        "models/a/b/c.nam",
+        "models/../b.nam",
+        "models/a//b.nam",
         "models\\a.nam",
         "other/a.nam",
         "models/a.wav",
@@ -162,6 +164,11 @@ fn only_library_irs_can_be_read_for_upload() {
     ] {
         assert!(read_library_ir(lib, bad).is_err(), "{bad}");
     }
+    assert_eq!(
+        read_library_file(lib, "models/m.nam", "models", "model").unwrap(),
+        b"{}"
+    );
+    assert!(read_library_file(lib, "irs/a.wav", "models", "model").is_err());
 }
 
 #[test]
@@ -1207,4 +1214,211 @@ fn a_library_ir_goes_to_the_pedal_through_the_upload_command() {
     .is_err());
     run(tone3000_library_delete(h(), "irs/click.wav".into())).unwrap();
     assert!(run(tone3000_library(h())).unwrap().is_empty());
+}
+
+#[test]
+fn import_sorts_files_by_extension_and_never_overwrites() {
+    let src = tempfile::tempdir().unwrap();
+    let lib = tempfile::tempdir().unwrap();
+    let wav = b"RIFF\x24\0\0\0WAVEfmt ";
+    std::fs::write(src.path().join("amp.NAM"), b" {\"version\":\"0.5\"}").unwrap();
+    std::fs::write(src.path().join("cab.wav"), wav).unwrap();
+    std::fs::write(src.path().join("notes.txt"), b"hi").unwrap();
+    std::fs::write(src.path().join("fake.nam"), b"<html>").unwrap();
+    let paths: Vec<PathBuf> = ["amp.NAM", "cab.wav", "notes.txt", "fake.nam", "gone.wav"]
+        .iter()
+        .map(|f| src.path().join(f))
+        .collect();
+    let r = import_files_in(lib.path(), &paths);
+    let ids: Vec<&str> = r.added.iter().map(|i| i.id.as_str()).collect();
+    assert_eq!(ids, ["models/amp.nam", "irs/cab.wav"]);
+    assert_eq!(r.skipped.len(), 3);
+    assert!(r.skipped.iter().any(|s| s.file == "notes.txt"));
+    assert!(r
+        .skipped
+        .iter()
+        .any(|s| s.reason == "Not a valid .nam file."));
+    // Importing again keeps the first copy and adds a second under a new name.
+    let r2 = import_files_in(lib.path(), &paths[1..2]);
+    assert_eq!(r2.added[0].id, "irs/cab (2).wav");
+    assert_eq!(list_library(lib.path()).len(), 3);
+    // No part files are left behind.
+    assert!(std::fs::read_dir(lib.path().join("irs"))
+        .unwrap()
+        .all(|e| !e.unwrap().file_name().to_string_lossy().starts_with('.')));
+}
+
+#[test]
+fn import_reads_models_and_irs_out_of_a_zip_wherever_they_sit_and_ignores_the_rest() {
+    use std::io::Write;
+    let tmp = tempfile::tempdir().unwrap();
+    let lib = tempfile::tempdir().unwrap();
+    let zip_path = tmp.path().join("pack.zip");
+    {
+        let mut z = zip::ZipWriter::new(std::fs::File::create(&zip_path).unwrap());
+        let o = zip::write::SimpleFileOptions::default()
+            .compression_method(zip::CompressionMethod::Deflated);
+        let wav = b"RIFF\x24\0\0\0WAVEfmt ";
+        for (name, body) in [
+            ("Pack/48k/Cab A.wav", &wav[..]),
+            ("Pack/amps/Amp.NAM", &b"{\"version\":\"0.5\"}"[..]),
+            ("../../evil.nam", &b"{}"[..]),
+            ("Pack/readme.txt", &b"hello"[..]),
+            ("__MACOSX/Pack/._Amp.nam", &b"junk"[..]),
+            ("Pack/bad.wav", &b"not a wav"[..]),
+        ] {
+            z.start_file(name, o).unwrap();
+            z.write_all(body).unwrap();
+        }
+        z.finish().unwrap();
+    }
+    std::fs::write(tmp.path().join("broken.zip"), b"PK nope").unwrap();
+    let r = import_files_in(
+        lib.path(),
+        &[zip_path.clone(), tmp.path().join("broken.zip")],
+    );
+    let mut ids: Vec<&str> = r.added.iter().map(|i| i.id.as_str()).collect();
+    ids.sort();
+    // each file goes in the folder it sat in, or one named after the zip
+    assert_eq!(
+        ids,
+        [
+            "irs/48k/Cab A.wav",
+            "models/amps/Amp.nam",
+            "models/pack/evil.nam"
+        ]
+    );
+    assert_eq!(r.skipped.len(), 2, "{:?}", r.skipped);
+    assert!(r.skipped.iter().any(|s| s.file == "pack.zip: bad.wav"));
+    assert!(r.skipped.iter().any(|s| s.file == "broken.zip"));
+    // nothing escaped the library folder
+    assert!(!lib.path().parent().unwrap().join("evil.nam").exists());
+    // the same zip again adds copies under new names
+    let r2 = import_files_in(lib.path(), &[zip_path]);
+    assert!(r2.added.iter().any(|i| i.id == "irs/48k/Cab A (2).wav"));
+}
+
+#[test]
+fn a_zip_with_no_models_or_irs_is_reported_instead_of_silently_adding_nothing() {
+    use std::io::Write;
+    let tmp = tempfile::tempdir().unwrap();
+    let lib = tempfile::tempdir().unwrap();
+    let zip_path = tmp.path().join("presets.zip");
+    {
+        let mut z = zip::ZipWriter::new(std::fs::File::create(&zip_path).unwrap());
+        let o = zip::write::SimpleFileOptions::default();
+        z.start_file("a.stomppreset.json", o).unwrap();
+        z.write_all(b"{}").unwrap();
+        z.finish().unwrap();
+    }
+    let r = import_files_in(lib.path(), &[zip_path]);
+    assert!(r.added.is_empty());
+    assert_eq!(r.skipped.len(), 1, "{:?}", r.skipped);
+    assert_eq!(r.skipped[0].file, "presets.zip");
+    assert!(r.skipped[0].reason.contains("No .nam models or .wav IRs"));
+}
+
+#[test]
+fn zips_inside_zips_are_opened_a_few_levels_deep_and_named_by_where_they_were() {
+    use std::io::Write;
+    let tmp = tempfile::tempdir().unwrap();
+    let lib = tempfile::tempdir().unwrap();
+    let make = |entries: &[(&str, Vec<u8>)]| -> Vec<u8> {
+        let mut buf = std::io::Cursor::new(Vec::new());
+        {
+            let mut z = zip::ZipWriter::new(&mut buf);
+            let o = zip::write::SimpleFileOptions::default()
+                .compression_method(zip::CompressionMethod::Deflated);
+            for (n, b) in entries {
+                z.start_file(*n, o).unwrap();
+                z.write_all(b).unwrap();
+            }
+            z.finish().unwrap();
+        }
+        buf.into_inner()
+    };
+    let nam = br#"{"version":"0.5"}"#.to_vec();
+    let wav = b"RIFF\x24\0\0\0WAVEfmt ".to_vec();
+    let deep = make(&[("deep.nam", nam.clone())]);
+    let deeper = make(&[("x.zip", make(&[("y.zip", deep)]))]); // outer > Deep > x > y: one level too many
+    let inner_a = make(&[("Amps/A.nam", nam.clone()), ("notes.txt", b"hi".to_vec())]);
+    let inner_b = make(&[
+        ("Cab.wav", wav),
+        ("empty.zip", make(&[("r.txt", b"x".to_vec())])),
+    ]);
+    let outer = make(&[
+        ("A1 Pack.zip", inner_a),
+        ("__MACOSX/._A1 Pack.zip", b"junk".to_vec()),
+        ("B.zip", inner_b),
+        ("Deep.zip", deeper),
+        ("Broken.zip", b"PK nope".to_vec()),
+    ]);
+    let path = tmp.path().join("all.zip");
+    std::fs::write(&path, outer).unwrap();
+    let r = import_files_in(lib.path(), &[path]);
+    let mut ids: Vec<&str> = r.added.iter().map(|i| i.id.as_str()).collect();
+    ids.sort();
+    assert_eq!(
+        ids,
+        ["irs/B/Cab.wav", "models/Amps/A.nam"],
+        "{:?}",
+        r.skipped
+    );
+    let skipped: Vec<&str> = r.skipped.iter().map(|s| s.file.as_str()).collect();
+    assert!(
+        skipped.contains(&"all.zip › B.zip › empty.zip"),
+        "{skipped:?}"
+    ); // a zip inside with nothing in it
+    assert!(skipped.contains(&"all.zip: Broken.zip"), "{skipped:?}");
+    assert!(
+        r.skipped
+            .iter()
+            .any(|s| s.reason.contains("nested too deeply")),
+        "{:?}",
+        r.skipped
+    );
+}
+
+#[test]
+fn files_move_between_folders_with_their_details_and_empty_folders_go() {
+    let lib = tempfile::tempdir().unwrap();
+    let models = lib.path().join("models");
+    std::fs::create_dir_all(&models).unwrap();
+    std::fs::write(models.join("A.nam"), b"{\"version\":\"0.5\"}").unwrap();
+    std::fs::write(models.join("A.nam.json"), b"{\"title\":\"A\"}").unwrap();
+    std::fs::write(models.join("B.nam"), b"{\"version\":\"0.5\"}").unwrap();
+    // into a new folder
+    let m = move_in(lib.path(), "models/A.nam", "Fender").unwrap();
+    assert_eq!(
+        (m.id.as_str(), m.folder.as_str()),
+        ("models/Fender/A.nam", "Fender")
+    );
+    assert!(m.meta.is_some(), "the details file moved with it");
+    assert!(!models.join("A.nam").exists() && !models.join("A.nam.json").exists());
+    // another with the same name lands beside it as (2)
+    std::fs::write(models.join("A.nam"), b"{}").unwrap();
+    let m2 = move_in(lib.path(), "models/A.nam", "Fender").unwrap();
+    assert_eq!(m2.id, "models/Fender/A (2).nam");
+    // listing finds both folders' files
+    let ids: Vec<String> = list_library(lib.path()).into_iter().map(|i| i.id).collect();
+    assert_eq!(
+        ids,
+        [
+            "models/B.nam",
+            "models/Fender/A (2).nam",
+            "models/Fender/A.nam"
+        ]
+    );
+    // back to the top; the folder goes when it empties
+    move_in(lib.path(), "models/Fender/A (2).nam", "").unwrap();
+    assert!(models.join("Fender").exists());
+    library_delete_in(lib.path(), "models/Fender/A.nam").unwrap();
+    assert!(
+        !models.join("Fender").exists(),
+        "an empty folder is removed"
+    );
+    // bad names and ids are refused
+    assert!(move_in(lib.path(), "models/B.nam", "..").is_err());
+    assert!(move_in(lib.path(), "models/../B.nam", "x").is_err());
+    assert!(move_in(lib.path(), "models/Nope.nam", "x").is_err());
 }

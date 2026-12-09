@@ -1,5 +1,25 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+- **Models and IRs moved from Settings to the Library, and rebuilt.** The Library sheet has a **Models and IRs** tab and a separate **TONE3000** tab. Models and IRs shows your files beside the pedal's slots in one screen, with a tab each for Amp models, Drive models and IRs; drag a file onto an empty slot to send it. The model in use is an orange **Revert** pill when it differs from the preset's saved one. Settings no longer has an entry for it.
+
+### Fixed
+- **IR upload on current firmware.** The IR list's data piece size (its `chunk` field) is now followed: it is 1024 on a pedal read 2026-12-09 and was 128 in older captures. Sending 128-byte pieces made the pedal refuse the upload at the first data piece (nothing was written); with 1024 an IR went in on the real pedal.
+
+### Added
+- **Info panel on library files.** An info button on each file opens its own name (shown in the list instead of the file's name, and used as the default name on the pedal), tags, note, file name and size and where it came from. A **Select all** tickbox sits above the list.
+- **`stompctl rename-model-long`** (experimental): renames with a name up to 127 characters, to find the pedal's real name limit.
+- **Manage what is on the pedal.** Each filled slot in the pedal list is dragged to a new place to reorder it, and has buttons to rename it, delete it (asks first) and, for amp and drive models, copy it off the pedal into the library (folder **From pedal**). The requests are what VoidX sent, captured 2026-12-09. Tried on a real pedal over USB (2026-12-09, throwaway models): copy-off, rename, reorder (a swap and a three-slot move) and delete all worked and left the rest of the list untouched, so they are **on for amp models, drive models and IRs**. (Uploading a model to the drive list, and copying one off it, were also tried on the pedal and worked.) IRs cannot be copied off (what the pedal returns for them was never captured). `stompctl pull-model`, `rename-model`, `delete-model` and `move-model` do the same from the command line.
+- **Folders in My library.** Models and IRs can sit in folders (one level) inside the library: zip imports keep the folder each file was in, or use the zip's name; a folder button on each row (or **Move selected**) moves files into an existing or new folder, and the empty name takes them back out. Folders fold shut, an emptied folder disappears, and notes and tags follow the file. They are real folders under the library folder; the pedal has none.
+- **Multi-select send.** Tick files in My library and **Send selected** fills the next empty slots with just those.
+- **Presets import from zips.** Library > Snapshots > Import file… takes several `.json` preset or backup files and `.zip` archives of them at once; files in a zip that are not presets are counted and skipped. The presets sidebar's import button takes zips too, and importing several files no longer stops at the first one that is not a preset.
+- **Bulk add and send of models and IRs.** My library has **Add files…**: pick several `.nam`, `.wav` or `.zip` files (zips are read, with zip-slip, size and entry-count limits) and they are sorted into models and IRs by extension. **Send all new models** and **Send all new IRs** fill the next empty slots one after another. Uploading `.nam` models to the pedal is enabled: the upload format was decoded from a VoidX capture and confirmed over USB 2026-12-09 (four models sent, one played). `stompctl send-model` and `stompctl select-model` are the command-line versions.
+- **On the pedal tab** is a numbered slot table per list with a filter and a **Use** button that loads a model or IR into the editor (model select confirmed over USB 2026-12-09). Rename, delete, reorder and copy-off are listed under "Manage what is on the pedal".
+- **Unit report** (Settings > About): saves or copies a text file describing the connected unit (name, firmware, the node tree and which nodes the app expects but the unit lacks) with an optional note, so a StompStation Core, PRO or Original can be sent to the developer for support. Made from what the app has already read; it sends nothing. The licence key, passwords, Wi-Fi network and password, device id, alias and your preset names are removed before the text exists. Not yet tried in the desktop app on a pedal.
+- **Firmware check for the Core**: a connected Core is compared with the vendor's StompStation Core page (`s_core_*` downloads). Read only; the app still does not install firmware.
+
 ## 0.9.6 - 2026-12-08
 
 ### Changed

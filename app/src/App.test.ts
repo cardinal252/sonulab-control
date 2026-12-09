@@ -1562,14 +1562,12 @@ describe("settings view", () => {
     await open();
     expect(screen.getByTestId("settings-title").textContent).toBe("Input and output");
     const items = within(screen.getByRole("navigation", { name: "Settings sections" })).getAllByRole("button").map((b) => b.querySelector("span")?.textContent ?? b.textContent);
-    expect(items).toEqual(["Input and output", "Controllers", "MIDI", "Tuner", "Chain", "Device", "Theme", "About", "Models and IRs…"]);
+    expect(items).toEqual(["Input and output", "Controllers", "MIDI", "Tuner", "Chain", "Device", "Theme", "About"]);
     // headings over the sections, and a one-line description under each name
     expect(screen.getAllByTestId("nav-group").map((e) => e.textContent)).toEqual(["Sound", "Playing", "Your pedal", "This app"]);
     expect(screen.getByTestId("nav-3").textContent).toContain("Reference pitch, hum filter");
     expect(screen.getByRole("button", { name: "Tuner" }).getAttribute("aria-describedby")).toBe("nav-note-3");
-    await fireEvent.click(screen.getByTestId("nav-models"));
-    expect(await screen.findByText("My library")).toBeTruthy();
-    await fireEvent.keyDown(window, { key: "Escape" });
+    expect(screen.queryByTestId("nav-models")).toBeNull(); // models and IRs live in the Library now
     await fireEvent.click(screen.getByTestId("settings-done"));
     await screen.findByTestId("chain");
     expect(store.view).toBe("main");
@@ -1979,12 +1977,9 @@ describe("tuner view", () => {
 });
 
 describe("hardware write gate in the store", () => {
-  it("model and settings actions are refused with an explanation on a USB connection, and nothing is sent", async () => {
+  it("settings actions are refused with an explanation on a USB connection, and nothing is sent", async () => {
     await openDemo();
     store.source = "usb";
-    store.notice = "";
-    await store.selectModel("root\\app\\amp\\model", "CR - Cali");
-    expect(store.notice).toMatch(/simulator only/);
     store.notice = "";
     expect(store.runAction("root\\settings\\misc\\clear")).toBe(false);
     expect(store.notice).toMatch(/simulator only/);

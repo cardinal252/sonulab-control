@@ -77,7 +77,7 @@ export const itChrome: Record<keyof typeof enChrome, string> = {
   "chrome.presets.heading": "Preset",
   "chrome.presets.selectTip": "Seleziona i preset da esportare (oppure Cmd/Ctrl-clic, Maiusc-clic per un intervallo)",
   "chrome.presets.select": "Seleziona",
-  "chrome.presets.importTip": "Importa un file preset (.stomppreset.json) come nuovo preset, oppure un backup nella Libreria",
+  "chrome.presets.importTip": "Importa un file preset (.stomppreset.json) come nuovo preset, oppure un backup nella Libreria (o zip di essi)",
   "chrome.presets.import": "Importa…",
   "chrome.presets.bank": "Banco {n}",
   "chrome.presets.emptySlotAria": "Slot vuoto {slot}: crea qui un preset",

@@ -76,7 +76,7 @@ export const enChrome = {
   "chrome.presets.heading": "Presets",
   "chrome.presets.selectTip": "Select presets to export (or Cmd/Ctrl-click, Shift-click a range)",
   "chrome.presets.select": "Select",
-  "chrome.presets.importTip": "Import a preset file (.stomppreset.json) as a new preset, or a backup into the Library",
+  "chrome.presets.importTip": "Import a preset file (.stomppreset.json) as a new preset, or a backup into the Library (or zips of them)",
   "chrome.presets.import": "Import…",
   "chrome.presets.bank": "Bank {n}",
   "chrome.presets.emptySlotAria": "Empty slot {slot}: create a preset here",

@@ -77,7 +77,7 @@ export const csChrome: Record<keyof typeof enChrome, string> = {
   "chrome.presets.heading": "Presety",
   "chrome.presets.selectTip": "Vyberte presety k exportu (nebo Cmd/Ctrl-klik, Shift-klik pro rozsah)",
   "chrome.presets.select": "Vybrat",
-  "chrome.presets.importTip": "Importovat soubor presetu (.stomppreset.json) jako nový preset nebo zálohu do Knihovny",
+  "chrome.presets.importTip": "Importovat soubor presetu (.stomppreset.json) jako nový preset nebo zálohu do Knihovny (nebo jejich zipy)",
   "chrome.presets.import": "Importovat…",
   "chrome.presets.bank": "Banka {n}",
   "chrome.presets.emptySlotAria": "Prázdný slot {slot}: vytvořit zde preset",

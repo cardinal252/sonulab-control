@@ -14,7 +14,8 @@ pub enum WriteKind {
     Value,
     /// The whole signal chain (`root\app\router`).
     Chain,
-    /// Amp / drive / IR model select.
+    /// Amp / drive / IR model select. Confirmed over USB 2026-12-09: `stompctl select-model` chose a model just uploaded
+    /// to an empty amp slot, the pedal held and played it, and the previous model was put back.
     Model,
     /// Switching the active preset (a footswitch-like performance action).
     PresetSelect,
@@ -42,13 +43,18 @@ pub enum WriteKind {
     ControllerAssign,
     /// Sending a MIDI test message (program or control change) to the pedal.
     MidiSend,
-    /// Putting a model or IR on the pedal (`dwrite` chunks into `root\\nam_amp`, `nam_drive` or `ir_list`). Captured from
-    /// VoidX against the fake pedal only; the real pedal's answers are unknown, so simulator only.
+    /// Putting a NAM model on the pedal (`dwrite` chunks into `root\\nam_amp` or `nam_drive`, writer in `namfile.rs`).
+    /// Confirmed over USB 2026-12-09: `stompctl send-model` put four models in empty amp slots (one, then three back to
+    /// back), the pedal listed them, and the user selected one and played it. Not tried over Wi-Fi or Bluetooth.
     ModelUpload,
     /// Putting an IR on the pedal (the same `dwrite` chunks into `root\\ir_list`). Confirmed over USB 2026-12-06: VoidX
     /// uploaded an IR and a model through the recording proxy, and `stompctl send-ir` put a 48 kHz IR in an empty slot,
-    /// which the pedal then listed, with the neighbouring slots untouched. Models stay off (`ModelUpload`).
+    /// which the pedal then listed, with the neighbouring slots untouched.
     IrUpload,
+    /// Renaming, deleting or reordering a model or IR already on the pedal (`dwrite` of a name or blank record, `dmove`).
+    /// Captured from VoidX through the recording proxy 2026-12-09 on the amp list, and confirmed on a pedal over USB the
+    /// same day on the amp, IR and drive lists.
+    ModelEdit,
     /// A Settings action (clear chain, load default, factory reset).
     Action,
     /// Several value writes in ONE frame (`Client::write_many_checked`, used by the MIDI bridge). Confirmed over USB
@@ -117,7 +123,7 @@ pub fn hardware_write_allowed(source: &str, kind: WriteKind, path: &str) -> Resu
     match kind {
         WriteKind::PresetSelect => Ok(()),
         WriteKind::Chain => Ok(()),
-        WriteKind::Model => refuse("changing models"),
+        WriteKind::Model => Ok(()),
         WriteKind::PresetSave => Ok(()),
         WriteKind::PresetMove => Ok(()),
         WriteKind::PresetStore => Ok(()),
@@ -128,7 +134,10 @@ pub fn hardware_write_allowed(source: &str, kind: WriteKind, path: &str) -> Resu
         WriteKind::MidiSend => refuse("sending MIDI"),
         WriteKind::PresetDelete => Ok(()),
         WriteKind::IrUpload => Ok(()),
-        WriteKind::ModelUpload => refuse("uploading models"),
+        WriteKind::ModelUpload => Ok(()),
+        // Confirmed on the pedal over USB 2026-12-09 on the amp, IR and drive lists (throwaway models: rename, a one-slot
+        // swap, a longer move and back, delete; every other slot unchanged, data byte-identical afterwards).
+        WriteKind::ModelEdit => Ok(()),
         WriteKind::Action => refuse("settings actions"),
         WriteKind::ValueBatch => Ok(()),
         WriteKind::Value => {
@@ -173,6 +182,7 @@ mod tests {
             WriteKind::MidiSend,
             WriteKind::PresetDelete,
             WriteKind::ModelUpload,
+            WriteKind::ModelEdit,
             WriteKind::IrUpload,
             WriteKind::Action,
             WriteKind::ValueBatch,
@@ -221,11 +231,15 @@ mod tests {
             assert!(hardware_write_allowed(src, WriteKind::ControllerAssign, "").is_ok());
             assert!(hardware_write_allowed(src, WriteKind::IrUpload, "").is_ok());
             assert!(hardware_write_allowed(src, WriteKind::ValueBatch, "").is_ok());
+            assert!(hardware_write_allowed(src, WriteKind::Model, "").is_ok());
+            assert!(hardware_write_allowed(src, WriteKind::ModelUpload, "").is_ok());
+            // renaming, deleting and reordering: confirmed on the amp, IR and drive lists
+            for list in ["root\\nam_amp", "root\\ir_list", "root\\nam_drive"] {
+                assert!(hardware_write_allowed(src, WriteKind::ModelEdit, list).is_ok());
+            }
             for k in [
-                WriteKind::Model,
                 WriteKind::KnobAssign,
                 WriteKind::MidiSend,
-                WriteKind::ModelUpload,
                 WriteKind::Action,
             ] {
                 let e = hardware_write_allowed(src, k, "").unwrap_err();

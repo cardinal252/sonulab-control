@@ -34,7 +34,7 @@ export function paletteItems(): PaletteItem[] {
     act("tuner", "chrome.palette.a.tuner", () => store.openTuner()),
     act("live", "chrome.palette.a.live", () => store.enterLive()),
     act("settings", "chrome.palette.a.settings", () => store.openSettings()),
-    act("models", "chrome.palette.a.models", () => void models.show()),
+    act("models", "chrome.palette.a.models", () => void models.show("library")),
     act("library", "chrome.palette.a.library", () => librarySheet.show()),
   ];
   for (const s of chainSlots(tree)) {

@@ -1,6 +1,23 @@
-//! Sending an impulse response to an empty IR slot.
+//! Sending an impulse response, or a NAM model, to an empty slot.
 
 use super::*;
+
+/// What a send puts where, for the messages.
+struct Target {
+    list: &'static str,
+    noun: &'static str,
+    article_noun: &'static str,
+}
+const IR: Target = Target {
+    list: crate::irfile::IR_LIST,
+    noun: "IR",
+    article_noun: "an IR",
+};
+const MODEL: Target = Target {
+    list: crate::namfile::NAM_AMP_LIST,
+    noun: "model",
+    article_noun: "a model",
+};
 
 impl<T: Transport> Client<T> {
     /// Put an IR in the empty IR slot `slot` under `name`: the `dwrite` chunks VoidX sent (a name header, then the
@@ -28,14 +45,70 @@ impl<T: Transport> Client<T> {
         wav: &[u8],
         progress: &mut dyn FnMut(usize, usize),
     ) -> Result<Vec<(String, Value)>> {
+        // The data pieces are as big as the list says (`chunk`): 1024 on a pedal read 2026-12-09, 128 on the older
+        // capture and the fixture; a wrong size is refused by the pedal at the first data chunk.
+        let chunk = tree
+            .get(crate::irfile::IR_LIST)
+            .and_then(|n| n.meta.get("chunk").and_then(Value::as_u64))
+            .map_or(crate::irfile::IR_CHUNK, |c| c as usize);
+        let lines = crate::irfile::ir_lines_sized(slot, name, wav, chunk)?;
+        self.send_to_slot(tree, &IR, slot, name, lines, progress)
+    }
+
+    /// Put a NAM model in the empty slot `slot` of the amp or drive list `list` under `name`: the `dwrite` chunks of
+    /// `namfile` (a name header, then the gzip of the model padded to 1 MiB), each acknowledged, then the list is
+    /// read back until the name shows. Checked before anything goes out, like [`Client::upload_ir`].
+    /// `WriteKind::ModelUpload`: SIMULATOR ONLY. The format is decoded from VoidX captures (one model went to a real
+    /// pedal through the proxy), but this writer has not been tried on one, and the pedal might not accept another
+    /// deflate encoder's stream.
+    pub fn upload_model_with(
+        &mut self,
+        tree: &mut Tree,
+        list: &str,
+        slot: usize,
+        name: &str,
+        nam: &[u8],
+        progress: &mut dyn FnMut(usize, usize),
+    ) -> Result<Vec<(String, Value)>> {
+        let target = Target {
+            list: match list {
+                crate::namfile::NAM_AMP_LIST => crate::namfile::NAM_AMP_LIST,
+                crate::namfile::NAM_DRIVE_LIST => crate::namfile::NAM_DRIVE_LIST,
+                _ => {
+                    return Err(Error::Rejected(
+                        "models go in the amp or the drive list".into(),
+                    ))
+                }
+            },
+            ..MODEL
+        };
+        let lines = crate::namfile::nam_lines(list, slot, name, nam)?;
+        self.send_to_slot(tree, &target, slot, name, lines, progress)
+    }
+
+    fn send_to_slot(
+        &mut self,
+        tree: &mut Tree,
+        what: &Target,
+        slot: usize,
+        name: &str,
+        lines: Vec<String>,
+        progress: &mut dyn FnMut(usize, usize),
+    ) -> Result<Vec<(String, Value)>> {
         let list: Vec<String> = tree
-            .strings(crate::irfile::IR_LIST)
-            .ok_or_else(|| Error::Rejected("this pedal has no IR list".into()))?;
+            .strings(what.list)
+            .ok_or_else(|| Error::Rejected(format!("this pedal has no {} list", what.noun)))?;
         match list.get(slot) {
-            None => return Err(Error::Rejected(format!("there is no IR slot {slot}"))),
+            None => {
+                return Err(Error::Rejected(format!(
+                    "there is no {} slot {slot}",
+                    what.noun
+                )))
+            }
             Some(n) if !n.is_empty() => {
                 return Err(Error::Rejected(format!(
-                    "IR slot {slot} already holds “{n}”; pick an empty slot"
+                    "{} slot {slot} already holds “{n}”; pick an empty slot",
+                    what.noun
                 )))
             }
             Some(_) => {}
@@ -43,10 +116,10 @@ impl<T: Transport> Client<T> {
         crate::irfile::check_name(name)?;
         if list.iter().any(|n| n.eq_ignore_ascii_case(name)) {
             return Err(Error::Rejected(format!(
-                "there is already an IR called “{name}”"
+                "there is already {} called “{name}”",
+                what.article_noun
             )));
         }
-        let lines = crate::irfile::ir_lines(slot, name, wav)?;
         progress(0, lines.len());
         for (c, line) in lines.iter().enumerate() {
             let reply = self.transport.request(std::slice::from_ref(line))?;
@@ -61,18 +134,21 @@ impl<T: Transport> Client<T> {
                     || reply.contains(&format!("\"chunk\":{n}}}"))
             };
             if !acked(c as i64) && !acked(next) {
+                // The reply is only an echo of the request without its value, so it is safe to show.
+                let got: String = reply.chars().take(160).collect();
                 return Err(Error::Rejected(format!(
-                    "the pedal did not acknowledge chunk {c} of {}: check the IR list before trying again",
-                    lines.len() - 1
+                    "the pedal did not acknowledge chunk {c} of {}: check the {} list before trying again (it answered {got:?})",
+                    lines.len() - 1,
+                    what.noun
                 )));
             }
             progress(c + 1, lines.len());
         }
         let mut changes = Vec::new();
         for tries in 1..=STORE_POLLS {
-            changes.extend(self.refresh_changes(tree, crate::irfile::IR_LIST)?);
+            changes.extend(self.refresh_changes(tree, what.list)?);
             let shown = tree
-                .get(crate::irfile::IR_LIST)
+                .get(what.list)
                 .and_then(|n| n.value.as_array())
                 .and_then(|a| a.get(slot))
                 .and_then(Value::as_str)
@@ -84,9 +160,9 @@ impl<T: Transport> Client<T> {
                 std::thread::sleep(STORE_POLL_EVERY);
             }
         }
-        Err(Error::Rejected(
-            "the IR was sent but the pedal does not list it: check the pedal before trying again"
-                .into(),
-        ))
+        Err(Error::Rejected(format!(
+            "the {} was sent but the pedal does not list it: check the pedal before trying again",
+            what.noun
+        )))
     }
 }

@@ -225,8 +225,6 @@ export const nlEditor: Record<keyof typeof enEditor, string> = {
   "editor.sim.irUpload": "IR's uploaden kan via deze verbinding alleen in de simulator (nog niet bevestigd op de pedal).",
   "editor.sim.knobAssign": "Knoppen toewijzen kan via deze verbinding alleen in de simulator (nog niet bevestigd op de pedal).",
   "editor.sim.midiSend": "MIDI versturen kan via deze verbinding alleen in de simulator (nog niet bevestigd op de pedal).",
-  "editor.sim.model": "Modellen wijzigen kan via deze verbinding alleen in de simulator (nog niet bevestigd op de pedal).",
-  "editor.sim.modelUpload": "Modellen uploaden kan via deze verbinding alleen in de simulator (nog niet bevestigd op de pedal).",
   "editor.sim.outside": "Schrijven buiten de effectblokken kan via deze verbinding alleen in de simulator (nog niet bevestigd op de pedal).",
   "editor.sim.presetImport": "Een preset-snapshot toepassen kan via deze verbinding alleen in de simulator (nog niet bevestigd op de pedal).",
   "editor.sim.router": "De router of preset rechtstreeks schrijven kan via deze verbinding alleen in de simulator (nog niet bevestigd op de pedal).",

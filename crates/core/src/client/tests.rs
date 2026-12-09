@@ -808,6 +808,63 @@ fn an_ir_upload_is_refused_before_sending_and_reports_a_pedal_that_does_not_take
     assert!(e.to_string().contains("does not list it"), "{e}");
 }
 
+fn model_err<T: Transport>(
+    c: &mut Client<T>,
+    t: &mut Tree,
+    list: &str,
+    slot: usize,
+    name: &str,
+    nam: &[u8],
+) -> String {
+    c.upload_model_with(t, list, slot, name, nam, &mut |_, _| {})
+        .unwrap_err()
+        .to_string()
+}
+
+#[test]
+fn a_model_goes_into_an_empty_slot_of_the_chosen_list_and_bad_requests_send_nothing() {
+    use crate::namfile::{NAM_AMP_LIST, NAM_DRIVE_LIST};
+    let nam = br#"{"version":"0.5.4","weights":[0.1,0.2]}"#;
+    let (mut c, mut t) = sim_client();
+    let free = |t: &Tree, l: &str| {
+        t.strings(l)
+            .unwrap()
+            .iter()
+            .position(String::is_empty)
+            .unwrap()
+    };
+    let (amp, drive) = (free(&t, NAM_AMP_LIST), free(&t, NAM_DRIVE_LIST));
+    let mut seen = Vec::new();
+    let changes = c
+        .upload_model_with(&mut t, NAM_AMP_LIST, amp, "My Amp", nam, &mut |d, n| {
+            seen.push((d, n))
+        })
+        .unwrap();
+    assert!(!changes.is_empty());
+    assert_eq!(t.strings(NAM_AMP_LIST).unwrap()[amp], "My Amp");
+    assert_eq!(seen.first().unwrap().0, 0);
+    assert!(seen.last().unwrap().0 == seen.last().unwrap().1 && seen.last().unwrap().1 >= 2);
+    c.upload_model_with(
+        &mut t,
+        NAM_DRIVE_LIST,
+        drive,
+        "My Drive",
+        nam,
+        &mut |_, _| {},
+    )
+    .unwrap();
+    assert_eq!(t.strings(NAM_DRIVE_LIST).unwrap()[drive], "My Drive");
+    assert!(model_err(&mut c, &mut t, NAM_AMP_LIST, amp, "Other", nam).contains("already holds"));
+    assert!(model_err(&mut c, &mut t, NAM_AMP_LIST, 9999, "Other", nam).contains("no model slot"));
+    assert!(
+        model_err(&mut c, &mut t, NAM_AMP_LIST, amp + 1, "my amp", nam)
+            .contains("already a model called")
+    );
+    assert!(model_err(&mut c, &mut t, "root\\ir_list", 0, "X", nam).contains("amp or the drive"));
+    assert!(model_err(&mut c, &mut t, NAM_AMP_LIST, amp + 1, "X", b"<html>").contains("not a NAM"));
+    assert_eq!(t.strings(NAM_AMP_LIST).unwrap()[amp + 1], "");
+}
+
 #[test]
 fn raw_requests_are_limited_to_read_and_browse_and_checked_for_control_characters() {
     let fx = include_str!("../../../../tests/fixtures/pro_tree.txt");

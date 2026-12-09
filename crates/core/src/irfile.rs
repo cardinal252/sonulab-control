@@ -124,10 +124,18 @@ pub fn ir_samples(wav: &Wav) -> Result<Vec<f32>> {
 
 /// A name the pedal's list can show: 1 to 32 printable ASCII characters.
 pub fn check_name(name: &str) -> Result<()> {
-    if name.is_empty() || name.len() > NAME_MAX || !name.bytes().all(|b| (0x20..0x7f).contains(&b))
+    check_name_max(name, NAME_MAX)
+}
+
+/// [`check_name`] with another longest length (`stompctl rename-model-long`, to find where the pedal stops; the name
+/// record is 128 bytes, so no more than 127 can ever be sent).
+pub fn check_name_max(name: &str, max: usize) -> Result<()> {
+    if name.is_empty()
+        || name.len() > max.min(IR_CHUNK - 1)
+        || !name.bytes().all(|b| (0x20..0x7f).contains(&b))
     {
         return Err(bad(format!(
-            "a model name must be 1 to {NAME_MAX} plain characters (letters, digits, punctuation)"
+            "a model name must be 1 to {max} plain characters (letters, digits, punctuation)"
         )));
     }
     if name.trim() != name {
@@ -142,7 +150,19 @@ fn hex(b: &[u8]) -> String {
 
 /// The 65 chunks as lowercase hex: the 128-byte name header, then the 64 chunks of samples.
 pub fn ir_chunks(name: &str, samples: &[f32]) -> Result<Vec<String>> {
+    ir_chunks_sized(name, samples, IR_CHUNK)
+}
+
+/// [`ir_chunks`] with the sample data cut into pieces of `chunk` bytes: the list's own `chunk` field. It was 128 on the
+/// firmware VoidX was captured against (2026-12-06) and is 1024 on a pedal read 2026-12-09 (as for models, the name
+/// header stays 128 bytes), and a pedal refuses a piece of the wrong size.
+pub fn ir_chunks_sized(name: &str, samples: &[f32], chunk: usize) -> Result<Vec<String>> {
     check_name(name)?;
+    if chunk == 0 || !(IR_SAMPLES * 4).is_multiple_of(chunk) {
+        return Err(bad(
+            "the pedal reports an IR chunk size this app does not understand",
+        ));
+    }
     if samples.len() != IR_SAMPLES {
         return Err(bad("an IR is exactly 2048 samples"));
     }
@@ -150,14 +170,19 @@ pub fn ir_chunks(name: &str, samples: &[f32]) -> Result<Vec<String>> {
     header.resize(IR_CHUNK, 0);
     let data: Vec<u8> = samples.iter().flat_map(|s| s.to_le_bytes()).collect();
     let mut out = vec![hex(&header)];
-    out.extend(data.chunks(IR_CHUNK).map(hex));
+    out.extend(data.chunks(chunk).map(hex));
     Ok(out)
 }
 
 /// The `dwrite` requests that put `wav` in IR slot `slot` under `name`, in the order and shape VoidX sent them.
 pub fn ir_lines(slot: usize, name: &str, wav: &[u8]) -> Result<Vec<String>> {
+    ir_lines_sized(slot, name, wav, IR_CHUNK)
+}
+
+/// [`ir_lines`] for a list whose `chunk` is `chunk` bytes.
+pub fn ir_lines_sized(slot: usize, name: &str, wav: &[u8], chunk: usize) -> Result<Vec<String>> {
     let samples = ir_samples(&parse_wav(wav)?)?;
-    Ok(ir_chunks(name, &samples)?
+    Ok(ir_chunks_sized(name, &samples, chunk)?
         .iter()
         .enumerate()
         .map(|(c, h)| {
@@ -398,5 +423,22 @@ pub(crate) mod tests {
             .map(|(a, b)| (a - b).abs())
             .fold(0.0, f32::max);
         assert!(worst < 1e-6, "largest difference {worst}");
+    }
+}
+
+#[cfg(test)]
+mod chunk_size_tests {
+    use super::*;
+
+    #[test]
+    fn the_data_is_cut_into_the_size_the_list_asks_for_after_a_128_byte_name() {
+        let samples = vec![0.01f32; IR_SAMPLES];
+        let small = ir_chunks_sized("x", &samples, 128).unwrap();
+        assert_eq!((small.len(), small[1].len()), (65, 256));
+        let big = ir_chunks_sized("x", &samples, 1024).unwrap();
+        assert_eq!((big.len(), big[0].len(), big[1].len()), (9, 256, 2048)); // header, then 8 pieces
+        assert_eq!(small[1..].concat(), big[1..].concat());
+        assert!(ir_chunks_sized("x", &samples, 0).is_err());
+        assert!(ir_chunks_sized("x", &samples, 1000).is_err());
     }
 }

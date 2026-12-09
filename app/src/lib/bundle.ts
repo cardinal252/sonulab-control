@@ -176,6 +176,7 @@ export function parseBundle(text: string): ParsedBundle {
         tags: Array.isArray(v.tags) ? v.tags.filter((t): t is string => typeof t === "string").map((t) => t.slice(0, 24)).slice(0, 12) : [],
         note: str(v.note, 300),
         ...(typeof v.sentAs === "string" ? { sentAs: v.sentAs.slice(0, 200) } : {}),
+        ...(typeof v.title === "string" && v.title ? { title: v.title.slice(0, 80) } : {}),
       };
     }
   });

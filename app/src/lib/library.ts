@@ -101,7 +101,7 @@ export function setlistStep(list: Setlist, current: string, dir: -1 | 1, exists:
 }
 
 // ---- Model and IR library notes (tags and what was sent where) ----
-export interface ModelNote { tags: string[]; note: string; /** The name it was sent to the pedal under. */ sentAs?: string }
+export interface ModelNote { tags: string[]; note: string; /** A name of the user's own, shown instead of the file's name. */ title?: string; /** The name it was sent to the pedal under. */ sentAs?: string }
 const mnKey = (device: string) => `stomp.modelnotes.${device}`;
 export function loadModelNotes(device: string): Record<string, ModelNote> {
   try {
@@ -109,7 +109,7 @@ export function loadModelNotes(device: string): Record<string, ModelNote> {
     const out: Record<string, ModelNote> = {};
     for (const [id, v] of Object.entries(raw ?? {}) as [string, any][]) {
       if (typeof v !== "object" || !v) continue;
-      out[id] = { tags: Array.isArray(v.tags) ? v.tags.filter((t: unknown) => typeof t === "string").map((t: string) => t.slice(0, 24)).slice(0, 12) : [], note: typeof v.note === "string" ? v.note.slice(0, 300) : "", sentAs: typeof v.sentAs === "string" ? v.sentAs : undefined };
+      out[id] = { tags: Array.isArray(v.tags) ? v.tags.filter((t: unknown) => typeof t === "string").map((t: string) => t.slice(0, 24)).slice(0, 12) : [], note: typeof v.note === "string" ? v.note.slice(0, 300) : "", sentAs: typeof v.sentAs === "string" ? v.sentAs : undefined, title: typeof v.title === "string" && v.title ? v.title.slice(0, 80) : undefined };
     }
     return out;
   } catch { return {}; }

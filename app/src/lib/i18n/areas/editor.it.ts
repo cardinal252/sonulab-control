@@ -225,8 +225,6 @@ export const itEditor: Record<keyof typeof enEditor, string> = {
   "editor.sim.irUpload": "Caricare le IR su questa connessione funziona solo nel simulatore (non ancora confermato sul pedale).",
   "editor.sim.knobAssign": "Assegnare le manopole su questa connessione funziona solo nel simulatore (non ancora confermato sul pedale).",
   "editor.sim.midiSend": "Inviare MIDI su questa connessione funziona solo nel simulatore (non ancora confermato sul pedale).",
-  "editor.sim.model": "Cambiare i modelli su questa connessione funziona solo nel simulatore (non ancora confermato sul pedale).",
-  "editor.sim.modelUpload": "Caricare i modelli su questa connessione funziona solo nel simulatore (non ancora confermato sul pedale).",
   "editor.sim.outside": "Scrivere fuori dai blocchi effetto su questa connessione funziona solo nel simulatore (non ancora confermato sul pedale).",
   "editor.sim.presetImport": "Applicare uno snapshot di preset su questa connessione funziona solo nel simulatore (non ancora confermato sul pedale).",
   "editor.sim.router": "Scrivere direttamente router o preset su questa connessione funziona solo nel simulatore (non ancora confermato sul pedale).",

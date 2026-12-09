@@ -17,6 +17,8 @@ pub struct SimDevice {
     stored: std::collections::HashMap<String, Vec<(String, Value)>>,
     /// Number of frames handled (handy for asserting on traffic in tests).
     pub frames_handled: usize,
+    /// What was uploaded into model slots, so a download can give it back.
+    models: ModelStore,
 }
 
 impl SimDevice {
@@ -28,6 +30,7 @@ impl SimDevice {
             stored: Default::default(),
             tree,
             frames_handled: 0,
+            models: ModelStore::default(),
         })
     }
 
@@ -74,6 +77,12 @@ impl SimDevice {
                     let (path, body) = split_path_json(rest);
                     if let Some(l) = self.dwrite(path, body) {
                         out.push(l);
+                    }
+                }
+                "dread" => {
+                    let (path, body) = split_path_json(rest);
+                    if let Some(l) = model_dread(&self.tree, &self.models, path, body) {
+                        out.push(format!("dread {l}"));
                     }
                 }
                 _ => {}
@@ -277,7 +286,7 @@ impl SimDevice {
     }
 
     fn dwrite_model(&mut self, path: &str, body: Option<&str>) -> Option<String> {
-        model_dwrite(&mut self.tree, path, body)
+        model_dwrite_in(&mut self.tree, Some(&mut self.models), path, body)
     }
 
     /// Step to the next (`+1`) or previous (`-1`) stored preset, wrapping.
@@ -464,7 +473,7 @@ impl SimDevice {
     /// `dmove root\presets:{"index":i,"index2":j}`: takes the preset out of `i` and puts it in `j`. The
     /// real pedal (captured 2026-12-05) just echoes the request, so the list has to be read back.
     fn dmove(&mut self, path: &str, body: Option<&str>) -> Option<String> {
-        if path != "root\\presets" {
+        if path != "root\\presets" && !MODEL_LISTS.contains(&path) {
             return None;
         }
         let v: Value = serde_json::from_str(body?).ok()?;
@@ -476,7 +485,11 @@ impl SimDevice {
         if i < list.len() && j < list.len() {
             let item = list.remove(i);
             list.insert(j, item);
+            let len = list.len();
             self.tree.set_value(path, Value::Array(list));
+            if MODEL_LISTS.contains(&path) {
+                self.models.move_slot(path, i, j, len);
+            }
         }
         Some(format!("dmove {path}:{}", body?))
     }
@@ -499,6 +512,39 @@ impl Transport for SimDevice {
 /// puts the name in the list, to let VoidX carry on and show us the rest. A blank record (all zeros) empties
 /// the slot. Shared by `SimDevice` and `stompsim`. `None` for a path that is not a model or IR list.
 pub fn model_dwrite(tree: &mut Tree, path: &str, body: Option<&str>) -> Option<String> {
+    model_dwrite_in(tree, None, path, body)
+}
+
+/// What the simulator keeps of the models and IRs put in its lists: the chunks after the name header, by list and slot.
+#[derive(Default, Clone)]
+pub struct ModelStore(
+    std::collections::HashMap<(String, usize), std::collections::BTreeMap<i64, String>>,
+);
+
+impl ModelStore {
+    /// A slot's list is reordered like the names: take the data out of `from`, put it in `to`.
+    fn move_slot(&mut self, list: &str, from: usize, to: usize, len: usize) {
+        let mut all: Vec<Option<std::collections::BTreeMap<i64, String>>> = (0..len)
+            .map(|k| self.0.remove(&(list.to_string(), k)))
+            .collect();
+        let item = all.remove(from);
+        all.insert(to, item);
+        for (k, d) in all.into_iter().enumerate() {
+            if let Some(d) = d {
+                self.0.insert((list.to_string(), k), d);
+            }
+        }
+    }
+}
+
+/// [`model_dwrite`], keeping the chunks when given a store (the in-process simulator does, `stompsim` does not).
+/// A record with a name at chunk 0 (upload) or -1 (rename, captured 2026-12-09) names the slot; a blank one empties it.
+pub fn model_dwrite_in(
+    tree: &mut Tree,
+    mut store: Option<&mut ModelStore>,
+    path: &str,
+    body: Option<&str>,
+) -> Option<String> {
     if !MODEL_LISTS.contains(&path) {
         return None;
     }
@@ -508,10 +554,14 @@ pub fn model_dwrite(tree: &mut Tree, path: &str, body: Option<&str>) -> Option<S
     let hex = v.get("value").and_then(Value::as_str).unwrap_or("");
     let mut list = tree.get(path)?.value.as_array()?.clone();
     if i < list.len() {
+        let key = (path.to_string(), i);
         if !hex.is_empty() && hex.bytes().all(|b| b == b'0') {
             list[i] = json!("");
             tree.set_value(path, Value::Array(list));
-        } else if chunk == 0 && hex.len() >= 2 {
+            if let Some(s) = store.as_deref_mut() {
+                s.0.remove(&key);
+            }
+        } else if (chunk == 0 || chunk == -1) && hex.len() >= 2 {
             let bytes: Vec<u8> = (0..hex.len() / 2)
                 .map_while(|k| u8::from_str_radix(hex.get(2 * k..2 * k + 2)?, 16).ok())
                 .collect();
@@ -520,10 +570,78 @@ pub fn model_dwrite(tree: &mut Tree, path: &str, body: Option<&str>) -> Option<S
             if !name.is_empty() {
                 list[i] = json!(name);
                 tree.set_value(path, Value::Array(list));
+                if chunk == 0 {
+                    if let Some(s) = store.as_deref_mut() {
+                        s.0.remove(&key); // a new upload starts the slot's data afresh
+                    }
+                }
+            }
+        } else if chunk >= 1 {
+            if let Some(s) = store {
+                s.0.entry(key).or_default().insert(chunk, hex.to_string());
             }
         }
     }
     Some(format!("{path}:{}", json!({ "index": i, "chunk": chunk })))
+}
+
+/// `dread <list>:{"index":i,"chunk":c}`: one 1024-byte (2048 hex character) piece of a model, as the real pedal answers
+/// (captured 2026-12-09): `{"index":i,"size":<bytes of gzip>,"chunk":c,"value":"<hex>"}`, chunks counted from 1. A slot
+/// holding something uploaded here gives that back; any other named slot gives a small stand-in model.
+pub fn model_dread(
+    tree: &Tree,
+    store: &ModelStore,
+    path: &str,
+    body: Option<&str>,
+) -> Option<String> {
+    if path != crate::namfile::NAM_AMP_LIST && path != crate::namfile::NAM_DRIVE_LIST {
+        return None;
+    }
+    let v: Value = serde_json::from_str(body?).ok()?;
+    let i = v.get("index")?.as_u64()? as usize;
+    let chunk = v.get("chunk")?.as_i64()?;
+    let name = tree
+        .get(path)?
+        .value
+        .as_array()?
+        .get(i)?
+        .as_str()?
+        .to_string();
+    if name.is_empty() || chunk < 1 {
+        return None;
+    }
+    let chunks: Vec<String> = match store.0.get(&(path.to_string(), i)) {
+        Some(m) => m.values().cloned().collect(),
+        None => {
+            let nam = format!(
+                "{{\"version\":\"0.5.4\",\"architecture\":\"WaveNet\",\"metadata\":{{\"name\":{}}},\"weights\":[0.1,0.2]}}",
+                json!(name)
+            );
+            crate::namfile::nam_chunks(&name, nam.as_bytes())
+                .ok()?
+                .split_off(1)
+        }
+    };
+    // An upload's text is the hex of the gzip stream, then the characters "gz", then zeros; the pedal itself hands back
+    // the stream's bytes (zero-padded to a whole chunk), as captured, so rebuild that.
+    let text = chunks.concat();
+    let g = text.find(crate::namfile::NAM_MARK).unwrap_or(text.len());
+    let mut bytes: Vec<u8> = (0..g / 2)
+        .map_while(|k| u8::from_str_radix(text.get(2 * k..2 * k + 2)?, 16).ok())
+        .collect();
+    let size = bytes.len();
+    bytes.resize(
+        size.div_ceil(crate::namfile::NAM_CHUNK) * crate::namfile::NAM_CHUNK,
+        0,
+    );
+    let piece = bytes
+        .chunks(crate::namfile::NAM_CHUNK)
+        .nth(chunk as usize - 1)?;
+    let value: String = piece.iter().map(|b| format!("{b:02x}")).collect();
+    Some(format!(
+        "{path}:{}",
+        json!({ "index": i, "size": size, "chunk": chunk, "value": value })
+    ))
 }
 
 #[cfg(test)]
