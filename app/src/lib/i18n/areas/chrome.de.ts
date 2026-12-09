@@ -181,7 +181,7 @@ export const deChrome: Record<keyof typeof enChrome, string> = {
   "chrome.palette.a.tuner": "Stimmgerät öffnen",
   "chrome.palette.a.live": "Live-Modus starten",
   "chrome.palette.a.settings": "Einstellungen öffnen",
-  "chrome.palette.a.models": "Modelle und IRs",
+  "chrome.palette.a.models": "Captures und IRs",
   "chrome.palette.a.library": "Bibliothek öffnen",
   "chrome.palette.off": "aus",
   "chrome.palette.on": "an",

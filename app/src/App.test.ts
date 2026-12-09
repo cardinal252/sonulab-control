@@ -1282,7 +1282,7 @@ describe("model pickers", () => {
     const options = within(list).getAllByTestId("model-option");
     expect(options.some((o) => o.textContent?.trim() === "")).toBe(false); // empty slots hidden
     expect(options.find((o) => o.getAttribute("aria-selected") === "true")!.textContent).toContain("CR - British Clean");
-    await fireEvent.input(screen.getByLabelText("Search models"), { target: { value: "cali" } });
+    await fireEvent.input(screen.getByLabelText("Search captures"), { target: { value: "cali" } });
     const filtered = within(list).getAllByTestId("model-option");
     expect(filtered.map((o) => o.textContent?.trim())).toEqual(["CR - Cali"]);
     await fireEvent.click(filtered[0]);

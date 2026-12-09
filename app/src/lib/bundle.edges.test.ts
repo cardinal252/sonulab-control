@@ -124,9 +124,9 @@ describe("restoring", () => {
     expect(s.add).toBe(48);
     expect(s.skip).toBe(2);
     expect(r.state.modelNotes).toEqual({ a: { tags: [], note: "mine" }, z: { tags: [], note: "z" } });
-    expect(r.report.find((x) => x.id === "modelNotes")!.warnings[0]).toBe("1 model already has notes here; yours are kept.");
+    expect(r.report.find((x) => x.id === "modelNotes")!.warnings[0]).toBe("1 capture already has notes here; yours are kept.");
     const r2 = restoreBundle(parseBundle(serializeBundle(base({ modelNotes: { a: { tags: [], note: "1" }, b: { tags: [], note: "2" } } }))), have(tree(), { modelNotes: { a: { tags: [], note: "m" }, b: { tags: [], note: "m" } } }));
-    expect(r2.report.find((x) => x.id === "modelNotes")!.warnings[0]).toBe("2 models already have notes here; yours are kept.");
+    expect(r2.report.find((x) => x.id === "modelNotes")!.warnings[0]).toBe("2 captures already have notes here; yours are kept.");
   });
   it("warns about models the pedal lacks and renames/limits templates", () => {
     const t = tree();
@@ -173,8 +173,8 @@ describe("effect templates", () => {
     expect(bad({ values: { "a\\": 1 } })).toThrow(/Unexpected path/);
     expect(bad({ values: { "\\a": 1 } })).toThrow(/Unexpected path/);
     expect(bad({ values: { ["a".repeat(161)]: 1 } })).toThrow(/Unexpected path/);
-    expect(bad({ models: { m: "x".repeat(201) } })).toThrow(/Bad model/);
-    expect(bad({ models: { "root\\m": "x" } })).toThrow(/Bad model/);
+    expect(bad({ models: { m: "x".repeat(201) } })).toThrow(/Bad capture/);
+    expect(bad({ models: { "root\\m": "x" } })).toThrow(/Bad capture/);
   });
   it("storage that is not a list, or not JSON, loads as empty", () => {
     setPref("stomp.templates", "{}");

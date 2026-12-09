@@ -22,7 +22,7 @@ Back to the [guide index](README.md). The app sends only the writes that have be
 
 ## Demo and simulator only
 
-- Choosing amp and drive models on a pedal, and sending models (`.nam`) to it.
+- Choosing amp and drive captures on a pedal, and sending captures (`.nam`) to it.
 - Applying a snapshot, creating a preset from one, and importing a preset file.
 - Effect templates and the whole-setup backup and restore (both behind Development features).
 - Editing the CC and program numbers on Settings > MIDI (Development features shows them as editable; the pedal refuses the writes).

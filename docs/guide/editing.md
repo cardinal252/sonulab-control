@@ -20,7 +20,7 @@ Parameters can be shown as dials, as above, as sliders, or on faceplates. Choose
 
 ![Desktop: preset list, signal chain and parameter sliders](../screenshots/main.png)
 
-**Faceplates** draw the amp and the effect blocks as the real thing: the Amp as a head and cab, the Compressor and other effects as pedals, the EQ as a graphic EQ with a slider per band, and so on. The knobs and sliders on them are the block's real parameters. Anything a faceplate doesn't draw (model menus and the extra parameters) stays below it as dials.
+**Faceplates** draw the amp and the effect blocks as the real thing: the Amp as a head and cab, the Compressor and other effects as pedals, the EQ as a graphic EQ with a slider per band, and so on. The knobs and sliders on them are the block's real parameters. Anything a faceplate doesn't draw (capture menus and the extra parameters) stays below it as dials.
 
 | Amp | Compressor |
 |---|---|
@@ -28,7 +28,7 @@ Parameters can be shown as dials, as above, as sliders, or on faceplates. Choose
 
 ![Faceplate: graphic EQ](../screenshots/face-eq.png)
 
-**Dual Amp.** Under the amp's plate is a Dual Amp switch. While it is off the section is one line. Switch it on and it opens a second model with a pan for each amp, and a second plate stacked below the first, so both amps' knobs stay full size.
+**Dual Amp.** Under the amp's plate is a Dual Amp switch. While it is off the section is one line. Switch it on and it opens a second capture with a pan for each amp, and a second plate stacked below the first, so both amps' knobs stay full size.
 
 ![Amp with Dual Amp switched on: Model 2, the two pans and a second plate](../screenshots/dual-amp.png)
 

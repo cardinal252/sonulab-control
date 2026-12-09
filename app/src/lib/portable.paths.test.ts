@@ -108,7 +108,7 @@ describe("portable load and restore", () => {
     expect(portable.chosen).toEqual(expect.arrayContaining(["library", "setlists", "bridge", "modelNotes", "templates"]));
     expect(portable.result).not.toBeNull();
     expect(portable.restore()).toBe(true);
-    expect(store.notice).toBe("Restored 1 snapshot, 1 setlist, 1 MIDI rule, 1 model note, 1 template. Nothing was written to the pedal.");
+    expect(store.notice).toBe("Restored 1 snapshot, 1 setlist, 1 MIDI rule, 1 capture note, 1 template. Nothing was written to the pedal.");
     expect(store.library).toHaveLength(1);
     expect(store.templates).toHaveLength(1);
     expect(store.bridgeRules).toHaveLength(1);

@@ -180,7 +180,7 @@ export const enChrome = {
   "chrome.palette.a.tuner": "Open tuner",
   "chrome.palette.a.live": "Start Live mode",
   "chrome.palette.a.settings": "Open Settings",
-  "chrome.palette.a.models": "Models and IRs",
+  "chrome.palette.a.models": "Captures and IRs",
   "chrome.palette.a.library": "Open library",
   "chrome.palette.off": "off",
   "chrome.palette.on": "on",

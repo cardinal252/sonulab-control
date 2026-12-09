@@ -6,7 +6,7 @@ Screenshots are from the built-in demo (`pnpm dev`), which runs against the simu
 
 ## Settings
 
-The gear in the toolbar opens the pedal's global settings, grouped by page: Input and output, Controllers, MIDI, Tuner, Chain, Device, Theme and About, plus a **Models and IRs…** entry that opens the [Models and IRs](models-irs.md) sheet. They are written to the pedal like any other parameter and need editing unlocked. The Chain page (clear chain, load default, factory reset) is shown only in the demo and simulator, or on a real pedal when **Development features** is on, and the pedal's own protections still refuse those actions.
+The gear in the toolbar opens the pedal's global settings, grouped by page: Input and output, Controllers, MIDI, Tuner, Chain, Device, Theme and About, plus a **Captures and IRs…** entry that opens the [Captures and IRs](models-irs.md) sheet. They are written to the pedal like any other parameter and need editing unlocked. The Chain page (clear chain, load default, factory reset) is shown only in the demo and simulator, or on a real pedal when **Development features** is on, and the pedal's own protections still refuse those actions.
 
 | Input and output | Controllers |
 |---|---|
@@ -14,11 +14,11 @@ The gear in the toolbar opens the pedal's global settings, grouped by page: Inpu
 
 ![Settings: MIDI address and the control changes the pedal receives](../screenshots/settings-midi.png)
 
-*Input and output* has the two input gains and which inputs are connected, plus headphone mode, ground lift and encoder direction. *Controllers* sets the source (control input or MIDI CC), learn mode and address for each global controller, and calibrates the expression pedal. *MIDI* sets the pedal's MIDI address and lists which control changes (CC) and program changes it receives and what each one does, such as switching a block on or off; the CC and program numbers are read-only on a real pedal until **Development features** is on, and even then the pedal refuses to change them over USB, Bluetooth and Wi-Fi (not confirmed). *Tuner* has the tuner switch, reference pitch and level. *Device* shows how you are connected, lets you join the pedal to a Wi-Fi network, backs up every preset (**Back up whole pedal…**, **Restore from a backup file…**) and opens the Models and IRs sheet; with Development features on it also has **Whole setup**. *Theme* has the light, dark or system theme, the accent colour, the control style (sliders, dials or faceplates) and the **Language**, and is stored on this computer only and never sent to the pedal:
+*Input and output* has the two input gains and which inputs are connected, plus headphone mode, ground lift and encoder direction. *Controllers* sets the source (control input or MIDI CC), learn mode and address for each global controller, and calibrates the expression pedal. *MIDI* sets the pedal's MIDI address and lists which control changes (CC) and program changes it receives and what each one does, such as switching a block on or off; the CC and program numbers are read-only on a real pedal until **Development features** is on, and even then the pedal refuses to change them over USB, Bluetooth and Wi-Fi (not confirmed). *Tuner* has the tuner switch, reference pitch and level. *Device* shows how you are connected, lets you join the pedal to a Wi-Fi network, backs up every preset (**Back up whole pedal…**, **Restore from a backup file…**) and opens the Captures and IRs sheet; with Development features on it also has **Whole setup**. *Theme* has the light, dark or system theme, the accent colour, the control style (sliders, dials or faceplates) and the **Language**, and is stored on this computer only and never sent to the pedal:
 
 ![Settings: theme, accent colour and control style with a live preview](../screenshots/settings-theme.png)
 
-**Language.** Settings > Theme > Language shows the interface in German, Dutch, Italian, French, Spanish or Czech; *Auto* follows the system language and English is the fallback for any missing text. The translations are machine-made drafts that still need a native speaker's review. Effect, model and parameter names come from the pedal and are not translated, and this guide and some Rust-side messages are English only. The screenshots in this guide are in English.
+**Language.** Settings > Theme > Language shows the interface in German, Dutch, Italian, French, Spanish or Czech; *Auto* follows the system language and English is the fallback for any missing text. The translations are machine-made drafts that still need a native speaker's review. Effect, capture and parameter names come from the pedal and are not translated, and this guide and some Rust-side messages are English only. The screenshots in this guide are in English.
 
 ## MIDI control
 
@@ -59,7 +59,7 @@ The tuner rule has not been tried through the bridge on a pedal. Tested: a real 
 
 **Diagnostics** is an opt-in log of the scan, each step of a connection with its timing, and a short preview of each request and reply, kept in memory on this device. Turn it on, try to connect, then **Copy log** or **Save log** and send it to us. It never records the licence, `key`, `pwd`, Wi-Fi details or the device ID. You can also start it from the connect screen under *Having trouble connecting?*. It has not been checked on iOS, Android or every pedal.
 
-**Development features** shows controls that have not been tried on a real pedal: choosing models, the Settings actions and Chain page, the MIDI test, assigning the Live knobs, editing the MIDI page's CC and program numbers, effect templates and the Whole setup backup. The pedal's own protections stay on, so writes it has not been shown to accept are still refused over USB, Bluetooth and Wi-Fi.
+**Development features** shows controls that have not been tried on a real pedal: choosing captures, the Settings actions and Chain page, the MIDI test, assigning the Live knobs, editing the MIDI page's CC and program numbers, effect templates and the Whole setup backup. The pedal's own protections stay on, so writes it has not been shown to accept are still refused over USB, Bluetooth and Wi-Fi.
 
 ![Settings > About: updates, diagnostics and development features](../screenshots/settings-about.png)
 

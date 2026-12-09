@@ -43,7 +43,7 @@ describe("file round trip", () => {
     expect(bad({ values: { "root\\sys\\key": "abc" } })).toThrow(/Unexpected path/);
     expect(bad({ values: { "..\\x": 1 } })).toThrow(/Unexpected path/);
     expect(bad({ values: { mix: null } })).toThrow(/Bad value/);
-    expect(bad({ models: { m: 3 } })).toThrow(/Bad model/);
+    expect(bad({ models: { m: 3 } })).toThrow(/Bad capture/);
     expect(() => parseTemplate("x".repeat(300_000))).toThrow(/too large/);
   });
   it("makes safe file names", () => {

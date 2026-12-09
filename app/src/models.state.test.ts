@@ -188,7 +188,7 @@ describe("ModelManager state", () => {
       vi.spyOn(t3k, "library").mockResolvedValue([file()]);
       await models.importFiles();
       expect(models.items).toHaveLength(1);
-      expect(models.importNote).toContain("1 models and 1 IRs");
+      expect(models.importNote).toContain("1 captures and 1 IRs");
       expect(models.importNote).toContain("b.txt (no)");
       spy.mockRejectedValueOnce(new Error("boom"));
       await models.importFiles();
@@ -316,7 +316,7 @@ describe("ModelManager screens", () => {
     await waitFor(() => expect(screen.getByTestId("mm-error").textContent).toContain("no browser"));
     models.back();
     await fireEvent.click((await screen.findAllByTestId("mm-tone"))[1]);
-    expect((await screen.findByTestId("mm-models")).textContent).toContain("no models you can download");
+    expect((await screen.findByTestId("mm-models")).textContent).toContain("no captures you can download");
   });
 
   it("the library lists files with and without metadata, asks before deleting and can keep, and Open folder failing shows", async () => {

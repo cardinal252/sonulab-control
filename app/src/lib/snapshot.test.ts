@@ -40,7 +40,7 @@ describe("file round trip", () => {
     expect(bad({ values: { "root\\sys\\key": "abc" } })).toThrow(/Unexpected path/);
     expect(bad({ values: { "root\\app\\a": null } })).toThrow(/Bad value/);
     expect(bad({ values: { "root\\app\\a": Infinity } })).toThrow(/Bad value|valid JSON/);
-    expect(bad({ models: { "root\\app\\a": 3 } })).toThrow(/Bad model/);
+    expect(bad({ models: { "root\\app\\a": 3 } })).toThrow(/Bad capture/);
     expect(bad({ router: [["a"], ["b"]] })).toThrow(/chain/);
     expect(() => parseSnapshot("x".repeat(MAX_SNAPSHOT_BYTES + 1))).toThrow(/too large/);
   });
@@ -102,7 +102,7 @@ describe("snapshot validation and planning, odd inputs", () => {
     expect(() => parse({ ...ok(), values: { "root\\other": 1 } })).toThrow(/Unexpected path/);
     expect(() => parse({ ...ok(), values: { "root\\app\\x": NaN } })).toThrow(/Bad value/);
     expect(() => parse({ ...ok(), values: { "root\\app\\x": true } })).toThrow(/Bad value/);
-    expect(() => parse({ ...ok(), models: { "root\\app\\x": 5 } })).toThrow(/Bad model/);
+    expect(() => parse({ ...ok(), models: { "root\\app\\x": 5 } })).toThrow(/Bad capture/);
     expect(() => parse({ ...ok(), router: [[1]] })).toThrow(/signal chain/);
     expect(() => parse({ ...ok(), version: 99 })).toThrow(/version 99/);
     const s = parse({ ...ok(), created: 5, firmware: "f".repeat(90) });

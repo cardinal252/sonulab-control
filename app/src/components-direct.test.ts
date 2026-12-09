@@ -136,9 +136,9 @@ describe("ModelRow", () => {
     store.select("root\\app\\amp");
     await tick();
     await fireEvent.click(screen.getAllByTestId("model-row")[0].querySelector("button") ?? screen.getAllByTestId("model-row")[0]);
-    const search = await screen.findByPlaceholderText("Search models");
+    const search = await screen.findByPlaceholderText("Search captures");
     await fireEvent.input(search, { target: { value: "zzzz-none" } });
-    expect(screen.getByText("No matching models")).toBeTruthy();
+    expect(screen.getByText("No matching captures")).toBeTruthy();
   });
   it("is a read-only row on a pedal until Development features is on", async () => {
     render(App);
@@ -153,7 +153,7 @@ describe("ModelRow", () => {
     expect(row.disabled).toBe(true);
     expect(row.getAttribute("title")).toContain("not confirmed");
     await fireEvent.click(row);
-    expect(screen.queryByPlaceholderText("Search models")).toBeNull();
+    expect(screen.queryByPlaceholderText("Search captures")).toBeNull();
     store.setDevMode(true);
     await tick();
     expect((screen.getAllByTestId("model-row")[0] as HTMLButtonElement).disabled).toBe(false);
