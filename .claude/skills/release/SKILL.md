@@ -47,4 +47,4 @@ Confirm new hardware writes have an entry in `docs/write-policy.md` saying how t
 
 ## 7. Tag
 - Only when every run for the release commit succeeded: `git tag -a v<version> -m "<version>" <sha>` then `git push origin v<version>`. The tag must equal the version in the three files (`release.yml` fails otherwise).
-- Report: the tag, the commit, what the audit covered and found, what you fixed, and what stays unverified. The release workflow builds a draft release; publishing it is the user's step (see `docs/release-checklist.md`, Updates). Never publish it yourself.
+- Report: the tag, the commit, what the audit covered and found, what you fixed, and what stays unverified. The release workflow builds a draft release and its last job (`publish`) publishes it when every build succeeded; if a build failed it stays a draft for the user (see `docs/release-checklist.md`, Updates). Never publish a release by hand yourself.
