@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.9.7 - 2026-12-09
 
 ### Changed
 - **Models and IRs moved from Settings to the Library, and rebuilt.** The Library sheet has a **Models and IRs** tab and a separate **TONE3000** tab. Models and IRs shows your files beside the pedal's slots in one screen, with a tab each for Amp models, Drive models and IRs; drag a file onto an empty slot to send it. The model in use is an orange **Revert** pill when it differs from the preset's saved one. Settings no longer has an entry for it.

@@ -64,3 +64,5 @@ The tuner rule has not been tried through the bridge on a pedal. Tested: a real 
 ![Settings > About: updates, diagnostics and development features](../screenshots/settings-about.png)
 
 **Pedal firmware** (also in About) compares the firmware the pedal reports with the versions listed on the vendor's StompStation PRO page and tells you if a newer one is listed, with a button that opens that page. The app reads the page only; it does not download or install firmware, so follow the vendor's firmware guide to update. If the page changes layout the check says it could not read the list rather than claiming you are up to date.
+
+**Unit report** (also in About) saves or copies a plain text file describing the connected unit: its name, firmware, the node tree it reported and which nodes the app expects but the unit lacks, plus an optional note from you. It is meant for bug reports and leaves out the licence key, passwords and Wi-Fi details; read it before you send it anyway.
