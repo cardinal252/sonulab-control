@@ -16,6 +16,7 @@ pub mod firmware;
 pub mod frame;
 pub mod irfile;
 pub mod midi_in;
+pub mod namfile;
 pub mod net;
 pub mod node;
 pub mod policy;

@@ -4,7 +4,7 @@
 
 use serde::Serialize;
 use std::time::Duration;
-use stomp_core::firmware::{self, Outcome};
+use stomp_core::firmware::{self, Model, Outcome};
 
 #[derive(Serialize, Clone, Debug, PartialEq, Eq)]
 #[serde(tag = "state", rename_all = "camelCase")]
@@ -38,8 +38,8 @@ fn fetch(url: &str) -> Result<String, String> {
         .map_err(|e| format!("Could not read the vendor's firmware page: {e}"))
 }
 
-pub fn check_html(current: &str, html: &str) -> FirmwareCheck {
-    let releases = firmware::parse_releases(html);
+pub fn check_html(current: &str, html: &str, model: Model) -> FirmwareCheck {
+    let releases = firmware::parse_releases_for(html, model);
     let latest = releases
         .iter()
         .filter(|r| !r.pre_release)
@@ -57,21 +57,30 @@ pub fn check_html(current: &str, html: &str) -> FirmwareCheck {
     }
 }
 
+fn model_of(core: Option<bool>) -> Model {
+    if core == Some(true) {
+        Model::Core
+    } else {
+        Model::Pro
+    }
+}
+
 /// `current` is the version the connected pedal reports (Settings > About shows the same text).
 #[tauri::command]
-pub async fn firmware_check(current: String) -> Result<FirmwareCheck, String> {
-    let html = tauri::async_runtime::spawn_blocking(|| fetch(firmware::PAGE_URL))
+pub async fn firmware_check(current: String, core: Option<bool>) -> Result<FirmwareCheck, String> {
+    let model = model_of(core);
+    let html = tauri::async_runtime::spawn_blocking(move || fetch(model.page_url()))
         .await
         .map_err(|e| e.to_string())??;
-    Ok(check_html(&current, &html))
+    Ok(check_html(&current, &html, model))
 }
 
 /// Open the vendor's firmware page in the system browser (the webview does not follow external links).
-/// Takes no URL: only the one page is ever opened.
+/// Takes no URL: only the vendor's PRO or Core page is ever opened.
 #[tauri::command]
-pub fn firmware_open_page() -> Result<(), String> {
+pub fn firmware_open_page(core: Option<bool>) -> Result<(), String> {
     #[cfg(not(any(target_os = "ios", target_os = "android")))]
-    return open::that(firmware::PAGE_URL).map_err(|e| e.to_string());
+    return open::that(model_of(core).page_url()).map_err(|e| e.to_string());
     #[cfg(any(target_os = "ios", target_os = "android"))]
     Err("Not available on this device.".into())
 }
@@ -85,24 +94,27 @@ mod tests {
     #[test]
     fn reports_the_state() {
         assert_eq!(
-            check_html("2.2.4", PAGE),
+            check_html("2.2.4", PAGE, Model::Pro),
             FirmwareCheck::Newer {
                 latest: "2.5.3".into(),
                 url: "https://sonulab.com/wp-content/uploads/2026/11/s_pro_2_5_3.zip".into()
             }
         );
         assert_eq!(
-            check_html("2.5.3", PAGE),
+            check_html("2.5.3", PAGE, Model::Pro),
             FirmwareCheck::UpToDate {
                 latest: "2.5.3".into()
             }
         );
         assert_eq!(
-            check_html("3.0.0", PAGE),
+            check_html("3.0.0", PAGE, Model::Pro),
             FirmwareCheck::Ahead {
                 latest: "2.5.3".into()
             }
         );
-        assert_eq!(check_html("2.5.3", "<html></html>"), FirmwareCheck::Unknown);
+        assert_eq!(
+            check_html("2.5.3", "<html></html>", Model::Pro),
+            FirmwareCheck::Unknown
+        );
     }
 }

@@ -752,9 +752,28 @@ pub async fn tone3000_library<R: Runtime>(app: AppHandle<R>) -> Result<Vec<Libra
 fn library_delete_in(lib: &Path, id: &str) -> Result<(), String> {
     let p = library_path(lib, id).ok_or("Not a library file.")?;
     std::fs::remove_file(&p).map_err(|e| e.to_string())?;
-    let ext = p.extension().and_then(|e| e.to_str()).unwrap_or("");
-    let _ = std::fs::remove_file(p.with_extension(format!("{ext}.json")));
+    let mut side = p.as_os_str().to_owned();
+    side.push(".json");
+    let _ = std::fs::remove_file(PathBuf::from(side));
+    // A folder this was the last file of goes too.
+    if let Some(parent) = p.parent().filter(|d| d.parent() != Some(lib) && *d != lib) {
+        let _ = std::fs::remove_dir(parent);
+    }
     Ok(())
+}
+
+/// Move a library file into a folder (new names create it; empty puts the file back at the top).
+#[tauri::command]
+pub async fn tone3000_library_move<R: Runtime>(
+    app: AppHandle<R>,
+    id: String,
+    folder: String,
+) -> Result<LibraryItem, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        library::move_in(&library_dir(&base_dir(&app)?), &id, &folder)
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
@@ -769,6 +788,44 @@ pub async fn tone3000_library_delete<R: Runtime>(
     .map_err(|e| e.to_string())?
 }
 
+/// Ask which `.nam` and `.wav` files to add (the system file dialog, several at once) and copy them into the library,
+/// sorted by extension. Resolves to `None` when the user cancelled.
+#[tauri::command]
+pub async fn tone3000_library_import<R: Runtime>(
+    app: AppHandle<R>,
+) -> Result<Option<ImportReport>, String> {
+    // coverage: opens a real system dialog; the copying is `import_files_in`, tested on its own.
+    #[cfg(desktop)]
+    {
+        use tauri_plugin_dialog::DialogExt;
+        let lib = library_dir(&base_dir(&app)?);
+        let (tx, rx) = std::sync::mpsc::channel();
+        app.dialog()
+            .file()
+            .add_filter("NAM models, IRs and zips of them", &["nam", "wav", "zip"])
+            .pick_files(move |p| drop(tx.send(p)));
+        let chosen = tauri::async_runtime::spawn_blocking(move || rx.recv())
+            .await
+            .map_err(|e| e.to_string())?
+            .map_err(|e| e.to_string())?;
+        let Some(files) = chosen else {
+            return Ok(None);
+        };
+        let paths: Vec<PathBuf> = files
+            .into_iter()
+            .filter_map(|f| f.into_path().ok())
+            .collect();
+        tauri::async_runtime::spawn_blocking(move || Some(import_files_in(&lib, &paths)))
+            .await
+            .map_err(|e| e.to_string())
+    }
+    #[cfg(not(desktop))]
+    {
+        let _ = app;
+        Err("Importing files is not available on this device yet.".into())
+    }
+}
+
 #[tauri::command]
 pub fn tone3000_open_library<R: Runtime>(app: AppHandle<R>) -> Result<(), String> {
     // coverage: opens the OS file manager.
@@ -780,15 +837,15 @@ pub fn tone3000_open_library<R: Runtime>(app: AppHandle<R>) -> Result<(), String
     Err("Not available on this device.".into())
 }
 
-/// The bytes of an IR in the library (`irs/<name>.wav`), for sending to the pedal. Refuses any other id, and
-/// anything over the download cap, so a path from the UI can only ever name a file in the IR folder.
-fn read_library_ir(lib: &Path, id: &str) -> Result<Vec<u8>, String> {
-    if !id.starts_with("irs/") {
-        return Err("Only IRs can be sent here.".into());
+/// The bytes of a file in the library folder `dir` (`irs` or `models`), for sending to the pedal. Refuses any other
+/// id, and anything over the download cap, so a path from the UI can only ever name a file in that folder.
+fn read_library_file(lib: &Path, id: &str, dir: &str, what: &str) -> Result<Vec<u8>, String> {
+    if id.split_once('/').map(|(d, _)| d) != Some(dir) {
+        return Err(format!("Only {what}s can be sent here."));
     }
     let p = library_path(lib, id).ok_or("Not a library file.")?;
     let len = std::fs::metadata(&p)
-        .map_err(|_| "That IR is no longer in the library.".to_string())?
+        .map_err(|_| format!("That {what} is no longer in the library."))?
         .len();
     if len > MAX_DOWNLOAD_BYTES {
         return Err("That file is larger than 64 MB.".into());
@@ -796,9 +853,27 @@ fn read_library_ir(lib: &Path, id: &str) -> Result<Vec<u8>, String> {
     std::fs::read(&p).map_err(|e| e.to_string())
 }
 
+fn read_library_ir(lib: &Path, id: &str) -> Result<Vec<u8>, String> {
+    read_library_file(lib, id, "irs", "IR")
+}
+
 /// For `upload_ir` in lib.rs: the bytes of library IR `id`.
 pub fn library_ir_bytes<R: Runtime>(app: &AppHandle<R>, id: &str) -> Result<Vec<u8>, String> {
     read_library_ir(&library_dir(&base_dir(app)?), id)
+}
+
+/// For `upload_model`: the bytes of library model `id` (`models/<name>.nam`).
+pub fn library_model_bytes<R: Runtime>(app: &AppHandle<R>, id: &str) -> Result<Vec<u8>, String> {
+    read_library_file(&library_dir(&base_dir(app)?), id, "models", "model")
+}
+
+/// For `download_model`: put a model read back off the pedal into the library (folder "From pedal").
+pub fn library_add_model<R: Runtime>(
+    app: &AppHandle<R>,
+    name: &str,
+    bytes: &[u8],
+) -> Result<LibraryItem, String> {
+    library::add_model_bytes(&library_dir(&base_dir(app)?), "From pedal", name, bytes)
 }
 
 /// Open a tone3000.com page in the system browser (the webview does not follow external links).
@@ -825,6 +900,7 @@ mod http;
 mod library;
 use callback::*;
 use http::*;
+pub use library::LibraryItem;
 use library::*;
 
 #[cfg(test)]

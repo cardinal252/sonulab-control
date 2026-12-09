@@ -13,7 +13,7 @@ const tone = (id: number, over: Partial<t3k.T3kTone> = {}): t3k.T3kTone => ({
   id, title: `Tone ${id}`, description: null, gear: "amp", format: "nam", license: "cc-by", images: null, url: `https://www.tone3000.com/tones/${id}`, user, ...over,
 });
 const status = (over: Partial<t3k.T3kStatus> = {}): t3k.T3kStatus => ({ configured: true, signedIn: true, user: { username: "amy", display_name: null, avatar_url: null, url: null }, libraryDir: "/lib", ...over });
-const file = (over: Partial<t3k.LibraryItem> = {}): t3k.LibraryItem => ({ id: "irs/a.wav", kind: "irs", file: "a.wav", bytes: 500, meta: null, ...over });
+const file = (over: Partial<t3k.LibraryItem> = {}): t3k.LibraryItem => ({ id: "irs/a.wav", kind: "irs", folder: "", file: "a.wav", bytes: 500, meta: null, ...over });
 
 beforeEach(async () => {
   vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify(fx))));
@@ -170,6 +170,67 @@ describe("ModelManager state", () => {
     expect(models.confirmDelete).toBeNull();
   });
 
+  describe("importing and bulk sending", () => {
+    it("sorts dropped files by extension, skips the rest and never overwrites in the demo library", async () => {
+      const r = t3k.importDemoFiles([{ name: "Amp.NAM", size: 10 }, { name: "cab.wav", size: 20 }, { name: "cab.wav", size: 20 }, { name: "readme.txt", size: 1 }, { name: "noext", size: 1 }]);
+      expect(r.added.map((i) => i.id)).toEqual(["models/Amp.nam", "irs/cab.wav", "irs/cab (2).wav"]);
+      expect(r.skipped.map((s) => s.file)).toEqual(["readme.txt", "noext"]);
+      expect(t3k.kindByExtension("x.Wav")).toBe("irs");
+      expect(t3k.kindByExtension("x.nam")).toBe("models");
+      expect(t3k.kindByExtension("wav")).toBeNull();
+    });
+
+    it("importFiles refreshes the library and reports what it added and skipped; a cancel changes nothing", async () => {
+      const spy = vi.spyOn(t3k, "importFiles").mockResolvedValueOnce(null);
+      await models.importFiles();
+      expect(models.importNote).toBe("");
+      spy.mockResolvedValueOnce({ added: [file({ id: "models/a.nam", kind: "models", file: "a.nam" }), file()], skipped: [{ file: "b.txt", reason: "no" }] });
+      vi.spyOn(t3k, "library").mockResolvedValue([file()]);
+      await models.importFiles();
+      expect(models.items).toHaveLength(1);
+      expect(models.importNote).toContain("1 models and 1 IRs");
+      expect(models.importNote).toContain("b.txt (no)");
+      spy.mockRejectedValueOnce(new Error("boom"));
+      await models.importFiles();
+      expect(models.error).toBe("boom");
+    });
+
+    it("plans each new IR into the next empty slot with unique names, leaving out IRs already on the pedal, and sends them in turn", async () => {
+      const empty = models.emptyIrSlots();
+      models.items = [file({ id: "irs/a.wav", file: "a.wav" }), file({ id: "irs/b.wav", file: "b.wav" }), file({ id: "irs/c.wav", file: "B.wav" }), file({ id: "models/m.nam", kind: "models", file: "m.nam" })];
+      models.notes = { "irs/a.wav": { tags: [], note: "", sentAs: "zzz-not-there" } };
+      models.startBulk();
+      expect(models.bulk?.plan.map((p) => [p.id, p.slot, p.name])).toEqual([["irs/a.wav", empty[0], "a"], ["irs/b.wav", empty[1], "b"], ["irs/c.wav", empty[2], "B 2"]]);
+      const up = vi.spyOn(store, "uploadIr").mockResolvedValue(null);
+      await models.sendBulk();
+      expect(up.mock.calls.map((c) => [c[0], c[1]])).toEqual([[empty[0], "a"], [empty[1], "b"], [empty[2], "B 2"]]);
+      expect(models.bulk).toBeNull();
+      expect(models.notes["irs/b.wav"].sentAs).toBe("b");
+    });
+
+    it("a refused file is reported and its slot goes to the next file; three refusals in a row stop the run", async () => {
+      const empty = models.emptyIrSlots();
+      models.items = ["a", "b", "c", "d", "e"].map((n) => file({ id: `irs/${n}.wav`, file: `${n}.wav` }));
+      models.startBulk();
+      const up = vi.spyOn(store, "uploadIr").mockResolvedValueOnce("not 48 kHz").mockResolvedValue(null);
+      await models.sendBulk();
+      expect(up.mock.calls.map((c) => c[0])).toEqual([empty[0], empty[0], empty[1], empty[2], empty[3]]);
+      expect(models.error).toContain("Sent 4");
+      expect(models.error).toContain("a.wav: not 48 kHz");
+      expect(models.bulk?.busy).toBe(false);
+      up.mockReset().mockResolvedValue("no");
+      models.startBulk();
+      await models.sendBulk();
+      expect(up).toHaveBeenCalledTimes(3);
+    });
+
+    it("plans nothing when every IR is already on the pedal", () => {
+      models.items = [];
+      models.startBulk();
+      expect(models.bulk?.plan).toEqual([]);
+    });
+  });
+
   describe("sending", () => {
     it("names a file without metadata after the file, falls back to 'IR', and has no slot when the pedal is full or not connected", () => {
       models.startSend(file({ file: "My Cab.WAV" }));
@@ -192,7 +253,7 @@ describe("ModelManager state", () => {
     it("sendNow does nothing without a form or while busy", async () => {
       const up = vi.spyOn(store, "uploadIr").mockResolvedValue(null);
       await models.sendNow();
-      models.send = { id: "i", slot: 0, name: "n", busy: true, dup: null, force: false, progress: 0 };
+      models.send = { id: "i", list: "root\\ir_list", slot: 0, name: "n", busy: true, dup: null, force: false, progress: 0 };
       await models.sendNow();
       expect(up).not.toHaveBeenCalled();
     });
@@ -267,13 +328,18 @@ describe("ModelManager screens", () => {
     ]);
     vi.spyOn(t3k, "openLibraryFolder").mockRejectedValue("denied");
     await open("library");
+    models.setKind("amp");
     const names = screen.getAllByTestId("mm-file").map((f) => f.querySelector(".name")!.textContent);
-    expect(names).toEqual(["Plexi – Std", "Plexi", "a.wav"]);
+    expect(names).toEqual(["Plexi – Std", "Plexi"]);
+    models.infoId = models.items.find((i) => i.kind === "models")!.id;
+    await waitFor(() => expect(screen.getAllByTestId("mm-file-info")).toHaveLength(1));
     const infos = screen.getAllByTestId("mm-file-info").map((e) => e.textContent);
     expect(infos[0]).toContain("by amy");
     expect(infos[0]).toContain("CC BY");
     expect(infos[0]).toContain("A1");
-    expect(infos[2]).toBe("500 B · added by you");
+    models.setKind("ir");
+    models.infoId = models.items.find((i) => i.kind === "irs")!.id;
+    await waitFor(() => expect(screen.getAllByTestId("mm-file-info").map((e) => e.textContent)).toEqual(["500 B · added by you"]));
     await fireEvent.click(screen.getAllByTestId("mm-delete")[0]);
     await fireEvent.click(screen.getByTestId("mm-delete-no"));
     expect(models.confirmDelete).toBeNull();
@@ -281,9 +347,9 @@ describe("ModelManager screens", () => {
     await waitFor(() => expect(screen.getByTestId("mm-error").textContent).toBe("denied"));
   });
 
-  it("the pedal tab says Not connected without a pedal", async () => {
+  it("the pedal side says Not connected without a pedal", async () => {
     await store.disconnect();
     await open("pedal");
-    expect(screen.getAllByText("Not connected")).toHaveLength(3);
+    expect(screen.getAllByText("Not connected")).toHaveLength(1);
   });
 });

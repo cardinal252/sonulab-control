@@ -22,6 +22,12 @@ describe("firmware check", () => {
     expect(firmware.line("2.2.4")).toBe("Firmware 2.5.3 is available");
   });
 
+  it("tells the backend when the unit is a Core", async () => {
+    invoke.mockResolvedValueOnce({ state: "upToDate", latest: "1.1.2" });
+    await firmware.check("1.1.2", false, true);
+    expect(invoke).toHaveBeenCalledWith("firmware_check", { current: "1.1.2", core: true });
+  });
+
   it("does not show a result against a different pedal version", async () => {
     invoke.mockResolvedValueOnce({ state: "upToDate", latest: "2.5.3" });
     await firmware.check("2.5.3");

@@ -113,7 +113,7 @@ export function settingsSections(t: Tree): SettingsSection[] {
       { title: "Input", kind: "rows", nodes: kids(t, S + "input", ["gain1", "gain2", "_connected1", "_connected2"]),
         note: "In 1 and In 2 are the two channels of one stereo input. The pedal detects which jacks have a cable; with only one plugged in, it feeds that signal to both channels, so a mono guitar works as it is." },
       { title: "Output", kind: "rows", nodes: kids(t, S + "misc", ["headp", "lift", "encoder"]),
-        note: "Headphones play either in stereo, or Mono / L. The setting is stored on the pedal." },
+        note: "Headphones play either in stereo, or Mono / L. The setting is stored on the pedal. The pedal has no separate headphone level, so the headphones follow the main Volume. To test: play through a connected input, then change Volume and check the headphones follow." },
     ] },
     { id: "ctl", label: "Controllers", groups: [
       ctl(3), ctl(4), ctl(5),

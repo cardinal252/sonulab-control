@@ -14,8 +14,9 @@ describe("hardware write policy (mirrors stomp_core::policy)", () => {
       expect(hardwareWritable(src, "chain")).toBe(true);
       expect(hardwareWritable(src, "presetSave")).toBe(true);
       expect(hardwareWritable(src, "presetMove")).toBe(true); // between stored presets, confirmed 2026-12-05
-      for (const k of ["model", "action"] as const)
-        expect(hardwareBlock(src, k)).toMatch(/simulator only on this connection/);
+      expect(hardwareBlock(src, "action")).toMatch(/simulator only on this connection/);
+      expect(hardwareWritable(src, "model")).toBe(true); // confirmed over USB 2026-12-09
+      for (const l of ["root\\nam_amp", "root\\ir_list", "root\\nam_drive"]) expect(hardwareBlock(src, "modelEdit", l), l).toBeNull(); // rename, delete, reorder: confirmed over USB 2026-12-09 on all three lists
       for (const p of ["root\\sys\\wifi\\ssid", "root\\sys\\wifi\\password", "ROOT\\SYS\\WIFI\\SSID"])
         expect(hardwareWritable(src, "value", p), p).toBe(true);
       for (const p of ["root\\app\\router", "root\\app\\preset", "root\\sys\\key", "root\\sys\\wifi\\state", "root\\sys\\wifi", "root\\settings\\misc\\x", "root\\settings\\tuner\\tuner\\lvl", "root\\presets"])
@@ -36,7 +37,7 @@ describe("knob assignment and preset store", () => {
       expect(hardwareBlock(src, "presetDelete")).toBeNull(); // delete, confirmed 2026-12-05
       expect(hardwareBlock(src, "presetNew")).toBeNull(); // a blank new preset, confirmed 2026-12-05
       expect(hardwareBlock(src, "midiSend")).toContain("simulator only");
-      expect(hardwareBlock(src, "modelUpload")).toContain("Uploading models is simulator only"); // `.nam` upload is not built
+      expect(hardwareBlock(src, "modelUpload")).toBeNull(); // `.nam` upload confirmed over USB 2026-12-09
       expect(hardwareBlock(src, "irUpload")).toBeNull(); // confirmed over USB 2026-12-06
       expect(hardwareBlock(src, "value", "root\\app\\output\\pst\\ctl1\\lnk1")).toContain("simulator only");
       for (const leaf of ["src", "opt1_address", "lnk2\\lnk", "lnk3\\max"]) expect(hardwareBlock(src, "value", `root\\app\\output\\pst\\ctl2\\${leaf}`), leaf).toContain("simulator only");

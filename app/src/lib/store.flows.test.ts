@@ -428,12 +428,12 @@ describe("models", () => {
     await store.selectModel(PATH, names()[2]);
     expect(store.writeError).toBe("odd");
   });
-  it("is simulator-only on hardware", async () => {
+  it("is allowed on hardware (confirmed over USB 2026-12-09)", async () => {
     await connectAs("usb");
     const spy = vi.spyOn(api, "selectModel");
     await store.selectModel(PATH, names()[1]);
-    expect(spy).not.toHaveBeenCalled();
-    expect(store.notice).toMatch(/Changing models is simulator only/);
+    expect(spy).toHaveBeenCalledTimes(1);
+    expect(store.notice).not.toMatch(/simulator only/);
   });
 });
 

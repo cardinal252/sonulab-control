@@ -225,8 +225,6 @@ export const deEditor: Record<keyof typeof enEditor, string> = {
   "editor.sim.irUpload": "Das Hochladen von IRs geht über diese Verbindung nur im Simulator (am Pedal noch nicht bestätigt).",
   "editor.sim.knobAssign": "Das Zuweisen von Reglern geht über diese Verbindung nur im Simulator (am Pedal noch nicht bestätigt).",
   "editor.sim.midiSend": "Das Senden von MIDI geht über diese Verbindung nur im Simulator (am Pedal noch nicht bestätigt).",
-  "editor.sim.model": "Das Ändern von Modellen geht über diese Verbindung nur im Simulator (am Pedal noch nicht bestätigt).",
-  "editor.sim.modelUpload": "Das Hochladen von Modellen geht über diese Verbindung nur im Simulator (am Pedal noch nicht bestätigt).",
   "editor.sim.outside": "Das Schreiben außerhalb der Effektblöcke geht über diese Verbindung nur im Simulator (am Pedal noch nicht bestätigt).",
   "editor.sim.presetImport": "Das Anwenden eines Preset-Snapshots geht über diese Verbindung nur im Simulator (am Pedal noch nicht bestätigt).",
   "editor.sim.router": "Das direkte Schreiben von Router oder Preset geht über diese Verbindung nur im Simulator (am Pedal noch nicht bestätigt).",

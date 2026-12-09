@@ -4,13 +4,16 @@
   import { hardwareBlock } from "../lib/policy";
   import { SONG_NOTE_MAX, parseImport, songName } from "../lib/library";
   import { SETLIST_MAX_BYTES } from "../lib/transfer";
+  import { readZip } from "../lib/zip";
   import { missingModels, type DiffRow, type SnapshotDiff } from "../lib/snapshot";
   import TemplatesPane from "./TemplatesPane.svelte";
+  import ModelManager from "./ModelManager.svelte";
+  import { models } from "../lib/models.svelte";
   import { currentPreset, presetLabel, presetList } from "../lib/model";
 import { t, tn } from "../lib/i18n.svelte";
 
   /** Effects (templates) is a development feature until recalling is confirmed on a pedal. */
-  const TABS = $derived<[LibraryTab, string][]>([["library", t("library.tab.snapshots")], ["changes", t("library.tab.changes")], ["setlists", t("library.tab.setlists")], ...(store.devMode ? [["templates", t("library.tab.effects")] as [LibraryTab, string]] : [])]);
+  const TABS = $derived<[LibraryTab, string][]>([["library", t("library.tab.snapshots")], ["changes", t("library.tab.changes")], ["setlists", t("library.tab.setlists")], ["models", t("library.mm.title")], ["tone3000", "TONE3000"], ...(store.devMode ? [["templates", t("library.tab.effects")] as [LibraryTab, string]] : [])]);
   const MAX_ROWS = 60;
   const fail = (e: unknown) => (sheet.error = e instanceof Error ? e.message : String(e));
   const fmt = (v: unknown) => (v === undefined ? "–" : typeof v === "number" ? String(Math.round(v * 1000) / 1000) : String(v));
@@ -42,7 +45,18 @@ import { t, tn } from "../lib/i18n.svelte";
     for (const f of files) {
       try {
         if (f.size > 100_000_000) throw new Error(t("library.fileTooLarge", { name: f.name }));
-        added += store.addToLibrary(parseImport(await f.text())).length;
+        if (/\.zip$/i.test(f.name)) {
+          // Every .json inside is a preset file or a backup; the ones that are not are counted, not fatal.
+          const z = await readZip(new Uint8Array(await f.arrayBuffer()), (n) => /\.json$/i.test(n));
+          let bad = z.skipped.length, found = 0;
+          for (const e of z.entries) {
+            try { added += store.addToLibrary(parseImport(new TextDecoder().decode(e.data))).length; found++; } catch { bad++; }
+          }
+          if (!found && !bad) fail(t("library.zipNone", { zip: f.name }));
+          else if (bad) fail(t("library.zipSkipped", { n: bad, zip: f.name }));
+        } else {
+          added += store.addToLibrary(parseImport(await f.text())).length;
+        }
       } catch (err) { fail(err); }
     }
     if (added) store.notice = tn("library.snapshotsAdded", added);
@@ -80,17 +94,17 @@ import { t, tn } from "../lib/i18n.svelte";
   }
 </script>
 
-<svelte:window onkeydown={(e) => { if (sheet.open && e.key === "Escape") { e.preventDefault(); if (big !== null) big = null; else sheet.close(); } }} />
+<svelte:window onkeydown={(e) => { if (sheet.open && sheet.tab !== "models" && sheet.tab !== "tone3000" && e.key === "Escape") { e.preventDefault(); if (big !== null) big = null; else sheet.close(); } }} />
 
-{#if sheet.open && store.tree}
+{#if sheet.open && (store.tree || sheet.tab === "models")}
   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
   <div class="scrim" data-testid="library-scrim" onclick={(e) => { if (e.target === e.currentTarget) sheet.close(); }}>
-    <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="ls-title" data-testid="library-sheet">
+    <div class="sheet" class:wide={sheet.tab === "models" || sheet.tab === "tone3000"} role="dialog" aria-modal="true" aria-labelledby="ls-title" data-testid="library-sheet">
       <header>
         <h2 id="ls-title">{t("library.title")}</h2>
         <div class="tabs" role="tablist">
           {#each TABS as [k, l] (k)}
-            <button type="button" role="tab" aria-selected={sheet.tab === k} class:on={sheet.tab === k} data-testid="ls-tab-{k}" onclick={() => { sheet.tab = k; sheet.error = ""; }}>{l}</button>
+            <button type="button" role="tab" aria-selected={sheet.tab === k} class:on={sheet.tab === k} data-testid="ls-tab-{k}" onclick={() => { if (k === "models") void models.show("library"); else if (k === "tone3000") void models.show("tone3000"); else { sheet.tab = k; sheet.error = ""; } }}>{l}</button>
           {/each}
         </div>
         <button type="button" class="x" aria-label={t("library.close")} data-testid="ls-close" onclick={() => sheet.close()}>×</button>
@@ -102,7 +116,7 @@ import { t, tn } from "../lib/i18n.svelte";
           <div class="bar">
             <button type="button" class="pill-btn primary" data-testid="ls-keep" onclick={keep}>{t("library.keepCurrent")}</button>
             <button type="button" class="pill-btn" data-testid="ls-import" onclick={() => fileInput?.click()}>{t("library.importFile")}</button>
-            <input bind:this={fileInput} type="file" accept=".json,application/json" multiple hidden data-testid="ls-file" onchange={readFile} />
+            <input bind:this={fileInput} type="file" accept=".json,.zip,application/json,application/zip" multiple hidden data-testid="ls-file" onchange={readFile} />
             <span class="grow"></span>
             <span class="muted small" data-testid="ls-count">{t("library.ofTotal", { n: store.library.length, total: store.libraryLimit })}</span>
           </div>
@@ -119,7 +133,7 @@ import { t, tn } from "../lib/i18n.svelte";
           {/if}
           <ul class="items" data-testid="ls-items">
             {#each store.library as e (e.id)}
-              {@const miss = missingModels(store.tree, e.snapshot)}
+              {@const miss = missingModels(store.tree!, e.snapshot)}
               <li data-testid="ls-item">
                 <div class="head">
                   <span class="name">{e.snapshot.name}</span>
@@ -149,11 +163,13 @@ import { t, tn } from "../lib/i18n.svelte";
           </ul>
           {#if applyBlock && hardwareBlock(store.source, "presetImport")}<p class="muted small" data-testid="ls-blocked">{hardwareBlock(store.source, "presetImport")}</p>{/if}
 
+        {:else if sheet.tab === "models" || sheet.tab === "tone3000"}
+          <ModelManager />
         {:else if sheet.tab === "templates" && store.devMode}
           <TemplatesPane />
         {:else if sheet.tab === "changes"}
           <div class="bar">
-            <span data-testid="ls-changes-title"><b>{currentPreset(store.tree)}</b>: {store.dirty ? t("library.changesEdited") : t("library.changesSame")}</span>
+            <span data-testid="ls-changes-title"><b>{currentPreset(store.tree!)}</b>: {store.dirty ? t("library.changesEdited") : t("library.changesSame")}</span>
             <span class="grow"></span>
             <button type="button" class="pill-btn" data-testid="ls-ab" disabled={!store.dirty && !store.compare} onclick={() => store.toggleCompare()}>{store.compare === "saved" ? t("library.showMyEdits") : store.compare === "edited" ? t("library.showSaved") : t("library.compareAB")}</button>
           </div>
@@ -258,6 +274,7 @@ import { t, tn } from "../lib/i18n.svelte";
 <style>
   .scrim { position: fixed; inset: 0; z-index: 30; background: rgba(0, 0, 0, 0.55); display: grid; place-items: center; }
   .sheet { width: min(820px, 96vw); height: min(700px, 94vh); display: flex; flex-direction: column; border-radius: 14px; background: var(--color-surface); border: 1px solid var(--color-track); box-shadow: 0 20px 60px rgba(0, 0, 0, 0.65); overflow: hidden; }
+  .sheet.wide { width: min(1120px, 96vw); }
   header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 12px 16px; border-bottom: 1px solid var(--color-separator); }
   h2 { font-size: 17px; margin: 0; }
   .tabs { display: flex; gap: 4px; flex: 1 1 auto; }

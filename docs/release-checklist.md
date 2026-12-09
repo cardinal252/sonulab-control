@@ -51,6 +51,9 @@ assignment and Settings actions are hidden on a pedal; if they show with Develop
 - [ ] Connect screen over Bluetooth: the signal wording changes when you move the pedal away
 - [ ] Settings > About > Pedal firmware: Check firmware reports the right state for the installed version; the app installs nothing
 
+## Headphones
+- [ ] Play through a connected input with headphones plugged in: they play that input; toggle Settings > Input and output > Headphones between Stereo and Mono / L and listen (what Mono / L does is unverified); change main Volume and confirm the headphones follow it (no independent headphone level exists in the node tree)
+
 ## Tuner
 - [ ] Open the tuner: needle moves with a played note; change the reference pitch; switch needle/strobe
 - [ ] Leave the tuner: the pedal is not left in tuner mode (check the pedal's screen), also after closing the window while it was open

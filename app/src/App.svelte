@@ -16,8 +16,7 @@
   import NameDialog from "./components/NameDialog.svelte";
   import DeleteDialog from "./components/DeleteDialog.svelte";
   import WriteError from "./components/WriteError.svelte";
-  import ModelManager from "./components/ModelManager.svelte";
-  import CommandPalette from "./components/CommandPalette.svelte";
+    import CommandPalette from "./components/CommandPalette.svelte";
   let paletteOpen = $state(false);
   import LibrarySheet from "./components/LibrarySheet.svelte";
   import { shortcutFor } from "./lib/shortcuts";
@@ -98,7 +97,6 @@
 {:else}
   <ConnectScreen />
 {/if}
-<ModelManager />
 <LibrarySheet />
 <CommandPalette bind:open={paletteOpen} />
 

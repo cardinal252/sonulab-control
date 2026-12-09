@@ -1,7 +1,10 @@
 import * as api from "./api";
+import * as t3k from "./tone3000";
+import type { LibraryItem } from "./tone3000";
 import type { Looked, Transport } from "./transports";
 import type { TunerSample } from "./tuner";
 import { GLOBAL_EQ } from "./globalEq";
+import type { ValueChange } from "./model";
 import { Tree, footswitchCount, currentPreset, presetList as presetListOf, presetSlots, isBlockOn, isEditable, validateWrite } from "./model";
 import { lockedNotice, inParallel, leftParallel, parallelLane, ROUTER, chainToValue, inserted, insertedAt, moved, parseChain, removed, seriesGroup, swapped, withLink } from "./chain";
 import { availability, effectiveBlock, freeInstance, type PickerEntry } from "./blocks";
@@ -229,6 +232,7 @@ class AppStore {
   redo() { return this.#undo.redo(); }
   toggleCompare() { return this.#undo.toggleCompare(); }
   diffFromSaved() { return this.#undo.diffFromSaved(); }
+  savedModel(path: string) { return this.#undo.savedModel(path); }
   currentSnapshot(name?: string) { return this.#undo.currentSnapshot(name); }
   diffWithCurrent(snap: Snapshot) { return this.#undo.diffWithCurrent(snap); }
   applySnapshot(snap: Snapshot) { return this.#undo.applySnapshot(snap); }
@@ -953,6 +957,53 @@ class AppStore {
       }
     });
     return ran ? err : t("editor.msg.busy");
+  }
+
+  async uploadModel(list: string, slot: number, name: string, id: string, onProgress?: (done: number, total: number) => void): Promise<string | null> {
+    if (!this.tree) return t("editor.msg.notConnected");
+    const block = hardwareBlock(this.source, "modelUpload");
+    if (block) return block;
+    let err: string | null = null;
+    const ran = await this.#exclusive(async () => {
+      try {
+        this.#applyChanges(await api.uploadModel(list, slot, name, id, onProgress));
+        this.notice = t("editor.msg.sentIr", { name });
+      } catch (e) {
+        err = e instanceof Error ? e.message : String(e);
+      }
+    });
+    return ran ? err : t("editor.msg.busy");
+  }
+
+  /** Rename, delete or reorder a model or IR on the pedal. Resolves to an error text, or null when it worked. */
+  async editModel(list: string, op: () => Promise<ValueChange[]>, notice: string): Promise<string | null> {
+    if (!this.tree) return t("editor.msg.notConnected");
+    const block = hardwareBlock(this.source, "modelEdit", list);
+    if (block) return block;
+    let err: string | null = null;
+    const ran = await this.#exclusive(async () => {
+      try {
+        this.#applyChanges(await op());
+        this.notice = notice;
+      } catch (e) {
+        err = e instanceof Error ? e.message : String(e);
+      }
+    });
+    return ran ? err : t("editor.msg.busy");
+  }
+
+  /** Copy a model off the pedal into the library: the new library item, or an error text. Reading, so it is allowed on any connection. */
+  async readModel(list: string, slot: number, name: string, onProgress?: (done: number, total: number) => void): Promise<{ item?: LibraryItem; error?: string }> {
+    if (!this.tree) return { error: t("editor.msg.notConnected") };
+    let out: { item?: LibraryItem; error?: string } = {};
+    const ran = await this.#exclusive(async () => {
+      try {
+        out = { item: (await api.downloadModel(list, slot, name, onProgress)) ?? t3k.addDemoPedalModel(name) };
+      } catch (e) {
+        out = { error: e instanceof Error ? e.message : String(e) };
+      }
+    });
+    return ran ? out : { error: t("editor.msg.busy") };
   }
 
   async confirmDelete(): Promise<boolean> {

@@ -26,7 +26,7 @@ fn usage() -> ! {
          delete-preset SLOT        EXPERIMENTAL: erase the preset in SLOT (from 0; needs --allow-write --experimental)\n  \
          new-preset NAME [SLOT]    EXPERIMENTAL: a BLANK preset (chain cleared, defaults) stored as NAME (needs --allow-write --experimental)\n  \
          ctl-assign CTL SLOT CC TARGET [MIN MAX]\n                            EXPERIMENTAL: make controller CTL (e.g. root\\settings\\misc\\ctl3) answer to MIDI CC 32-127 and link SLOT (1-3) to the\n                            parameter TARGET (an empty one clears the link), range MIN..MAX percent (default 0 100); prints what the pedal reports\n                            back (needs --allow-write --experimental; the app refuses this on a pedal until it is confirmed)\n  \
-         save                      overwrite the active stored preset with its current state (needs --allow-write)\n         send-ir FILE NAME SLOT    EXPERIMENTAL: put a 48 kHz mono .wav in the EMPTY IR slot SLOT (from 0) under NAME\n                            (needs --allow-write and --experimental; the app refuses this on a pedal until it is confirmed)\n         headphones-test           EXPERIMENTAL: set the headphones option to the other one, read it back, restore it (needs --allow-write --experimental)\n         save-as NAME [SLOT]       EXPERIMENTAL: store the current preset under NAME in the first empty slot (or the empty SLOT, from 0)\n                            (needs --allow-write and --experimental; the app refuses this on a pedal until it is confirmed)\n\n\
+         save                      overwrite the active stored preset with its current state (needs --allow-write)\n         send-ir FILE NAME SLOT    EXPERIMENTAL: put a 48 kHz mono .wav in the EMPTY IR slot SLOT (from 0) under NAME\n                            (needs --allow-write and --experimental; the app refuses this on a pedal until it is confirmed)\n         send-model amp|drive FILE...\n                            EXPERIMENTAL: send each .nam to the next EMPTY slot of the amp or drive list, named after the file, and read the\n                            list back each time (needs --allow-write and --experimental; the app refuses this on a pedal until it is confirmed)\n         pull-model amp|drive SLOT [FILE]\n                            copy the model in SLOT off the pedal to FILE (default: its name + .nam); reads only\n         rename-model amp|drive|ir SLOT NAME / delete-model amp|drive|ir SLOT / move-model amp|drive|ir FROM TO\n                            EXPERIMENTAL: change what is on the pedal (captured from VoidX, never tried on a pedal; needs --allow-write --experimental)\n         rename-model-long amp|drive|ir SLOT NAME\n                            EXPERIMENTAL: as rename-model but allows a name up to 127 characters, to find the pedal's limit (needs --allow-write --experimental)\n         select-model PATH NAME [keep]\n                            EXPERIMENTAL: choose the model NAME at the plist PATH, read it back, then restore the original (or leave it with keep) (needs --allow-write --experimental)\n         headphones-test           EXPERIMENTAL: set the headphones option to the other one, read it back, restore it (needs --allow-write --experimental)\n         save-as NAME [SLOT]       EXPERIMENTAL: store the current preset under NAME in the first empty slot (or the empty SLOT, from 0)\n                            (needs --allow-write and --experimental; the app refuses this on a pedal until it is confirmed)\n\n\
          --ble connects over Bluetooth LE instead of USB (the terminal needs Bluetooth permission).\n\
          --wifi connects over the network: give HOST:PORT, or omit it to use the first pedal `scan` finds."
     );
@@ -719,9 +719,161 @@ fn run() -> stomp_core::Result<()> {
             );
             println!("the pedal now lists slot {slot} as {held:?}");
         }
+        ("select-model", [path, name, rest @ ..]) => {
+            if !(allow_write && experimental) {
+                eprintln!("refusing: select-model chooses a model on the pedal and is unconfirmed there; pass --allow-write --experimental");
+                std::process::exit(3);
+            }
+            // Choose NAME, read it back from the pedal, then put the original back (nothing is saved to a preset).
+            let mut t = c.browse("root")?;
+            let original = c.read_value(path)?;
+            c.select_model(&mut t, path, name)?;
+            let held = c.read_value(path)?;
+            println!("asked for {name:?}; the pedal now holds {held}");
+            if rest.first().is_some_and(|r| r == "keep") {
+                println!("left selected (not saved to the preset); original was {original}");
+            } else if let Some(orig) = original.as_str() {
+                c.select_model(&mut t, path, orig)?;
+                println!("restored; the pedal holds {}", c.read_value(path)?);
+            }
+            if held.as_str() != Some(name.as_str()) {
+                eprintln!("MISMATCH: the pedal did not hold the model");
+                std::process::exit(4);
+            }
+        }
+        ("rename-model-long", [which, slot, name]) => {
+            if !(allow_write && experimental) {
+                eprintln!("refusing: this edits the pedal's model lists and is unconfirmed there; pass --allow-write --experimental");
+                std::process::exit(3);
+            }
+            // Finds where the pedal's name limit is: the app keeps to 32 characters, this allows up to 127.
+            let list = model_list(which)?;
+            let slot: usize = slot
+                .parse()
+                .map_err(|_| stomp_core::Error::Rejected("SLOT must be a number".into()))?;
+            let mut t = c.browse(list)?;
+            c.rename_model_max(&mut t, list, slot, name, 127)?;
+            let back = c.browse(list)?;
+            let held = back
+                .strings(list)
+                .and_then(|l| l.get(slot).cloned())
+                .unwrap_or_default();
+            println!(
+                "sent {} characters; the pedal now lists slot {slot} with {} characters",
+                name.len(),
+                held.len()
+            );
+            println!("it reads back as {held:?}");
+        }
+        ("pull-model", [which, slot, rest @ ..]) => {
+            let list = model_list(which)?;
+            let slot: usize = slot
+                .parse()
+                .map_err(|_| stomp_core::Error::Rejected("SLOT must be a number".into()))?;
+            let t = c.browse(list)?;
+            let name = t
+                .strings(list)
+                .and_then(|l| l.get(slot).cloned())
+                .filter(|n| !n.is_empty())
+                .ok_or_else(|| {
+                    stomp_core::Error::Rejected(format!("{which} slot {slot} is empty"))
+                })?;
+            let bytes = c.download_model(&t, list, slot, &mut |_, _| {})?;
+            let file = rest
+                .first()
+                .cloned()
+                .unwrap_or_else(|| format!("{name}.nam"));
+            std::fs::write(&file, &bytes)
+                .map_err(|e| stomp_core::Error::Rejected(format!("cannot write {file}: {e}")))?;
+            println!("copied {name:?} ({} bytes) to {file}", bytes.len());
+        }
+        ("rename-model" | "delete-model" | "move-model", [which, args @ ..]) => {
+            if !(allow_write && experimental) {
+                eprintln!("refusing: this edits the pedal's model lists and is unconfirmed there; pass --allow-write --experimental");
+                std::process::exit(3);
+            }
+            let list = model_list(which)?;
+            let num = |s: Option<&String>| -> stomp_core::Result<usize> {
+                s.and_then(|s| s.parse().ok())
+                    .ok_or_else(|| stomp_core::Error::Rejected("a slot number is missing".into()))
+            };
+            let mut t = c.browse(list)?;
+            match cmd.as_str() {
+                "rename-model" => {
+                    let name = args
+                        .get(1)
+                        .ok_or_else(|| stomp_core::Error::Rejected("NAME is missing".into()))?;
+                    c.rename_model(&mut t, list, num(args.first())?, name)?;
+                }
+                "delete-model" => c.delete_model(&mut t, list, num(args.first())?)?,
+                _ => c.move_model(&mut t, list, num(args.first())?, num(args.get(1))?)?,
+            }
+            let back = c.browse(list)?;
+            println!(
+                "done; the list now reads {:?}",
+                back.strings(list)
+                    .unwrap_or_default()
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, n)| !n.is_empty())
+                    .map(|(i, n)| format!("{i}:{n}"))
+                    .collect::<Vec<_>>()
+            );
+        }
+        ("send-model", [which, files @ ..]) if !files.is_empty() => {
+            if !(allow_write && experimental) {
+                eprintln!("refusing: send-model writes NAM model slots and is unconfirmed on the pedal; pass --allow-write --experimental");
+                std::process::exit(3);
+            }
+            let list = match which.as_str() {
+                "amp" => stomp_core::namfile::NAM_AMP_LIST,
+                "drive" => stomp_core::namfile::NAM_DRIVE_LIST,
+                _ => {
+                    return Err(stomp_core::Error::Rejected(
+                        "the first word must be amp or drive".into(),
+                    ))
+                }
+            };
+            for file in files {
+                let nam = std::fs::read(file)
+                    .map_err(|e| stomp_core::Error::Rejected(format!("cannot read {file}: {e}")))?;
+                let name = std::path::Path::new(file)
+                    .file_stem()
+                    .and_then(|s| s.to_str())
+                    .unwrap_or("model")
+                    .to_string();
+                // Read the list fresh each time: the next empty slot is whatever the pedal says it is.
+                let mut t = c.browse(list)?;
+                let slot = t
+                    .strings(list)
+                    .and_then(|l| l.iter().position(|n| n.is_empty()))
+                    .ok_or_else(|| stomp_core::Error::Rejected(format!("no empty {which} slot")))?;
+                let started = std::time::Instant::now();
+                let changes =
+                    c.upload_model_with(&mut t, list, slot, &name, &nam, &mut |_, _| {})?;
+                let back = c.browse(list)?;
+                let held = back.strings(list).and_then(|l| l.get(slot).cloned());
+                println!(
+                    "uploaded {name:?} to {which} slot {slot} in {:.1}s; {} change(s) seen; the pedal now lists it as {held:?}",
+                    started.elapsed().as_secs_f32(),
+                    changes.len()
+                );
+            }
+        }
         _ => usage(),
     }
     Ok(())
+}
+
+fn model_list(which: &str) -> stomp_core::Result<&'static str> {
+    match which {
+        "amp" => Ok(stomp_core::namfile::NAM_AMP_LIST),
+        "drive" => Ok(stomp_core::namfile::NAM_DRIVE_LIST),
+        "ir" => Ok(stomp_core::irfile::IR_LIST),
+        _ => Err(stomp_core::Error::Rejected(
+            "the list must be amp, drive or ir".into(),
+        )),
+    }
 }
 
 /// `--wifi` alone is `Some(None)`; `--wifi HOST:PORT` is `Some(Some(..))` (a following word that

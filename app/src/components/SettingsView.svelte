@@ -2,6 +2,7 @@
   import { store } from "../lib/store.svelte";
   import { sourceLabel } from "../lib/api";
   import Diagnostics from "./Diagnostics.svelte";
+  import UnitReport from "./UnitReport.svelte";
   import { SECTION_LABELS, navEntries, settingLabel, groupNote, groupTitle, maskId, sectionLabel, settingsSections, type SettingsGroup } from "../lib/settings";
   import type { Node } from "../lib/model";
   import SettingsRow from "./SettingsRow.svelte";
@@ -29,7 +30,7 @@
   const sys = (n: string) => { void store.rev; return String(store.tree?.get(`root\\sys\\${n}`)?.value ?? "–"); };
   const fwVersion = $derived((() => { const v = sys("_ver"); return v === "–" ? "" : v; })());
   // with "check for updates at start" on, look once per pedal version when About is opened; otherwise only on the button
-  $effect(() => { if (store.settingsSection === 7 && updates.auto && fwVersion && !firmware.resultFor(fwVersion)) void firmware.check(fwVersion, true); });
+  $effect(() => { if (store.settingsSection === 7 && updates.auto && fwVersion && !firmware.resultFor(fwVersion)) void firmware.check(fwVersion, true, store.footswitches === 1); });
   const deviceId = $derived.by(() => { void store.rev; return maskId(store.tree?.get("root\\sys\\_id")?.value); });
 
   // "Match system" follows the OS live (the page itself does so through CSS; this is for the preview).
@@ -124,7 +125,6 @@
         {#if e.heading}<div class="grp" data-testid="nav-group">{e.heading}</div>{/if}
         <button type="button" class:cur={store.settingsSection === e.index} aria-current={store.settingsSection === e.index ? "true" : undefined} data-testid="nav-{e.index}" aria-describedby="nav-note-{e.index}" onclick={() => (store.settingsSection = e.index)}>{@render icon(e.label)}<span>{sectionLabel(e.label)}</span><small id="nav-note-{e.index}" aria-hidden="true">{e.note}</small></button>
       {/each}
-      <button type="button" data-testid="nav-models" onclick={() => models.show("library")}>{@render icon("Models")}<span>{t("prefs.settings.models")}</span></button>
     </nav>
     <main>
       <h1 data-testid="settings-title">{sectionLabel(SECTION_LABELS[store.settingsSection])}</h1>
@@ -164,7 +164,6 @@
             {/if}
           </div><p class="note">{t("prefs.device.backupNote", { file: ".stompbackup.json" })}</p></div>
           {#if store.devMode}<div><h3>{t("prefs.device.wholeSetup")}</h3><div class="card"><PortableBackup /></div><p class="note">{t("prefs.device.wholeNote", { file: ".stompbundle.json" })}</p></div>{/if}
-          <div><h3>{t("prefs.device.modelsAndIrs")}</h3><div class="card"><div class="act"><button type="button" data-testid="open-models" onclick={() => models.show("library")}>{t("prefs.device.manageModels")}</button></div></div><p class="note">{t("prefs.device.modelsNote")}</p></div>
         {:else if store.settingsSection === 6}
           <div class="appearance">
             <div class="left">
@@ -253,9 +252,9 @@
             <div class="row">
               <span class="lbl" data-testid="firmware-status">{firmware.line(fwVersion)}</span>
               {#if firmware.resultFor(fwVersion)?.state === "newer"}
-                <button type="button" class="upbt primary" data-testid="firmware-open" onclick={() => firmware.openPage()}>{t("prefs.fw.openPage")}</button>
+                <button type="button" class="upbt primary" data-testid="firmware-open" onclick={() => firmware.openPage(store.footswitches === 1)}>{t("prefs.fw.openPage")}</button>
               {/if}
-              <button type="button" class="upbt" data-testid="firmware-check" disabled={firmware.checking || !fwVersion} onclick={() => firmware.check(fwVersion)}>{firmware.checking ? t("prefs.about.checking") : t("prefs.fw.check")}</button>
+              <button type="button" class="upbt" data-testid="firmware-check" disabled={firmware.checking || !fwVersion} onclick={() => firmware.check(fwVersion, false, store.footswitches === 1)}>{firmware.checking ? t("prefs.about.checking") : t("prefs.fw.check")}</button>
             </div>
           </div><p class="note">{t("prefs.fw.note")}</p></div>
           {#if inTauri()}
@@ -272,6 +271,7 @@
               </div>
             </div>{#if updates.available?.notes}<p class="note" data-testid="update-notes">{updates.available.notes}</p>{/if}</div>
           {/if}
+          <div><h3>{t("prefs.report.title")}</h3><div class="card"><UnitReport /></div></div>
           <div><h3>{t("prefs.about.diagnostics")}</h3><div class="card"><Diagnostics /></div></div>
           <div><h3>{t("prefs.about.development")}</h3><div class="card">
             <div class="row" data-testid="dev-row"><span class="lbl">{t("prefs.about.devFeatures")}</span><Switch on={store.devMode} label={t("prefs.about.devFeatures")} testid="dev-switch" onchange={(v) => store.setDevMode(v)} /></div>

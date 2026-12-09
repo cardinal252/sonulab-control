@@ -5,6 +5,7 @@ use serde_json::Value;
 
 mod controllers;
 mod ir;
+mod models;
 mod presets;
 mod wifi;
 

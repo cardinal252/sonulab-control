@@ -178,6 +178,103 @@ pub(crate) fn upload_ir_progress_in(
     ))
 }
 
+/// Put a library model in an empty slot of the amp or drive list (`WriteKind::ModelUpload`: simulator only until a
+/// pedal has taken one of our uploads), reporting `(chunks done, chunks in all)` as the pedal acknowledges them.
+pub(crate) fn upload_model_progress_in(
+    session: Option<&mut Session>,
+    list: &str,
+    slot: usize,
+    name: &str,
+    nam: &[u8],
+    progress: &mut dyn FnMut(usize, usize),
+) -> Result<Vec<ValueChange>, String> {
+    let s = editable(session)?;
+    hardware_write_allowed(&s.source, WriteKind::ModelUpload, "")?;
+    Ok(changes(
+        s.client
+            .upload_model_with(&mut s.tree, list, slot, name, nam, progress)
+            .map_err(|e| note_link(s, e))?,
+    ))
+}
+
+fn list_change(s: &Session, list: &str) -> Vec<ValueChange> {
+    s.tree
+        .get(list)
+        .map(|n| {
+            vec![ValueChange {
+                path: list.to_string(),
+                value: n.value.clone(),
+            }]
+        })
+        .unwrap_or_default()
+}
+
+/// Rename a model or IR on the pedal (`WriteKind::ModelEdit`: confirmed on a pedal, amp, IR and drive lists).
+pub(crate) fn rename_model_in(
+    session: Option<&mut Session>,
+    list: &str,
+    slot: usize,
+    name: &str,
+) -> Result<Vec<ValueChange>, String> {
+    let s = editable(session)?;
+    hardware_write_allowed(&s.source, WriteKind::ModelEdit, list)?;
+    s.client
+        .rename_model(&mut s.tree, list, slot, name)
+        .map_err(|e| note_link(s, e))?;
+    Ok(list_change(s, list))
+}
+
+/// Empty a model or IR slot on the pedal (`WriteKind::ModelEdit`).
+pub(crate) fn delete_model_in(
+    session: Option<&mut Session>,
+    list: &str,
+    slot: usize,
+) -> Result<Vec<ValueChange>, String> {
+    let s = editable(session)?;
+    hardware_write_allowed(&s.source, WriteKind::ModelEdit, list)?;
+    s.client
+        .delete_model(&mut s.tree, list, slot)
+        .map_err(|e| note_link(s, e))?;
+    Ok(list_change(s, list))
+}
+
+/// Move a model or IR to another slot of its list (`WriteKind::ModelEdit`).
+pub(crate) fn move_model_in(
+    session: Option<&mut Session>,
+    list: &str,
+    from: usize,
+    to: usize,
+) -> Result<Vec<ValueChange>, String> {
+    let s = editable(session)?;
+    hardware_write_allowed(&s.source, WriteKind::ModelEdit, list)?;
+    s.client
+        .move_model(&mut s.tree, list, from, to)
+        .map_err(|e| note_link(s, e))?;
+    Ok(list_change(s, list))
+}
+
+/// Read a model back off the pedal: its name on the pedal and its `.nam` bytes. Reading changes nothing, so it needs
+/// neither editing nor the write policy.
+pub(crate) fn download_model_in(
+    session: Option<&mut Session>,
+    list: &str,
+    slot: usize,
+    progress: &mut dyn FnMut(usize, usize),
+) -> Result<(String, Vec<u8>), String> {
+    let s = session.ok_or("not connected")?;
+    let name = s
+        .tree
+        .strings(list)
+        .and_then(|l| l.get(slot).cloned())
+        .filter(|n| !n.is_empty())
+        .ok_or("that slot is empty")?;
+    let bytes = s
+        .client
+        .download_model(&s.tree, list, slot, progress)
+        .map_err(|e| note_link(s, e))?;
+    Ok((name, bytes))
+}
+
 /// Live knob (F1-F4) assignment: where the pedal stores it is a guess, so simulator-only.
 pub(crate) fn assign_knob_in(
     session: Option<&mut Session>,
@@ -352,6 +449,77 @@ pub async fn upload_ir<R: Runtime>(
         })
     })
     .await
+}
+
+#[tauri::command]
+pub async fn upload_model<R: Runtime>(
+    list: String,
+    slot: usize,
+    name: String,
+    id: String,
+    app: AppHandle<R>,
+) -> Result<Vec<ValueChange>, String> {
+    let nam = tone3000::library_model_bytes(&app, &id)?;
+    let events = app.clone();
+    with_session(app, move |s| {
+        // Same `ir-progress` event as an IR upload: the screen only shows one upload at a time.
+        upload_model_progress_in(s, &list, slot, &name, &nam, &mut |done, total| {
+            let _ = events.emit(
+                "ir-progress",
+                serde_json::json!({ "done": done, "total": total }),
+            );
+        })
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn rename_model<R: Runtime>(
+    list: String,
+    slot: usize,
+    name: String,
+    app: AppHandle<R>,
+) -> Result<Vec<ValueChange>, String> {
+    with_session(app, move |s| rename_model_in(s, &list, slot, &name)).await
+}
+
+#[tauri::command]
+pub async fn delete_model<R: Runtime>(
+    list: String,
+    slot: usize,
+    app: AppHandle<R>,
+) -> Result<Vec<ValueChange>, String> {
+    with_session(app, move |s| delete_model_in(s, &list, slot)).await
+}
+
+#[tauri::command]
+pub async fn move_model<R: Runtime>(
+    list: String,
+    from: usize,
+    to: usize,
+    app: AppHandle<R>,
+) -> Result<Vec<ValueChange>, String> {
+    with_session(app, move |s| move_model_in(s, &list, from, to)).await
+}
+
+/// Copy a model off the pedal into the library (folder "From pedal"); resolves to the new library item.
+#[tauri::command]
+pub async fn download_model<R: Runtime>(
+    list: String,
+    slot: usize,
+    app: AppHandle<R>,
+) -> Result<tone3000::LibraryItem, String> {
+    let events = app.clone();
+    let (name, bytes) = with_session(app.clone(), move |s| {
+        download_model_in(s, &list, slot, &mut |done, total| {
+            let _ = events.emit(
+                "ir-progress",
+                serde_json::json!({ "done": done, "total": total }),
+            );
+        })
+    })
+    .await?;
+    tone3000::library_add_model(&app, &name, &bytes)
 }
 
 #[tauri::command]

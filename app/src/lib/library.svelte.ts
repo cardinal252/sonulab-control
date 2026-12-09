@@ -117,14 +117,15 @@ export class SnapshotLibrary {
    */
   async importPresetFiles(files: { name: string; text: () => Promise<string> }[]): Promise<string | null> {
     const snaps = [];
+    let problem: string | null = null; // the first file that was not a preset; the others are still imported
     for (const f of files) {
-      try { snaps.push(...parseImport(await f.text())); } catch (e) { return `${f.name}: ${e instanceof Error ? e.message : e}`; }
+      try { snaps.push(...parseImport(await f.text())); } catch (e) { problem ??= `${f.name}: ${e instanceof Error ? e.message : e}`; }
     }
-    if (!snaps.length) return null;
+    if (!snaps.length) return problem;
     if (snaps.length === 1 && files.length === 1) { await this.#host.importAsNew(snaps[0]); return null; }
     const added = this.add(snaps);
     this.#host.setNotice(t("library.importedSome", { added: added.length, total: snaps.length }));
-    return this.error || null;
+    return problem ?? (this.error || null);
   }
 
   cancelBackup() { this.#cancelBackup = true; }

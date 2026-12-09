@@ -5,6 +5,7 @@ import { controllers as controllersOf, isLinkable } from "./midimap";
 import { ROUTER, chainToValue, parseChain, moved, validateRouter } from "./chain";
 
 import { t } from "./i18n.svelte";
+import type { LibraryItem } from "./tone3000";
 export type Source = "usb" | "ble" | "wifi" | "sim";
 export const sourceLabel = (s: Source | string | null) =>
   t(s === "usb" ? "source.usb" : s === "ble" ? "source.ble" : s === "wifi" ? "source.wifi" : "source.sim");
@@ -247,6 +248,86 @@ export async function uploadIr(slot: number, name: string, id: string, onProgres
   list[slot] = name;
   t.apply([{ path: "root\\ir_list", value: list }]);
   return [{ path: "root\\ir_list", value: list }];
+}
+
+/** Put a library model (`models/<file>.nam`) in the empty slot `slot` of the amp or drive list `list`. SIMULATOR ONLY: the
+ * format is decoded from VoidX captures but this writer has not been tried on a pedal. The browser demo only names the slot. */
+export async function uploadModel(list: string, slot: number, name: string, id: string, onProgress?: (done: number, total: number) => void): Promise<ValueChange[]> {
+  if (inTauri()) {
+    let off: (() => void) | undefined;
+    if (onProgress) {
+      const { listen } = await import("@tauri-apps/api/event");
+      off = await listen<{ done: number; total: number }>("ir-progress", (e) => onProgress(e.payload.done, e.payload.total));
+    }
+    try {
+      return await invoke<ValueChange[]>("upload_model", { list, slot, name, id });
+    } finally {
+      off?.();
+    }
+  }
+  if (list !== "root\\nam_amp" && list !== "root\\nam_drive") throw new Error("models go in the amp or the drive list");
+  const t = need();
+  const names = [...(t.get(list)?.value as string[])];
+  if (slot < 0 || slot >= names.length) throw new Error(`there is no model slot ${slot}`);
+  if (names[slot]) throw new Error(`model slot ${slot} already holds “${names[slot]}”; pick an empty slot`);
+  if (!name || name.length > 32) throw new Error("a model name must be 1 to 32 plain characters (letters, digits, punctuation)");
+  if (names.some((n) => n.toLowerCase() === name.toLowerCase())) throw new Error(`there is already a model called “${name}”`);
+  names[slot] = name;
+  t.apply([{ path: list, value: names }]);
+  return [{ path: list, value: names }];
+}
+
+const MODEL_LISTS = ["root\\nam_amp", "root\\nam_drive", "root\\ir_list"];
+function demoList(list: string): { names: string[]; put: (n: string[]) => ValueChange[] } {
+  if (!MODEL_LISTS.includes(list)) throw new Error("that is not a model or IR list of the pedal");
+  const t = need();
+  const names = [...(t.get(list)?.value as string[])];
+  return { names, put: (n) => { t.apply([{ path: list, value: n }]); return [{ path: list, value: n }]; } };
+}
+/** Rename a model or IR on the pedal (a name record at chunk -1; captured 2026-12-09, simulator only so far). */
+export async function renameModel(list: string, slot: number, name: string): Promise<ValueChange[]> {
+  if (inTauri()) return invoke<ValueChange[]>("rename_model", { list, slot, name });
+  const { names, put } = demoList(list);
+  if (!names[slot]) throw new Error(`slot ${slot} is empty`);
+  if (!name || name.length > 32) throw new Error("a model name must be 1 to 32 plain characters (letters, digits, punctuation)");
+  if (names.some((n, i) => i !== slot && n.toLowerCase() === name.toLowerCase())) throw new Error(`there is already one called “${name}”`);
+  names[slot] = name;
+  return put(names);
+}
+/** Empty a model or IR slot on the pedal (a blank record). */
+export async function deleteModel(list: string, slot: number): Promise<ValueChange[]> {
+  if (inTauri()) return invoke<ValueChange[]>("delete_model", { list, slot });
+  const { names, put } = demoList(list);
+  if (!names[slot]) throw new Error(`slot ${slot} is already empty`);
+  names[slot] = "";
+  return put(names);
+}
+/** Move a model or IR to another slot of its list, the ones in between closing up (`dmove`). */
+export async function moveModel(list: string, from: number, to: number): Promise<ValueChange[]> {
+  if (inTauri()) return invoke<ValueChange[]>("move_model", { list, from, to });
+  const { names, put } = demoList(list);
+  if (from < 0 || to < 0 || from >= names.length || to >= names.length) throw new Error("slot out of range");
+  const [item] = names.splice(from, 1);
+  names.splice(to, 0, item);
+  return put(names);
+}
+/** Copy a NAM model off the pedal into the library (folder "From pedal"). Reading only. IRs cannot be read back. `null` in the browser demo. */
+export async function downloadModel(list: string, slot: number, name: string, onProgress?: (done: number, total: number) => void): Promise<LibraryItem | null> {
+  if (inTauri()) {
+    let off: (() => void) | undefined;
+    if (onProgress) {
+      const { listen } = await import("@tauri-apps/api/event");
+      off = await listen<{ done: number; total: number }>("ir-progress", (e) => onProgress(e.payload.done, e.payload.total));
+    }
+    try {
+      return await invoke<LibraryItem>("download_model", { list, slot });
+    } finally {
+      off?.();
+    }
+  }
+  if (list !== "root\\nam_amp" && list !== "root\\nam_drive") throw new Error("only NAM models can be read back off the pedal, not IRs");
+  if (!demoList(list).names[slot]) throw new Error("that slot is empty");
+  return null; // the browser demo has no file to copy; the caller adds a stand-in to its demo library
 }
 
 /** Delete the preset in `slot`, leaving it empty. On the pedal it is a blank-record write, confirmed 2026-12-05. */

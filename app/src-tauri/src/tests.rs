@@ -252,20 +252,98 @@ fn an_ir_can_be_uploaded_in_the_simulator_and_is_listed() {
 }
 
 #[test]
-fn models_can_be_chosen_in_the_simulator_but_not_on_usb() {
+fn models_can_be_chosen_in_the_simulator_and_on_usb_but_not_while_locked() {
     let mut s = session();
     let ch = select_model_in(Some(&mut s), "root\\app\\amp\\model", "CR - Cali").unwrap();
     assert_eq!(ch[0].value, json!("CR - Cali"));
     assert!(select_model_in(Some(&mut s), "root\\app\\amp\\model", "Nope").is_err());
+    // confirmed on a pedal over USB 2026-12-09
     s.source = "usb".into();
-    assert!(
-        select_model_in(Some(&mut s), "root\\app\\amp\\model", "CR - Cali")
-            .unwrap_err()
-            .contains("simulator")
-    );
+    assert!(select_model_in(Some(&mut s), "root\\app\\amp\\model", "CR - Cali").is_ok());
     s.source = "sim".into();
     s.editing = false;
     assert!(select_model_in(Some(&mut s), "root\\app\\amp\\model", "CR - Cali").is_err());
+}
+
+#[test]
+fn a_model_upload_works_in_the_simulator_and_on_usb_and_is_refused_while_locked() {
+    let mut s = session();
+    let nam = br#"{"version":"0.5.4","weights":[0.1]}"#;
+    let list = "root\\nam_drive";
+    let slot = s
+        .tree
+        .strings(list)
+        .unwrap()
+        .iter()
+        .position(String::is_empty)
+        .unwrap();
+    let mut seen = 0;
+    let ch = upload_model_progress_in(Some(&mut s), list, slot, "Up", nam, &mut |d, _| seen = d)
+        .unwrap();
+    assert!(!ch.is_empty() && seen > 0);
+    assert_eq!(s.tree.strings(list).unwrap()[slot], "Up");
+    // confirmed on a pedal over USB 2026-12-09
+    s.source = "usb".into();
+    upload_model_progress_in(Some(&mut s), list, slot + 1, "Two", nam, &mut |_, _| {}).unwrap();
+    s.source = "sim".into();
+    s.editing = false;
+    assert!(
+        upload_model_progress_in(Some(&mut s), list, slot + 1, "Two", nam, &mut |_, _| {}).is_err()
+    );
+}
+
+#[test]
+fn renaming_deleting_reordering_and_downloading_models_work_in_the_simulator_and_only_downloading_on_usb(
+) {
+    let mut s = session();
+    let list = "root\\nam_amp";
+    let slot = s
+        .tree
+        .strings(list)
+        .unwrap()
+        .iter()
+        .position(String::is_empty)
+        .unwrap();
+    let nam = br#"{"version":"0.5.4","weights":[0.1]}"#;
+    upload_model_progress_in(Some(&mut s), list, slot, "Up", nam, &mut |_, _| {}).unwrap();
+    let ch = rename_model_in(Some(&mut s), list, slot, "Renamed").unwrap();
+    assert_eq!(ch[0].value[slot], "Renamed");
+    let ch = move_model_in(Some(&mut s), list, slot, slot + 1).unwrap();
+    assert_eq!(ch[0].value[slot + 1], "Renamed");
+    // reading it back needs no write permission, even on USB with the padlock on
+    s.source = "usb".into();
+    s.editing = false;
+    let mut seen = 0;
+    let (name, bytes) =
+        download_model_in(Some(&mut s), list, slot + 1, &mut |d, _| seen = d).unwrap();
+    assert_eq!((name.as_str(), bytes.as_slice()), ("Renamed", &nam[..]));
+    assert!(seen > 0);
+    // editing the amp and IR lists is confirmed on a pedal (2026-12-09) but needs the padlock off; the drive list is not
+    assert!(rename_model_in(Some(&mut s), list, slot + 1, "Nope").is_err());
+    s.editing = true;
+    assert!(rename_model_in(Some(&mut s), list, slot + 1, "Renamed Again").is_ok());
+    assert!(move_model_in(Some(&mut s), list, slot + 1, slot).is_ok());
+    // the drive and IR lists were confirmed too (2026-12-09): the same edits go through on USB
+    let ir = s.tree.strings("root\\ir_list").unwrap();
+    assert!(rename_model_in(Some(&mut s), "root\\ir_list", 0, "Renamed IR").is_ok());
+    assert_ne!(s.tree.strings("root\\ir_list").unwrap()[0], ir[0]);
+    let drive = "root\\nam_drive";
+    let used = s
+        .tree
+        .strings(drive)
+        .unwrap()
+        .iter()
+        .position(|n| !n.is_empty())
+        .unwrap();
+    assert!(rename_model_in(Some(&mut s), drive, used, "Renamed Drive").is_ok());
+    // but with the padlock on, edits are refused
+    s.editing = false;
+    assert!(delete_model_in(Some(&mut s), drive, used).is_err());
+    s.editing = true;
+    s.source = "sim".into();
+    let ch = delete_model_in(Some(&mut s), list, slot).unwrap();
+    assert_eq!(ch[0].value[slot], "");
+    assert!(download_model_in(Some(&mut s), list, slot, &mut |_, _| {}).is_err());
 }
 
 #[test]
@@ -372,12 +450,8 @@ fn every_unproven_write_kind_is_refused_on_usb_and_ble_and_nothing_reaches_the_d
         let mut s = session();
         s.source = src.into();
         let before = s.tree.get("root\\app\\router").unwrap().value.clone();
-        // model select
-        assert!(
-            select_model_in(Some(&mut s), "root\\app\\amp\\model", "CR - Cali")
-                .unwrap_err()
-                .contains("simulator")
-        );
+        // model select (confirmed on a pedal over USB 2026-12-09)
+        assert!(select_model_in(Some(&mut s), "root\\app\\amp\\model", "CR - Cali").is_ok());
         // uploading an IR, with the file and slot fine
         let ir_before = s.tree.get("root\\ir_list").unwrap().value.clone();
         let free = ir_before
@@ -386,7 +460,7 @@ fn every_unproven_write_kind_is_refused_on_usb_and_ble_and_nothing_reaches_the_d
             .iter()
             .position(|n| n == "")
             .unwrap();
-        // (IR upload was confirmed on a pedal over USB 2026-12-06, so it is allowed here; models are not built)
+        // (IR upload was confirmed on a pedal over USB 2026-12-06, so it is allowed here; models were confirmed 2026-12-09)
         assert!(upload_ir_in(Some(&mut s), free, "Allowed", &click_wav()).is_ok());
         assert_eq!(s.tree.get("root\\ir_list").unwrap().value[free], "Allowed");
         // sys and settings values (other than the tuner)

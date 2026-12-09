@@ -5,6 +5,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import fx from "../public/tree.json";
 import App from "./App.svelte";
 import * as api from "./lib/api";
+import { makeZip } from "./lib/testzip";
 import { librarySheet } from "./lib/librarysheet.svelte";
 import { models } from "./lib/models.svelte";
 import { store } from "./lib/store.svelte";
@@ -115,6 +116,32 @@ describe("Library sheet: snapshots", () => {
     await waitFor(() => expect(save).toHaveBeenCalledWith("From file.stomppreset.json", expect.stringContaining("stompstation-preset")));
   });
 
+  it("imports presets from a zip, counting the files in it that are not presets", async () => {
+    render(App);
+    await fireEvent.click(screen.getByTestId("open-library"));
+    const one = JSON.stringify(store.currentSnapshot("Zip one")!), two = JSON.stringify(store.currentSnapshot("Zip two")!);
+    const enc = (x: string) => new TextEncoder().encode(x);
+    const zip = await makeZip([
+      { name: "set/one.json", data: enc(one) },
+      { name: "set/two.json", data: enc(two), deflate: true },
+      { name: "set/broken.json", data: enc("not json") },
+      { name: "set/readme.txt", data: enc("hello") },
+      { name: "__MACOSX/set/._one.json", data: enc(one) },
+    ]);
+    await fireEvent.change(screen.getByTestId("ls-file"), { target: { files: [new File([zip as BlobPart], "presets.zip", { type: "application/zip" })] } });
+    await waitFor(() => expect(screen.getAllByTestId("ls-item")).toHaveLength(2));
+    expect(librarySheet.error).toMatch(/1 file\(s\) in presets\.zip could not be read/);
+    expect(store.notice).toBe("Added 2 snapshots to the library.");
+  });
+
+  it("says so when a zip holds no preset files", async () => {
+    render(App);
+    await fireEvent.click(screen.getByTestId("open-library"));
+    const zip = await makeZip([{ name: "notes.txt", data: new TextEncoder().encode("hi") }]);
+    await fireEvent.change(screen.getByTestId("ls-file"), { target: { files: [new File([zip as BlobPart], "empty.zip")] } });
+    await waitFor(() => expect(screen.getByTestId("ls-error").textContent).toMatch(/empty\.zip has no preset files/));
+  });
+
   it("creates a preset from a snapshot and warns about models the pedal does not hold", async () => {
     render(App);
     const snap = store.currentSnapshot("Brand new")!;
@@ -210,6 +237,26 @@ describe("Preset list: import and export", () => {
     expect(names()).not.toContain("B1");
   });
 
+  it("imports several presets from a zip into the Library, naming a file in it that is not one", async () => {
+    render(App);
+    const enc = (x: string) => new TextEncoder().encode(x);
+    const a = store.currentSnapshot("Zipped A")!, b = store.currentSnapshot("Zipped B")!;
+    const zip = await makeZip([
+      { name: "pack/a.json", data: enc(JSON.stringify(a)) },
+      { name: "pack/b.json", data: enc(JSON.stringify(b)), deflate: true },
+      { name: "pack/notes.json", data: enc("{}") },
+    ]);
+    await fireEvent.change(screen.getByTestId("import-preset-file"), { target: { files: [new File([zip as BlobPart], "pack.zip", { type: "application/zip" })] } });
+    await waitFor(() => expect(store.library.map((e) => e.snapshot.name).sort()).toEqual(["Zipped A", "Zipped B"]));
+    await waitFor(() => expect(store.writeError).toMatch(/pack\.zip: notes\.json: .*not a preset snapshot/));
+  });
+
+  it("says when a zip cannot be opened", async () => {
+    render(App);
+    await fireEvent.change(screen.getByTestId("import-preset-file"), { target: { files: [new File(["not a zip"], "bad.zip")] } });
+    await waitFor(() => expect(store.writeError).toBe("Could not read: bad.zip."));
+  });
+
   it("reports a file that is not a preset, naming the file", async () => {
     render(App);
     await fireEvent.change(screen.getByTestId("import-preset-file"), { target: { files: [file("notes.json", "{}")] } });
@@ -285,7 +332,7 @@ describe("Library sheet: changes and setlists", () => {
 });
 
 describe("Models and IRs: tags and duplicates", () => {
-  const item = (o: Partial<t3k.LibraryItem> = {}): t3k.LibraryItem => ({ id: "irs/cab.wav", file: "cab.wav", kind: "irs", bytes: 1000, meta: null, ...o } as t3k.LibraryItem);
+  const item = (o: Partial<t3k.LibraryItem> = {}): t3k.LibraryItem => ({ id: "irs/cab.wav", file: "cab.wav", kind: "irs", folder: "", bytes: 1000, meta: null, ...o } as t3k.LibraryItem);
   beforeEach(() => {
     vi.spyOn(t3k, "status").mockResolvedValue({ configured: false, signedIn: false, libraryDir: "/lib" } as never);
     vi.spyOn(t3k, "library").mockResolvedValue([item(), item({ id: "irs/ribbon.wav", file: "ribbon.wav" })]);
@@ -294,8 +341,15 @@ describe("Models and IRs: tags and duplicates", () => {
   it("keeps tags and a note on a file and filters by them", async () => {
     render(App);
     await models.show("library");
+    models.setKind("ir");
     await waitFor(() => expect(screen.getAllByTestId("mm-file")).toHaveLength(2));
     const row = screen.getAllByTestId("mm-file")[0];
+    await fireEvent.click(within(row).getByTestId("mm-info-toggle")); // tags and note live in the info panel
+    expect(within(row).getByTestId("mm-facts").textContent).toContain("cab.wav");
+    await fireEvent.change(within(row).getByTestId("mm-title"), { target: { value: "My Cab" } });
+    expect(within(row).getByTestId("mm-file-name").textContent).toBe("My Cab"); // the user's name wins over the file's
+    await fireEvent.change(within(row).getByTestId("mm-title"), { target: { value: "" } });
+    expect(within(row).getByTestId("mm-file-name").textContent).not.toBe("My Cab");
     await fireEvent.change(within(row).getByTestId("mm-tags"), { target: { value: " Clean, 4x12 ,clean," } });
     await fireEvent.change(within(row).getByTestId("mm-note"), { target: { value: "bright" } });
     expect(models.noteOf("irs/cab.wav")).toMatchObject({ tags: ["clean", "4x12"], note: "bright" });
@@ -318,6 +372,7 @@ describe("Models and IRs: tags and duplicates", () => {
     });
     render(App);
     await models.show("library");
+    models.setKind("ir");
     await waitFor(() => expect(screen.getAllByTestId("mm-file")).toHaveLength(2));
     models.startSend(item());
     await models.sendNow();

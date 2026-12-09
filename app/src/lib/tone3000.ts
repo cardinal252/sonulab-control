@@ -18,7 +18,7 @@ export interface LibraryMeta {
   tone_id: number; model_id: number; title: string; model_name: string; format: string; gear: string | null;
   license: string | null; size: string | null; architecture: string | null; creator: string | null; creator_url: string | null; tone_url: string | null;
 }
-export interface LibraryItem { id: string; kind: "models" | "irs"; file: string; bytes: number; meta: LibraryMeta | null }
+export interface LibraryItem { id: string; kind: "models" | "irs"; /** One folder level inside the kind ("" = top). */ folder: string; file: string; bytes: number; meta: LibraryMeta | null }
 export type ListTab = "favorites" | "created" | "downloaded";
 export interface SignInOpts { select: boolean; format?: "nam" | "ir" | ""; architecture?: "1" | "2" | "custom" }
 
@@ -92,7 +92,7 @@ export async function download(toneId: number, modelId: number): Promise<Library
   if (!t || !m) throw new Error(tr("library.modelNotInTone"));
   const ir = t.format === "ir";
   const item: LibraryItem = {
-    id: `${ir ? "irs" : "models"}/${t.title} - ${m.name} [${m.id}].${ir ? "wav" : "nam"}`, kind: ir ? "irs" : "models", file: `${t.title} - ${m.name} [${m.id}].${ir ? "wav" : "nam"}`, bytes: 2_400_000,
+    id: `${ir ? "irs" : "models"}/${t.title} - ${m.name} [${m.id}].${ir ? "wav" : "nam"}`, kind: ir ? "irs" : "models", folder: "", file: `${t.title} - ${m.name} [${m.id}].${ir ? "wav" : "nam"}`, bytes: 2_400_000,
     meta: { tone_id: t.id, model_id: m.id, title: t.title, model_name: m.name, format: t.format, gear: t.gear, license: t.license, size: m.size, architecture: m.architecture ?? null, creator: creatorName(t.user), creator_url: t.user.url, tone_url: t.url },
   };
   demo.library = [...demo.library.filter((i) => i.id !== item.id), item];
@@ -102,6 +102,68 @@ export async function library(): Promise<LibraryItem[]> { return inTauri() ? inv
 export async function deleteLibraryItem(id: string): Promise<void> {
   if (inTauri()) await invoke("tone3000_library_delete", { id });
   else demo.library = demo.library.filter((i) => i.id !== id);
+}
+/** The browser demo's "copy a model off the pedal": a small stand-in file under "From pedal". */
+export function addDemoPedalModel(name: string): LibraryItem {
+  let file = `${name}.nam`;
+  for (let k = 2; demo.library.some((i) => i.id === `models/From pedal/${file}`); k++) file = `${name} (${k}).nam`;
+  const item: LibraryItem = { id: `models/From pedal/${file}`, kind: "models", folder: "From pedal", file, bytes: 295_000, meta: null };
+  demo.library = [...demo.library, item];
+  return item;
+}
+/** Move a library file into a folder (new names create it; empty puts it back at the top); resolves to the file's new item. */
+export async function moveLibraryItem(id: string, folder: string): Promise<LibraryItem> {
+  if (inTauri()) return invoke<LibraryItem>("tone3000_library_move", { id, folder });
+  const it = demo.library.find((i) => i.id === id);
+  if (!it) throw new Error(tr("library.mm.moveGone"));
+  const f = folder.trim();
+  if (f.startsWith(".")) throw new Error(tr("library.mm.moveBadName"));
+  const dir = it.kind;
+  let file = it.file;
+  const idOf = (fl: string, fi: string) => (fl ? `${dir}/${fl}/${fi}` : `${dir}/${fi}`);
+  if (f !== it.folder) {
+    const dot = file.lastIndexOf(".");
+    for (let k = 2; demo.library.some((i) => i.id === idOf(f, file)); k++) file = `${file.slice(0, dot).replace(/ \(\d+\)$/, "")} (${k})${file.slice(dot)}`;
+  }
+  const moved: LibraryItem = { ...it, id: idOf(f, file), folder: f, file };
+  demo.library = demo.library.map((i) => (i.id === id ? moved : i));
+  return moved;
+}
+export interface ImportReport { added: LibraryItem[]; skipped: { file: string; reason: string }[] }
+/** The library folder a file goes into, by extension: `.nam` is a model, `.wav` an IR; anything else is not importable. */
+export const kindByExtension = (file: string): "models" | "irs" | null => {
+  const ext = file.slice(file.lastIndexOf(".") + 1).toLowerCase();
+  return file.includes(".") ? (ext === "nam" ? "models" : ext === "wav" ? "irs" : null) : null;
+};
+/** Ask for several files (the system dialog in the desktop app, a file chooser in the browser demo) and add them to the library, sorted by extension. `null` when cancelled. */
+export async function importFiles(): Promise<ImportReport | null> {
+  if (inTauri()) return invoke<ImportReport | null>("tone3000_library_import");
+  const files = await new Promise<File[]>((resolve) => {
+    const input = document.createElement("input");
+    input.type = "file";
+    input.multiple = true;
+    input.accept = ".nam,.wav";
+    input.onchange = () => resolve([...(input.files ?? [])]);
+    input.oncancel = () => resolve([]);
+    input.click();
+  });
+  if (!files.length) return null;
+  return importDemoFiles(files.map((f) => ({ name: f.name, size: f.size })));
+}
+/** The browser demo's half of an import: same sorting and skipping as the desktop app, no content check. */
+export function importDemoFiles(files: { name: string; size: number }[]): ImportReport {
+  const report: ImportReport = { added: [], skipped: [] };
+  for (const f of files) {
+    const kind = kindByExtension(f.name);
+    if (!kind) { report.skipped.push({ file: f.name, reason: tr("library.mm.importNotSupported") }); continue; }
+    const dot = f.name.lastIndexOf("."), stem = f.name.slice(0, dot), ext = f.name.slice(dot + 1).toLowerCase();
+    let file = `${stem}.${ext}`;
+    for (let k = 2; demo.library.some((i) => i.id === `${kind}/${file}`); k++) file = `${stem} (${k}).${ext}`;
+    const item: LibraryItem = { id: `${kind}/${file}`, kind, folder: "", file, bytes: f.size, meta: null };
+    demo.library = [...demo.library, item];
+    report.added.push(item);
+  }
+  return report;
 }
 export async function openLibraryFolder(): Promise<void> { if (inTauri()) await invoke("tone3000_open_library"); }
 export async function openUrl(url: string): Promise<void> {
