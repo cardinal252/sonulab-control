@@ -753,3 +753,68 @@ fn meters_read_the_four_peaks_and_need_a_connection() {
     // nothing moved on the pedal, so the same read reports no app changes
     assert!(m.changes.is_empty());
 }
+
+/// A pedal that behaves as measured on hardware (protocol.md, "Any read takes the pending changes"): whichever
+/// read arrives first is handed every pending change, and a read of any path clears them.
+struct FeedPedal {
+    sim: SimDevice,
+    pending: Arc<std::sync::Mutex<Vec<String>>>,
+}
+
+impl Transport for FeedPedal {
+    fn request(&mut self, lines: &[String]) -> stomp_core::Result<String> {
+        let mut out = String::new();
+        for line in lines {
+            let taken: Vec<String> = std::mem::take(&mut *self.pending.lock().unwrap());
+            if line == "read root\\app" {
+                // a container read answers only what changed
+                for l in taken {
+                    out.push_str(&l);
+                    out.push_str("\r\n");
+                }
+            } else {
+                out.push_str(&self.sim.request(std::slice::from_ref(line))?);
+            }
+        }
+        Ok(out)
+    }
+}
+
+#[test]
+fn a_meter_read_hands_the_app_the_changes_it_found_and_does_not_swallow_them() {
+    let pending = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let sim = SimDevice::from_browse(SIM_TREE).unwrap();
+    let mut client: Client<Boxed> = Client::new(Box::new(FeedPedal {
+        sim,
+        pending: pending.clone(),
+    }));
+    let tree = client.browse("root").unwrap();
+    let mut s = Session {
+        client,
+        tree,
+        source: "usb".into(),
+        editing: true,
+        broken: false,
+    };
+    let vol = "root\\app\\output\\vol";
+    let old = s.tree.get(vol).unwrap().value.as_f64().unwrap();
+    let moved = if old > 50.0 { 10.0 } else { 90.0 };
+    // the knob moves on the pedal; the next read of anything takes the change
+    pending
+        .lock()
+        .unwrap()
+        .push(format!("{vol}:{{\"value\":{moved}}}"));
+    let m = crate::meters::meters_in(Some(&mut s)).unwrap();
+    assert_eq!(
+        m.changes.len(),
+        1,
+        "the meter read must report what it took, or the app never learns of it"
+    );
+    assert_eq!(m.changes[0].path, vol);
+    assert_eq!(m.changes[0].value.as_f64(), Some(moved));
+    // and it is not reported twice
+    assert!(crate::meters::meters_in(Some(&mut s))
+        .unwrap()
+        .changes
+        .is_empty());
+}
