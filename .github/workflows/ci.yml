@@ -1,10 +1,9 @@
 name: ci
-# One run per commit: pushes to main, and pull requests (a branch with an open PR is built once, not as a push and again as
-# the PR). Release tags are not built here: the tagged commit was already built when it reached main.
+# Main is protected: it only changes through a pull request, and the PR's checks must pass first, so a push to main
+# is not built again here. Release tags are not built here either; the tagged commit came in through a PR.
 on:
-  push:
-    branches: [main]
   pull_request:
+  workflow_dispatch:
 
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}

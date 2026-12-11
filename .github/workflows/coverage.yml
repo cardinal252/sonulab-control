@@ -1,5 +1,7 @@
 name: coverage-and-e2e
 # Unit-test coverage (UI and Rust), end-to-end gesture tests with video evidence, and the README badges.
+# On a pull request this runs the coverage tests and the end-to-end tests. On a push to main only the coverage job runs
+# (it publishes the badges); the end-to-end tests already passed on the pull request.
 on:
   push:
     branches: [main]
@@ -79,6 +81,7 @@ jobs:
 
   e2e:
     name: e2e (${{ matrix.project }})
+    if: github.event_name != 'push'
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
