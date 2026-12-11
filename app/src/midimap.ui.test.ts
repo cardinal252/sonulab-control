@@ -15,15 +15,13 @@ afterEach(async () => { cleanup(); await store.disconnect(); vi.unstubAllGlobals
 beforeEach(() => { localStorage.clear(); });
 
 describe("MidiMap", () => {
-  it("shows read-only CC numbers without Development features, and editable ones with them", async () => {
+  it("shows editable CC numbers without Development features, locked until editing is unlocked", async () => {
     await load();
     store.setEditing(true);
     store.setDevMode(false);
     render(MidiMap);
     expect(screen.getAllByTestId("midi-cc").length).toBeGreaterThan(5);
-    expect(screen.queryAllByTestId("midi-cc-input")).toHaveLength(0);
     expect(screen.getAllByTestId("midi-pc").length).toBeGreaterThan(0);
-    store.setDevMode(true);
     await waitFor(() => expect(screen.getAllByTestId("midi-cc-input").length).toBeGreaterThan(5));
     const input = screen.getAllByTestId("midi-cc-input")[0] as HTMLInputElement;
     expect(input.disabled).toBe(false);

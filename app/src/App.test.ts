@@ -1572,18 +1572,23 @@ describe("settings view", () => {
     await screen.findByTestId("chain");
     expect(store.view).toBe("main");
   });
-  it("MIDI lists what the pedal receives; CC numbers are editable only with Development features on", async () => {
+  it("MIDI lists what the pedal receives; CC numbers are editable without Development features", async () => {
     await open();
     await nav("MIDI");
     expect(screen.getByTestId("midi-map")).toBeTruthy();
     expect(screen.getAllByTestId("midi-cc").length).toBeGreaterThan(0);
-    expect(screen.queryAllByTestId("midi-cc-input")).toHaveLength(0);
+    expect(store.devMode).toBe(false);
+    expect(screen.getAllByTestId("midi-cc-input").length).toBeGreaterThan(0);
+    expect(screen.getByTestId("midi-note").textContent).toMatch(/editable/);
+  });
+  it("the Pedal firmware card is in About only with Development features on", async () => {
+    await open();
     await nav("About");
     expect(store.devMode).toBe(false);
+    expect(screen.queryByTestId("firmware")).toBeNull();
     await fireEvent.click(screen.getByTestId("dev-switch"));
-    expect(store.devMode).toBe(true);
-    await nav("MIDI");
-    expect(screen.getAllByTestId("midi-cc-input").length).toBeGreaterThan(0);
+    expect(screen.getByTestId("firmware")).toBeTruthy();
+    expect(screen.getByTestId("firmware-status").textContent).toMatch(/Not checked/);
     store.setDevMode(false);
   });
   it("MIDI test sends a program change and a control change in the simulator and logs what the pedal did", async () => {
@@ -1691,30 +1696,27 @@ describe("settings view", () => {
     store.source = "sim";
     store.setDevMode(false);
   });
-  it("on a pedal the unconfirmed features (MIDI test, knob assignment, Settings actions, model picker) are hidden until Development features is on", async () => {
+  it("on a pedal the MIDI test and the Chain actions show without Development features; knob assignment and the factory reset still need it", async () => {
     await open();
     store.source = "usb";
     store.setDevMode(false);
     await nav("MIDI");
     expect(screen.getByTestId("midi-map")).toBeTruthy();
-    expect(screen.queryByTestId("midi-test")).toBeNull();
-    expect(screen.queryAllByTestId("knob-row")).toHaveLength(0);
-    // the Chain section holds only the actions, so its entry is hidden too
-    expect(within(screen.getByRole("navigation", { name: "Settings sections" })).queryByText("Chain")).toBeNull();
-    store.setDevMode(true);
-    await tick();
-    await nav("MIDI");
     expect(screen.getByTestId("midi-test")).toBeTruthy();
-    expect(screen.getAllByTestId("knob-row")).toHaveLength(4);
+    expect(screen.queryAllByTestId("knob-row")).toHaveLength(0);
     await nav("Chain");
     expect(screen.getAllByTestId("action").length).toBeGreaterThan(0);
+    expect(screen.queryAllByTestId("danger-action")).toHaveLength(0);
+    store.setDevMode(true);
+    await tick();
     expect(screen.getAllByTestId("danger-action").length).toBeGreaterThan(0);
+    await nav("MIDI");
+    expect(screen.getAllByTestId("knob-row")).toHaveLength(4);
     // the simulator and the demo always show them
     store.setDevMode(false);
     store.source = "sim";
     await tick();
-    await nav("MIDI");
-    expect(screen.getByTestId("midi-test")).toBeTruthy();
+    expect(screen.getAllByTestId("knob-row")).toHaveLength(4);
   });
   it("input and output rows come from the tree; connected rows are read-only status", async () => {
     await open();

@@ -35,12 +35,11 @@ const SECTION_NOTE: Record<(typeof SECTION_LABELS)[number], MessageKey> = {
   Chain: "prefs.settings.note.chain", Device: "prefs.settings.note.device", Theme: "prefs.settings.note.theme", About: "prefs.settings.note.about",
 };
 export interface NavEntry { index: number; label: (typeof SECTION_LABELS)[number]; note: string; heading: string | null }
-/** The Settings section list: each section with its one-line description, and the group heading where a new group starts. Chain is listed only with unconfirmed features on. */
-export function navEntries(showChain: boolean): NavEntry[] {
+/** The Settings section list: each section with its one-line description, and the group heading where a new group starts. Every section is listed. */
+export function navEntries(): NavEntry[] {
   const out: NavEntry[] = [];
   let last: string | null = null;
   SECTION_LABELS.forEach((label, index) => {
-    if (label === "Chain" && !showChain) return;
     const g = SECTION_GROUP[label];
     out.push({ index, label, note: tr(SECTION_NOTE[label]), heading: g === last ? null : tr(GROUP_HEADING[g]) });
     last = g;

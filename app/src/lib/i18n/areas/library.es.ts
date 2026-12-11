@@ -101,7 +101,6 @@ export const esLibrary: Record<keyof typeof enLibrary, string> = {
   "library.tpSaveAs": "Guardar como plantilla…",
   "library.tpRecall": "Recuperar «{name}» en este efecto",
   "library.tpNone": "Aún no hay plantillas para este efecto.",
-  "library.mrTip": "Elegir capturas aún no está confirmado en el pedal (activa las funciones de desarrollo en Ajustes > Acerca de para probar)",
   "library.mrList": "Lista de {name}",
   "library.mrSearch": "Buscar capturas",
   "library.mrCurrent": "Actual",

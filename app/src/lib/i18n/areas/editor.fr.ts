@@ -225,6 +225,7 @@ export const frEditor: Record<keyof typeof enEditor, string> = {
   "editor.sim.irUpload": "L'envoi d'IR n'est possible que dans le simulateur sur cette connexion (pas encore confirmé sur la pédale).",
   "editor.sim.knobAssign": "L'assignation des potards n'est possible que dans le simulateur sur cette connexion (pas encore confirmée sur la pédale).",
   "editor.sim.midiSend": "L'envoi de MIDI n'est possible que dans le simulateur sur cette connexion (pas encore confirmé sur la pédale).",
+  "editor.sim.firmwareUpdate": "L'installation du firmware n'est possible que dans le simulateur sur cette connexion (pas encore essayée sur une pédale avec cette app).",
   "editor.sim.outside": "L'écriture en dehors des blocs d'effets n'est possible que dans le simulateur sur cette connexion (pas encore confirmée sur la pédale).",
   "editor.sim.presetImport": "L'application d'un snapshot de preset n'est possible que dans le simulateur sur cette connexion (pas encore confirmée sur la pédale).",
   "editor.sim.router": "L'écriture directe du routeur ou du preset n'est possible que dans le simulateur sur cette connexion (pas encore confirmée sur la pédale).",

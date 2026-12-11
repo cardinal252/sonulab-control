@@ -30,7 +30,7 @@
   const tpls = $derived.by(() => {
     void store.rev;
     const tree = store.tree;
-    if (replace || !tree || !store.devMode) return [];
+    if (replace || !tree) return [];
     const placed = parseChain(tree)?.slots ?? [];
     const q = query.trim().toLowerCase();
     return store.templates
@@ -95,7 +95,7 @@
   </div>
   <div class="main">
   <div class="chips" role="group" aria-label={tr("editor.add.filter")}>
-    {#each ["All", ...(replace || !store.devMode || !store.templates.length ? [] : ["Templates"]), ...PICKER_GROUPS.map((g) => g.id)] as c (c)}
+    {#each ["All", ...(replace || !store.templates.length ? [] : ["Templates"]), ...PICKER_GROUPS.map((g) => g.id)] as c (c)}
       <button type="button" class="chip" class:on={chip === c} aria-pressed={chip === c} data-testid="picker-chip" onclick={() => (chip = c)}>{c === "All" ? tr("editor.add.all") : c === "Templates" ? tr("editor.add.templates") : groupLabel(c)}</button>
     {/each}
   </div>

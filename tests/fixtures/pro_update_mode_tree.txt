@@ -1,0 +1,22 @@
+root:{"def":"","desc":"","item_type":"system","type":"item","value":""}
+root\app:{"def":"","desc":"Application","item_type":"system","type":"item","value":""}
+root\sys:{"def":"","desc":"System","item_type":"system","type":"item","value":""}
+root\usb:{"def":"","desc":"Audio USB","item_type":"sfolder","type":"item","value":""}
+root\sys\_name:{"def":"VoidX Device","desc":"Name","item_type":"system","type":"item","value":"StompStation PRO"}
+root\sys\alias:{"def":"","desc":"Alias","item_type":"string","type":"item","value":""}
+root\sys\_arch:{"def":"CM4","desc":"Arch","item_type":"system","type":"item","value":"CM4"}
+root\sys\_upd:{"def":"upd","desc":"Update","item_type":"system","type":"item","value":"upd"}
+root\sys\_author:{"def":"VoidX team","desc":"Author","item_type":"system","type":"item","value":"SONULAB Audio Systems"}
+root\sys\_ver:{"def":"1.0","desc":"Version","item_type":"system","type":"item","value":"Update Mode"}
+root\sys\_logo:{"def":"","desc":"Logo","item_type":"system","type":"item","value":"https://www.voidxdevteam.com/wp-content/uploads/2026/03/sonulabLogo.png"}
+root\sys\_id:{"def":"FAKE-_ID","desc":"Id","item_type":"system","type":"item","value":"FAKE-_ID"}
+root\sys\_license:{"def":"ap0003","desc":"License","item_type":"system","type":"item","value":"sspro"}
+root\sys\key:{"def":"","desc":"Key","item_type":"system","type":"item","value":"FAKE-KEY"}
+root\sys\pwd:{"def":"","desc":"Password","item_type":"string","type":"item","value":""}
+root\sys\wifi:{"def":"","desc":"WiFi","item_type":"vfolder","type":"item","value":""}
+root\usb\mode:{"def":"MONITOR","desc":"Audio Mode","options":["STANDARD","MONITOR"],"type":"enum","value":"STANDARD"}
+root\usb\_status:{"def":"OFF","desc":"Connection status","options":["OFF","ON","SYNC"],"type":"enum","value":"OFF"}
+root\usb\_volume:{"def":-50.0,"desc":"Volume","inv":0,"max":0.0,"min":-50.0,"shape":0.5,"type":"float","unit":"dB","value":-50.0}
+root\sys\wifi\ssid:{"def":"","desc":"SSID","item_type":"string","type":"item","value":"FAKE-SSID"}
+root\sys\wifi\password:{"def":"","desc":"Password","item_type":"string","type":"item","value":"FAKE-PASSWORD"}
+root\sys\wifi\state:{"def":"DISCONNECTED","desc":"State","item_type":"string","type":"item","value":"CONNECTED"}

@@ -101,7 +101,6 @@ export const frLibrary: Record<keyof typeof enLibrary, string> = {
   "library.tpSaveAs": "Enregistrer comme modèle…",
   "library.tpRecall": "Rappeler « {name} » sur cet effet",
   "library.tpNone": "Aucun modèle pour cet effet pour l'instant.",
-  "library.mrTip": "Le choix des captures n'est pas encore confirmé sur la pédale (active les fonctions de développement dans Réglages > À propos pour essayer)",
   "library.mrList": "Liste {name}",
   "library.mrSearch": "Rechercher des captures",
   "library.mrCurrent": "Actuel",

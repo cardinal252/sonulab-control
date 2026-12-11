@@ -53,6 +53,7 @@ pub fn run() {
         .manage(bridge::BridgeState::default())
         .manage(tone3000::Tone3000State::default())
         .manage(updater::UpdateState::default())
+        .manage(firmware::FirmwareState::default())
         .on_page_load(|webview, payload| {
             // A (re)load throws away the page's tuner and bridge listeners: stop the poll thread and the MIDI
             // bridge they fed, so nothing keeps writing to the pedal with no screen to show it.
@@ -130,6 +131,9 @@ pub fn run() {
             tone3000::tone3000_open_url,
             firmware::firmware_check,
             firmware::firmware_open_page,
+            firmware::firmware_choose_file,
+            firmware::firmware_install,
+            firmware::firmware_clear,
             meters::read_meters,
             updater::update_check,
             updater::update_download,

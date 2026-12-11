@@ -29,6 +29,7 @@ describe("knob assignment and preset store", () => {
   it("are simulator only, and controller links cannot be written as plain values on a pedal", () => {
     expect(hardwareBlock("sim", "knobAssign")).toBeNull();
     expect(hardwareBlock("sim", "controllerAssign")).toBeNull();
+    expect(hardwareBlock("sim", "firmwareUpdate")).toBeNull();
     for (const src of ["usb", "ble", "wifi"]) {
       expect(hardwareBlock(src, "knobAssign")).toContain("simulator only");
       expect(hardwareBlock(src, "controllerAssign")).toBeNull(); // confirmed over USB 2026-12-06 (a plain value write inside a controller stays blocked, below)
@@ -37,6 +38,7 @@ describe("knob assignment and preset store", () => {
       expect(hardwareBlock(src, "presetDelete")).toBeNull(); // delete, confirmed 2026-12-05
       expect(hardwareBlock(src, "presetNew")).toBeNull(); // a blank new preset, confirmed 2026-12-05
       expect(hardwareBlock(src, "midiSend")).toContain("simulator only");
+      expect(hardwareBlock(src, "firmwareUpdate")).toContain("simulator only"); // our sender is untried on a pedal (the wire format was recorded from VoidX 2026-12-08)
       expect(hardwareBlock(src, "modelUpload")).toBeNull(); // `.nam` upload confirmed over USB 2026-12-09
       expect(hardwareBlock(src, "irUpload")).toBeNull(); // confirmed over USB 2026-12-06
       expect(hardwareBlock(src, "value", "root\\app\\output\\pst\\ctl1\\lnk1")).toContain("simulator only");

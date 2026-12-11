@@ -55,6 +55,9 @@ pub enum WriteKind {
     /// Captured from VoidX through the recording proxy 2026-12-09 on the amp list, and confirmed on a pedal over USB the
     /// same day on the amp, IR and drive lists.
     ModelEdit,
+    /// Installing firmware on a pedal in update mode (`Client::firmware_update_with`). The wire format was recorded from
+    /// VoidX over USB 2026-12-08; our own sender has not been tried on a pedal, so it is simulator only until it has.
+    FirmwareUpdate,
     /// A Settings action (clear chain, load default, factory reset).
     Action,
     /// Several value writes in ONE frame (`Client::write_many_checked`, used by the MIDI bridge). Confirmed over USB
@@ -138,6 +141,7 @@ pub fn hardware_write_allowed(source: &str, kind: WriteKind, path: &str) -> Resu
         // Confirmed on the pedal over USB 2026-12-09 on the amp, IR and drive lists (throwaway models: rename, a one-slot
         // swap, a longer move and back, delete; every other slot unchanged, data byte-identical afterwards).
         WriteKind::ModelEdit => Ok(()),
+        WriteKind::FirmwareUpdate => refuse("installing firmware"),
         WriteKind::Action => refuse("settings actions"),
         WriteKind::ValueBatch => Ok(()),
         WriteKind::Value => {
@@ -184,6 +188,7 @@ mod tests {
             WriteKind::ModelUpload,
             WriteKind::ModelEdit,
             WriteKind::IrUpload,
+            WriteKind::FirmwareUpdate,
             WriteKind::Action,
             WriteKind::ValueBatch,
         ] {
@@ -240,6 +245,7 @@ mod tests {
             for k in [
                 WriteKind::KnobAssign,
                 WriteKind::MidiSend,
+                WriteKind::FirmwareUpdate,
                 WriteKind::Action,
             ] {
                 let e = hardware_write_allowed(src, k, "").unwrap_err();

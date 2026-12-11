@@ -29,7 +29,7 @@
 </script>
 
 <svelte:window onkeydown={(e) => { if (open && e.key === "Escape") { open = false; saving = false; } }} />
-{#if kind && store.devMode}
+{#if kind}
   <div class="wrap">
     <button type="button" class="pill-btn" data-testid="tpl-menu" aria-haspopup="true" aria-expanded={open} onclick={() => { open = !open; saving = false; store.templateError = ""; }}>{t("library.tpMenu")}</button>
     {#if open}

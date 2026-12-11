@@ -26,7 +26,7 @@ fn usage() -> ! {
          delete-preset SLOT        EXPERIMENTAL: erase the preset in SLOT (from 0; needs --allow-write --experimental)\n  \
          new-preset NAME [SLOT]    EXPERIMENTAL: a BLANK preset (chain cleared, defaults) stored as NAME (needs --allow-write --experimental)\n  \
          ctl-assign CTL SLOT CC TARGET [MIN MAX]\n                            EXPERIMENTAL: make controller CTL (e.g. root\\settings\\misc\\ctl3) answer to MIDI CC 32-127 and link SLOT (1-3) to the\n                            parameter TARGET (an empty one clears the link), range MIN..MAX percent (default 0 100); prints what the pedal reports\n                            back (needs --allow-write --experimental; the app refuses this on a pedal until it is confirmed)\n  \
-         save                      overwrite the active stored preset with its current state (needs --allow-write)\n         send-ir FILE NAME SLOT    EXPERIMENTAL: put a 48 kHz mono .wav in the EMPTY IR slot SLOT (from 0) under NAME\n                            (needs --allow-write and --experimental; the app refuses this on a pedal until it is confirmed)\n         send-model amp|drive FILE...\n                            EXPERIMENTAL: send each .nam to the next EMPTY slot of the amp or drive list, named after the file, and read the\n                            list back each time (needs --allow-write and --experimental; the app refuses this on a pedal until it is confirmed)\n         pull-model amp|drive SLOT [FILE]\n                            copy the model in SLOT off the pedal to FILE (default: its name + .nam); reads only\n         rename-model amp|drive|ir SLOT NAME / delete-model amp|drive|ir SLOT / move-model amp|drive|ir FROM TO\n                            EXPERIMENTAL: change what is on the pedal (captured from VoidX, never tried on a pedal; needs --allow-write --experimental)\n         rename-model-long amp|drive|ir SLOT NAME\n                            EXPERIMENTAL: as rename-model but allows a name up to 127 characters, to find the pedal's limit (needs --allow-write --experimental)\n         select-model PATH NAME [keep]\n                            EXPERIMENTAL: choose the model NAME at the plist PATH, read it back, then restore the original (or leave it with keep) (needs --allow-write --experimental)\n         headphones-test           EXPERIMENTAL: set the headphones option to the other one, read it back, restore it (needs --allow-write --experimental)\n         save-as NAME [SLOT]       EXPERIMENTAL: store the current preset under NAME in the first empty slot (or the empty SLOT, from 0)\n                            (needs --allow-write and --experimental; the app refuses this on a pedal until it is confirmed)\n\n\
+         save                      overwrite the active stored preset with its current state (needs --allow-write)\n         firmware-update FILE [check]\n                            EXPERIMENTAL: send a .upd firmware file to a pedal that is in update mode (switch off, wait ten seconds, switch on, hold UPD at the logo);\n                            `check` only looks at the file and the pedal. Needs --allow-write --experimental to send. The new firmware starts after a power-cycle\n         send-ir FILE NAME SLOT    EXPERIMENTAL: put a 48 kHz mono .wav in the EMPTY IR slot SLOT (from 0) under NAME\n                            (needs --allow-write and --experimental; the app refuses this on a pedal until it is confirmed)\n         send-model amp|drive FILE...\n                            EXPERIMENTAL: send each .nam to the next EMPTY slot of the amp or drive list, named after the file, and read the\n                            list back each time (needs --allow-write and --experimental; the app refuses this on a pedal until it is confirmed)\n         pull-model amp|drive SLOT [FILE]\n                            copy the model in SLOT off the pedal to FILE (default: its name + .nam); reads only\n         rename-model amp|drive|ir SLOT NAME / delete-model amp|drive|ir SLOT / move-model amp|drive|ir FROM TO\n                            EXPERIMENTAL: change what is on the pedal (captured from VoidX, never tried on a pedal; needs --allow-write --experimental)\n         rename-model-long amp|drive|ir SLOT NAME\n                            EXPERIMENTAL: as rename-model but allows a name up to 127 characters, to find the pedal's limit (needs --allow-write --experimental)\n         select-model PATH NAME [keep]\n                            EXPERIMENTAL: choose the model NAME at the plist PATH, read it back, then restore the original (or leave it with keep) (needs --allow-write --experimental)\n         headphones-test           EXPERIMENTAL: set the headphones option to the other one, read it back, restore it (needs --allow-write --experimental)\n         save-as NAME [SLOT]       EXPERIMENTAL: store the current preset under NAME in the first empty slot (or the empty SLOT, from 0)\n                            (needs --allow-write and --experimental; the app refuses this on a pedal until it is confirmed)\n\n\
          --ble connects over Bluetooth LE instead of USB (the terminal needs Bluetooth permission).\n\
          --wifi connects over the network: give HOST:PORT, or omit it to use the first pedal `scan` finds."
     );
@@ -695,6 +695,36 @@ fn run() -> stomp_core::Result<()> {
                 }
             }
             println!("active preset now: {}", c.read_value("root\\app\\preset")?);
+        }
+        ("firmware-update", [file, rest @ ..]) => {
+            // `check` as the last word only looks: the file, and whether the pedal is in update mode. Nothing is sent.
+            let check_only = rest.first().is_some_and(|r| r == "check");
+            if !check_only && !(allow_write && experimental) {
+                eprintln!("refusing: firmware-update installs firmware and is untried on a pedal with this program; pass --allow-write --experimental (or `check` to look only)");
+                std::process::exit(3);
+            }
+            let image = std::fs::read(file)
+                .map_err(|e| stomp_core::Error::Rejected(format!("cannot read {file}: {e}")))?;
+            stomp_core::client::firmware_update::check_image(&image)?;
+            let t = c.browse("root")?;
+            let update_mode = stomp_core::client::firmware_update::in_update_mode(&t);
+            println!(
+                "{} bytes, looks like a firmware image; the pedal {} in update mode",
+                image.len(),
+                if update_mode { "is" } else { "is NOT" }
+            );
+            if check_only {
+                return Ok(());
+            }
+            let mut last = usize::MAX;
+            c.firmware_update_with(&t, &image, &mut |done, total| {
+                let pct = done * 100 / total.max(1);
+                if pct / 5 != last {
+                    last = pct / 5;
+                    println!("{pct:3}%  {done} of {total} bytes");
+                }
+            })?;
+            println!("all {} bytes were taken. Switch the pedal off, wait ten seconds, switch it on, then check with `stompctl info`.", image.len());
         }
         ("send-ir", [file, name, slot]) => {
             if !(allow_write && experimental) {

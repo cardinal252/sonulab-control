@@ -2,8 +2,9 @@
 
 Run with a real StompStation PRO. Close VoidX-Control first (the pedal accepts one connection). Use the **USB** cable first,
 then repeat the short Bluetooth section. The preset-management steps write stored presets: do them only on throwaway
-presets named `ZZ ...`, and check the preset list against a note taken before you start. Model select, MIDI test, knob
-assignment and Settings actions are hidden on a pedal; if they show with Development features off, stop and report it.
+presets named `ZZ ...`, and check the preset list against a note taken before you start. Effect templates, the MIDI test, the CC editing on the MIDI page, the Chain actions and the model picker show on a pedal
+without Development features, but the write policy refuses all of them except the model picker (see the next section); knob assignment
+and the factory reset stay hidden: if those two show with Development features off, stop and report it.
 
 ## Before
 - [ ] `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`
@@ -47,9 +48,11 @@ assignment and Settings actions are hidden on a pedal; if they show with Develop
 - [ ] Info panel: set a name, tags and note on a library file; the list shows the name; sending uses it by default
 - [ ] Settings > About > Unit report: save and copy; open the file and check it holds no key, password or Wi-Fi value
 
-## Hidden on hardware (Settings > About > Development features off)
-- [ ] No MIDI test, no Live knob assignment, no Chain page or action buttons in Settings; amp/drive/IR model rows are read-only
-- [ ] Turning Development features on shows them again (they are unconfirmed; do not use them on a pedal you care about)
+## Hidden or refused on hardware (Settings > About > Development features off)
+- [ ] No Live knob assignment and no factory reset in Settings
+- [ ] Shown but refused with a reason on a pedal: the MIDI test (Send), editing a CC number, the Chain page's Clear chain and Load default ("Not enabled yet."), recalling an effect template. Nothing changes on the pedal when you try them
+- [ ] The amp/drive/IR model picker opens and a choice is written (model select is confirmed over USB)
+- [ ] Turning Development features on shows the hidden ones (knob assignment, factory reset, whole-setup backup, firmware card); they are unconfirmed: do not use them on a pedal you care about
 
 ## Read-only information (new, unverified on a pedal)
 - [ ] Level meters (top bar, wide window): with a guitar plugged into input 1, the IN 1 bar moves and the peak marker holds for about 2 s; note which bar moves for each jack and whether OUT 1 and OUT 2 match the outputs. Over Wi-Fi and Bluetooth the bars update about 2 to 3 times a second and writes feel no slower

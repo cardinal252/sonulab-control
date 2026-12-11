@@ -95,22 +95,21 @@ describe("Library > Effects", () => {
   });
 });
 
-describe("behind Development features", () => {
-  it("shows nothing of it while they are off", async () => {
+describe("without Development features", () => {
+  it("still shows the Templates menu, the Effects tab and the picker's templates", async () => {
     store.saveTemplate(DELAY, "A");
     store.setDevMode(false);
     render(App);
     store.select(DELAY);
     await screen.findByTestId("block-title");
-    expect(screen.queryByTestId("tpl-menu")).toBeNull();
+    expect(screen.getByTestId("tpl-menu")).toBeTruthy();
     librarySheet.show("templates");
     await screen.findByTestId("library-sheet");
-    expect(screen.queryByTestId("ls-tab-templates")).toBeNull();
-    expect(screen.queryByTestId("tp-items")).toBeNull();
+    expect(screen.getByTestId("ls-tab-templates")).toBeTruthy();
     cleanup();
     render(AddEffect, { slot: 9, onclose: () => {} });
     await screen.findAllByTestId("picker-item");
-    expect(screen.queryByTestId("picker-templates")).toBeNull();
+    expect(screen.getAllByTestId("picker-chip").map((c) => c.textContent)).toContain("Templates");
   });
 });
 

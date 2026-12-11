@@ -22,15 +22,21 @@
   import Segmented from "./Segmented.svelte";
   import { updates } from "../lib/updates.svelte";
   import { firmware } from "../lib/firmware.svelte";
+  import { hardwareBlock } from "../lib/policy";
   import { inTauri } from "../lib/api";
   import { i18n, t, nativeName, LOCALES, type LocaleChoice, type MessageKey } from "../lib/i18n.svelte";
 
   const sections = $derived(store.tree ? settingsSections(store.tree) : []);
   const section = $derived(sections[store.settingsSection] ?? sections[0]);
   const sys = (n: string) => { void store.rev; return String(store.tree?.get(`root\\sys\\${n}`)?.value ?? "–"); };
+  let fwConfirm = $state(false);
+  /** Why installing firmware is refused on this connection (the hardware gate), or null. */
+  const fwBlock = $derived(hardwareBlock(store.source, "firmwareUpdate"));
+  /** The pedal is in update mode: the marker node and the version text both say so (as the backend checks). */
+  const fwUpdateMode = $derived((() => { void store.rev; return !!store.tree?.get("root\\sys\\_upd") && store.tree?.get("root\\sys\\_ver")?.value === "Update Mode"; })());
   const fwVersion = $derived((() => { const v = sys("_ver"); return v === "–" ? "" : v; })());
   // with "check for updates at start" on, look once per pedal version when About is opened; otherwise only on the button
-  $effect(() => { if (store.settingsSection === 7 && updates.auto && fwVersion && !firmware.resultFor(fwVersion)) void firmware.check(fwVersion, true, store.footswitches === 1); });
+  $effect(() => { if (store.devMode && store.settingsSection === 7 && updates.auto && fwVersion && !firmware.resultFor(fwVersion)) void firmware.check(fwVersion, true, store.footswitches === 1); });
   const deviceId = $derived.by(() => { void store.rev; return maskId(store.tree?.get("root\\sys\\_id")?.value); });
 
   // "Match system" follows the OS live (the page itself does so through CSS; this is for the preview).
@@ -80,7 +86,7 @@
     const inNav = !!el?.closest("nav");
     if ((e.key === "ArrowUp" || e.key === "ArrowDown") && !e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey) {
       if (typing(e.target) || !(inNav || !el || el === document.body)) return;
-      const idx = navEntries(store.unconfirmedUi).map((x) => x.index);
+      const idx = navEntries().map((x) => x.index);
       const at = idx.indexOf(store.settingsSection);
       const next = idx[Math.max(0, Math.min(idx.length - 1, at + (e.key === "ArrowDown" ? 1 : -1)))];
       e.preventDefault();
@@ -121,7 +127,7 @@
   </header>
   <div class="body">
     <nav aria-label={t("prefs.settings.sections")}>
-      {#each navEntries(store.unconfirmedUi) as e (e.label)}
+      {#each navEntries() as e (e.label)}
         {#if e.heading}<div class="grp" data-testid="nav-group">{e.heading}</div>{/if}
         <button type="button" class:cur={store.settingsSection === e.index} aria-current={store.settingsSection === e.index ? "true" : undefined} data-testid="nav-{e.index}" aria-describedby="nav-note-{e.index}" onclick={() => (store.settingsSection = e.index)}>{@render icon(e.label)}<span>{sectionLabel(e.label)}</span><small id="nav-note-{e.index}" aria-hidden="true">{e.note}</small></button>
       {/each}
@@ -129,7 +135,7 @@
     <main>
       <h1 data-testid="settings-title">{sectionLabel(SECTION_LABELS[store.settingsSection])}</h1>
       <div class="col">
-        {#each (section?.groups ?? []).filter((x) => x.kind === "rows" || store.unconfirmedUi) as g (g.title)}
+        {#each (section?.groups ?? []).filter((x) => x.kind !== "danger" || store.unconfirmedUi) as g (g.title)}
           <div>
             <h3>{groupTitle(g.title)}</h3>
             <div class="card">
@@ -144,7 +150,7 @@
           </div>
         {/each}
 
-        {#if store.settingsSection === 2}<MidiMap /><ControllerAssign /><MidiBridge />{#if store.unconfirmedUi}<MidiTest /><KnobAssign />{/if}{/if}
+        {#if store.settingsSection === 2}<MidiMap /><ControllerAssign /><MidiBridge /><MidiTest />{#if store.unconfirmedUi}<KnobAssign />{/if}{/if}
 
         {#if store.settingsSection === 5}
           <div><h3>{t("prefs.device.connection")}</h3><div class="card">
@@ -248,7 +254,7 @@
             <div class="row"><span class="lbl">{t("prefs.about.firmware")}</span><span class="val">{sys("_ver")}</span></div>
             <div class="row"><span class="lbl">{t("prefs.about.deviceId")}</span><span class="val" data-testid="device-id">{deviceId}</span></div>
           </div></div>
-          <div><h3>{t("prefs.fw.title")}</h3><div class="card" data-testid="firmware">
+          {#if store.devMode}<div><h3>{t("prefs.fw.title")}</h3><div class="card" data-testid="firmware">
             <div class="row">
               <span class="lbl" data-testid="firmware-status">{firmware.line(fwVersion)}</span>
               {#if firmware.resultFor(fwVersion)?.state === "newer"}
@@ -256,7 +262,32 @@
               {/if}
               <button type="button" class="upbt" data-testid="firmware-check" disabled={firmware.checking || !fwVersion} onclick={() => firmware.check(fwVersion, false, store.footswitches === 1)}>{firmware.checking ? t("prefs.about.checking") : t("prefs.fw.check")}</button>
             </div>
-          </div><p class="note">{t("prefs.fw.note")}</p></div>
+            {#if inTauri()}
+              <div class="row">
+                <span class="lbl" data-testid="fw-install-hint">{t("prefs.fw.install.hint")}</span>
+              </div>
+              <div class="row">
+                <span class="lbl" data-testid="fw-file">{firmware.file ? t("prefs.fw.install.chosen", { name: firmware.file.name, size: (firmware.file.size / 1048576).toFixed(1) }) : t("prefs.fw.install.title")}</span>
+                <button type="button" class="upbt" data-testid="fw-choose" disabled={firmware.installing} onclick={() => { fwConfirm = false; void firmware.choose(); }}>{t("prefs.fw.install.choose")}</button>
+                {#if firmware.file && !fwConfirm}
+                  <button type="button" class="upbt primary" data-testid="fw-install" disabled={firmware.installing || !!fwBlock || !fwUpdateMode} onclick={() => (fwConfirm = true)}>{t("prefs.fw.install.go")}</button>
+                {/if}
+              </div>
+              {#if firmware.file && (fwBlock || !fwUpdateMode)}<div class="row"><span class="lbl" data-testid="fw-blocked">{fwBlock ?? t("prefs.fw.install.notUpdateMode")}</span></div>{/if}
+              {#if fwConfirm && firmware.file}
+                <div class="row" data-testid="fw-confirm">
+                  <span class="lbl">{t("prefs.fw.install.confirm", { name: firmware.file.name })}</span>
+                  <button type="button" class="upbt primary" data-testid="fw-confirm-go" disabled={firmware.installing} onclick={() => { fwConfirm = false; void firmware.install(); }}>{t("prefs.fw.install.confirmGo")}</button>
+                  <button type="button" class="upbt" data-testid="fw-confirm-cancel" onclick={() => (fwConfirm = false)}>{t("prefs.cancel")}</button>
+                </div>
+              {/if}
+              {#if firmware.installing}
+                <div class="row"><span class="lbl" data-testid="fw-progress">{t("prefs.fw.install.running", { percent: Math.floor((firmware.progress.done * 100) / Math.max(1, firmware.progress.total)) })}</span></div>
+              {:else if firmware.installNote}
+                <div class="row"><span class="lbl" data-testid="fw-note">{firmware.installNote}</span></div>
+              {/if}
+            {/if}
+          </div><p class="note">{t("prefs.fw.note")}</p></div>{/if}
           {#if inTauri()}
             <div><h3>{t("prefs.about.updates")}</h3><div class="card" data-testid="updates">
               <div class="row"><span class="lbl">{t("prefs.about.checkAtStart")}</span><Switch on={updates.auto} label={t("prefs.about.checkAtStart")} testid="update-auto" onchange={(v) => updates.setAuto(v)} /></div>

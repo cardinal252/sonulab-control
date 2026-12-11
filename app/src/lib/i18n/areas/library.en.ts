@@ -100,7 +100,6 @@ export const enLibrary = {
   "library.tpSaveAs": "Save as template…",
   "library.tpRecall": "Recall “{name}” onto this effect",
   "library.tpNone": "No templates for this effect yet.",
-  "library.mrTip": "Choosing captures is not confirmed on the pedal yet (turn on Development features in Settings > About to try)",
   "library.mrList": "{name} list",
   "library.mrSearch": "Search captures",
   "library.mrCurrent": "Current",

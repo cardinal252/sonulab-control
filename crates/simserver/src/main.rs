@@ -16,6 +16,20 @@ use stomp_core::net::TcpTransport;
 use stomp_core::{Transport, Tree};
 
 const FIXTURE: &str = include_str!("../../../tests/fixtures/pro_tree.txt");
+/// What a real pedal in update mode answers to `browse root` (read over USB 2026-12-08; identity, key and Wi-Fi
+/// values replaced with fake ones). `--update-mode` serves it so VoidX offers its firmware update.
+const UPDATE_MODE_FIXTURE: &str = include_str!("../../../tests/fixtures/pro_update_mode_tree.txt");
+
+/// `--log-all`: also log reads and browses, which are skipped by default because VoidX sends so many.
+static LOG_ALL: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// `--supd-reply TEXT`: what the fake answers to `supd N`, `{}` standing for the request's argument. Unset means no
+/// answer. The real pedal's answer is not known yet; this lets a guess be tried against VoidX without a pedal.
+static SUPD_REPLY: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+
+/// `--supd-only` (with `--forward`): `supd` goes to the real pedal and its answer is logged, but any `upd` (the data)
+/// is not forwarded and ends the session, so nothing is flashed.
+static SUPD_ONLY: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 struct Shared {
     tree: Mutex<Tree>,
@@ -54,6 +68,25 @@ fn clip(s: &str, n: usize) -> String {
             total - n
         )
     }
+}
+
+/// Firmware update requests (`supd` start, `upd` data) are logged as their shape, not their bytes: the verb, the
+/// whole length and the first 200 characters (the start request is JSON and short; a data chunk is long and is
+/// vendor material that must not fill the log). `None` for any other line.
+fn describe_update(line: &str) -> Option<String> {
+    let verb = ["supd", "upd"]
+        .into_iter()
+        .find(|v| line.strip_prefix(v).is_some_and(|r| r.starts_with(' ')))?;
+    Some(format!(
+        "FWUPDATE {verb}: {} chars, starts {}",
+        line.chars().count(),
+        clip(line.get(verb.len() + 1..).unwrap_or(""), 200)
+    ))
+}
+
+/// What the log shows for a request line.
+fn rx_text(line: &str) -> String {
+    describe_update(line).unwrap_or_else(|| clip(line, 4000))
 }
 
 /// Handle one request line; returns response lines.
@@ -125,6 +158,20 @@ fn handle_line(sh: &Shared, line: &str) -> Vec<String> {
                 }
             }
         }
+        "supd" | "upd" => {
+            // the real answers are unknown (firmware-update-capture.md, stage 1): unanswered unless `--supd-reply` guesses one
+            sh.log(&format!(
+                "!! UNHANDLED {}",
+                describe_update(line).unwrap_or_default()
+            ));
+            match (verb, SUPD_REPLY.get()) {
+                ("supd", Some(r)) => {
+                    sh.log(&format!(">> guessed reply to supd: {}", clip(r, 200)));
+                    vec![r.replace("{}", rest)]
+                }
+                _ => vec![],
+            }
+        }
         "token" => {
             sh.log(&format!(">> TOKEN {}", clip(rest, 200)));
             vec![format!("{line} y")]
@@ -161,12 +208,13 @@ fn serve(sh: Arc<Shared>, mut stream: TcpStream) {
                 announced = true;
             }
             let lines = split_lines(&frame);
-            let quiet = lines
-                .iter()
-                .all(|l| l.starts_with("read ") || l.starts_with("browse "));
+            let quiet = !LOG_ALL.load(std::sync::atomic::Ordering::Relaxed)
+                && lines
+                    .iter()
+                    .all(|l| l.starts_with("read ") || l.starts_with("browse "));
             if !quiet {
                 for l in &lines {
-                    sh.log(&format!("RX {}", clip(l, 4000)));
+                    sh.log(&format!("RX {}", rx_text(l)));
                 }
             }
             let resp: Vec<String> = lines.iter().flat_map(|l| handle_line(&sh, l)).collect();
@@ -194,7 +242,7 @@ fn redact(line: &str) -> String {
     {
         "<redacted: system area>".into()
     } else {
-        clip(line, 4000)
+        rx_text(line)
     }
 }
 
@@ -224,13 +272,20 @@ fn serve_forward(
         };
         for frame in frames {
             let lines: Vec<String> = split_lines(&frame).iter().map(|l| l.to_string()).collect();
-            let quiet = lines
-                .iter()
-                .all(|l| l.starts_with("read ") || l.starts_with("browse "));
+            let quiet = !LOG_ALL.load(std::sync::atomic::Ordering::Relaxed)
+                && lines
+                    .iter()
+                    .all(|l| l.starts_with("read ") || l.starts_with("browse "));
             if !quiet {
                 for l in &lines {
                     sh.log(&format!("RX {}", redact(l)));
                 }
+            }
+            if SUPD_ONLY.load(std::sync::atomic::Ordering::Relaxed)
+                && lines.iter().any(|l| l.starts_with("upd "))
+            {
+                sh.log("!! BLOCKED upd (--supd-only): not forwarded, session ended");
+                return;
             }
             let resp = match fwd.lock().unwrap().request(&lines) {
                 Ok(r) => r,
@@ -267,8 +322,20 @@ fn parse_args(args: impl Iterator<Item = String>) -> Option<(u16, String)> {
 }
 
 /// Remove `--forward VALUE` from `argv` and return the value.
+/// Remove a bare flag from `argv`; true if it was there.
+fn take_flag(argv: &mut Vec<String>, flag: &str) -> bool {
+    let n = argv.len();
+    argv.retain(|a| a != flag);
+    argv.len() != n
+}
+
 fn take_forward(argv: &mut Vec<String>) -> Option<String> {
-    argv.iter().position(|a| a == "--forward").and_then(|i| {
+    take_value(argv, "--forward")
+}
+
+/// Remove `FLAG VALUE` from `argv` and return the value.
+fn take_value(argv: &mut Vec<String>, flag: &str) -> Option<String> {
+    argv.iter().position(|a| a == flag).and_then(|i| {
         let v = argv.get(i + 1).cloned();
         argv.drain(i..(i + 2).min(argv.len()));
         v
@@ -280,9 +347,21 @@ fn take_forward(argv: &mut Vec<String>) -> Option<String> {
 fn main() {
     let mut argv: Vec<String> = std::env::args().skip(1).collect();
     let forward = take_forward(&mut argv);
+    let update_mode = take_flag(&mut argv, "--update-mode");
+    SUPD_ONLY.store(
+        take_flag(&mut argv, "--supd-only"),
+        std::sync::atomic::Ordering::Relaxed,
+    );
+    if let Some(r) = take_value(&mut argv, "--supd-reply") {
+        let _ = SUPD_REPLY.set(r);
+    }
+    LOG_ALL.store(
+        take_flag(&mut argv, "--log-all"),
+        std::sync::atomic::Ordering::Relaxed,
+    );
     let Some((port, log_path)) = parse_args(argv.into_iter()) else {
         eprintln!(
-            "usage: stompsim [--port 5555] [--log traces/capture.log] [--forward usb|PORT_PATH|PEDAL_HOST:PORT]"
+            "usage: stompsim [--port 5555] [--log traces/capture.log] [--forward usb|PORT_PATH|PEDAL_HOST:PORT] [--update-mode] [--log-all] [--supd-reply TEXT] [--supd-only]"
         );
         std::process::exit(2);
     };
@@ -292,13 +371,23 @@ fn main() {
         .open(&log_path)
         .expect("open log file");
     let sh = Arc::new(Shared {
-        tree: Mutex::new(Tree::from_browse(FIXTURE).expect("fixture")),
+        tree: Mutex::new(
+            Tree::from_browse(if update_mode {
+                UPDATE_MODE_FIXTURE
+            } else {
+                FIXTURE
+            })
+            .expect("fixture"),
+        ),
         log: Mutex::new(file),
     });
     let listener = TcpListener::bind(("127.0.0.1", port)).expect("bind 127.0.0.1");
     sh.log(&format!(
         "stompsim listening on 127.0.0.1:{port}, logging to {log_path}"
     ));
+    if update_mode {
+        sh.log("UPDATE MODE: serving the tree a pedal in update mode shows; supd/upd are logged and not answered");
+    }
     let fwd = forward.map(|a| {
         // `usb` = the first StompStation serial port, `/dev/...` (or COMn) = that port, anything else HOST:PORT
         let t: Box<dyn Transport + Send> = if a == "usb" {
@@ -323,6 +412,51 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_update_mode_tree_looks_like_a_pedal_waiting_for_firmware() {
+        let t = Tree::from_browse(UPDATE_MODE_FIXTURE).unwrap();
+        let v = |p: &str| t.get(p).map(|n| n.value.to_string());
+        assert_eq!(v("root\\sys\\_ver").as_deref(), Some("\"Update Mode\""));
+        assert!(t.get("root\\sys\\_upd").is_some());
+        assert!(Tree::from_browse(FIXTURE)
+            .unwrap()
+            .get("root\\sys\\_upd")
+            .is_none());
+        // secrets from the real read were replaced
+        for p in [
+            "root\\sys\\key",
+            "root\\sys\\wifi\\password",
+            "root\\sys\\_id",
+        ] {
+            assert!(v(p).unwrap().contains("FAKE-"), "{p}");
+        }
+    }
+
+    #[test]
+    fn a_bare_flag_is_taken_out_of_the_args() {
+        let mut a: Vec<String> = ["--port", "1", "--update-mode"]
+            .iter()
+            .map(|s| s.to_string())
+            .collect();
+        assert!(take_flag(&mut a, "--update-mode"));
+        assert_eq!(a, ["--port", "1"]);
+        assert!(!take_flag(&mut a, "--update-mode"));
+    }
+
+    #[test]
+    fn firmware_update_lines_are_logged_as_shape_not_bytes() {
+        let start = describe_update("supd {\"size\":1234}").unwrap();
+        assert!(start.starts_with("FWUPDATE supd: 18 chars"), "{start}");
+        let chunk = format!("upd {}", "A".repeat(10_000));
+        let d = describe_update(&chunk).unwrap();
+        assert!(d.starts_with("FWUPDATE upd: 10004 chars"), "{d}");
+        assert!(d.len() < 400, "{}", d.len());
+        // the proxy path and the plain path agree, and other lines are untouched
+        assert_eq!(redact(&chunk), d);
+        assert_eq!(describe_update("read root\\x"), None);
+        assert_eq!(describe_update("updx 1"), None);
+    }
 
     struct Failing;
     impl Transport for Failing {
@@ -548,5 +682,46 @@ mod tests {
         );
         assert!(log.contains("<redacted: system area>"));
         drop((path, pedal_log));
+    }
+
+    #[test]
+    fn supd_only_forwards_the_start_and_blocks_the_data() {
+        use std::sync::atomic::Ordering::Relaxed;
+        let (pedal_sh, pedal_path) = shared("pedal2");
+        let pedal = TcpListener::bind("127.0.0.1:0").unwrap();
+        let pedal_addr = pedal.local_addr().unwrap().to_string();
+        let pedal_thread = std::thread::spawn(move || {
+            let (stream, _) = pedal.accept().unwrap();
+            serve(pedal_sh, stream);
+        });
+        let (sh, path) = shared("proxy2");
+        let proxy = TcpListener::bind("127.0.0.1:0").unwrap();
+        let proxy_addr = proxy.local_addr().unwrap().to_string();
+        let fwd: Arc<Mutex<Box<dyn Transport + Send>>> = Arc::new(Mutex::new(Box::new(
+            TcpTransport::connect(&pedal_addr).unwrap(),
+        )));
+        let sh2 = sh.clone();
+        SUPD_ONLY.store(true, Relaxed);
+        let proxy_thread = std::thread::spawn(move || {
+            let (stream, _) = proxy.accept().unwrap();
+            serve_forward(sh2, stream, fwd);
+        });
+        {
+            let mut t = TcpTransport::connect(&proxy_addr).unwrap();
+            t.request(&[s("supd 1234")]).unwrap();
+            // the data is refused: the proxy ends the session, so this request gets no answer
+            assert!(t.request(&[s("upd AAAA")]).is_err());
+        }
+        proxy_thread.join().unwrap();
+        SUPD_ONLY.store(false, Relaxed);
+        let log = std::fs::read_to_string(&path).unwrap();
+        assert!(log.contains("FWUPDATE supd: 9 chars"), "{log}");
+        assert!(log.contains("BLOCKED upd"), "{log}");
+        drop(pedal_thread);
+        let pedal_log = std::fs::read_to_string(&pedal_path).unwrap();
+        assert!(
+            !pedal_log.contains("FWUPDATE upd:"),
+            "the pedal never saw the data: {pedal_log}"
+        );
     }
 }

@@ -70,7 +70,7 @@ With **Enable editing** on (the backend keeps its own lock too and refuses every
 
 **Preset management:** right-click a preset for Switch, Save as… and Delete; drag a preset to reorder; an empty slot starts a blank preset you name up front. Save as stores into the first empty slot, or the one you chose, by `write root\app\preset` with `value` before `save`; delete writes a blank record to the slot (later presets do not shift); reorder is `dmove`. Preset rename is not built.
 
-**Model pickers (simulator only, UNCONFIRMED):** any `plist` whose `ref` is a list (Amp, Dual-amp, Drive, IR 1/2) is a "Model" row that opens a searchable list (empty slots hidden). The write (`write <path>:{"value":"<name>"}`) is assumed from the preset behaviour and unconfirmed, so the backend refuses it on USB and the row is read-only on a pedal unless Development features is on.
+**Model pickers:** any `plist` whose `ref` is a list (Amp, Dual-amp, Drive, IR 1/2) is a "Model" row that opens a searchable list (empty slots hidden). The write (`write <path>:{"value":"<name>"}`) is assumed from the preset behaviour and unconfirmed, but it was confirmed over USB on 2026-12-09 and the row is available on every connection.
 
 ## iPad
 The app builds for iPadOS from the same code (USB serial is desktop-only; on iPad use Bluetooth or Wi-Fi, or the built-in demo). The Xcode project is in `app/src-tauri/gen/apple`. CI: the `ipad (ios)` job in `release.yml` builds a signed IPA when the iOS signing secrets are set (attached to the draft release on a tag; uploaded to TestFlight on a tag or with the `testflight` input) and otherwise only runs `cargo check --target aarch64-apple-ios`. **Unverified:** the app on a real iPad.

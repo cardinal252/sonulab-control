@@ -24,9 +24,9 @@ Back to the [guide index](README.md). The app sends only the writes that have be
 
 - Choosing amp and drive captures on a pedal, and sending captures (`.nam`) to it.
 - Applying a snapshot, creating a preset from one, and importing a preset file.
-- Effect templates and the whole-setup backup and restore (both behind Development features).
-- Editing the CC and program numbers on Settings > MIDI (Development features shows them as editable; the pedal refuses the writes).
-- The MIDI test message, assigning the Live knobs, and the Settings actions (clear chain, load default, factory reset). **Development features** in Settings > About shows them on a real pedal's screen, but the pedal's own protections still refuse them.
+- Effect templates (visible, but recalling one is refused on a real pedal) and the whole-setup backup and restore (behind Development features).
+- Editing the CC and program numbers on Settings > MIDI (editable on screen; the app refuses the writes on a real pedal).
+- The MIDI test message (visible; sending is refused on a real pedal), the Settings > Chain actions (clear chain, load default: they only say "Not enabled yet." for now), assigning the Live knobs and the factory reset. **Development features** in Settings > About shows the last two on a real pedal's screen, but the pedal's own protections still refuse them.
 
 ## Not yet tried on a real pedal
 
