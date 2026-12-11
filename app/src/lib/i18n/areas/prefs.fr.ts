@@ -126,6 +126,8 @@ export const frPrefs: Record<keyof typeof enPrefs, string> = {
   "prefs.report.copied": "Copié. Collez-le dans un e-mail ou un message.",
   "prefs.report.fail": "Impossible de créer le rapport : {error}",
   "prefs.report.none": "Connectez d'abord une unité.",
+  "prefs.report.over": "Connecter via",
+  "prefs.report.working": "Lecture de l'unité…",
   "prefs.about.development": "Développement",
   "prefs.about.devFeatures": "Fonctions de développement",
   "prefs.about.devNote": "Affiche des fonctions pas encore confirmées sur la pédale : le choix des modèles, les actions des Réglages (effacer la chaîne, charger les valeurs par défaut, réinitialisation d'usine), le test MIDI, l'assignation des potards Live et la modification des assignations MIDI. Elles fonctionnent dans la démo et le simulateur sans ce réglage. Les protections de la pédale restent actives : les écritures dont on n'a pas montré qu'elle les accepte sont toujours refusées en USB, Bluetooth et Wi-Fi.",

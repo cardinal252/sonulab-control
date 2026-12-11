@@ -63,6 +63,10 @@ export interface ReportInput {
   platform?: string;
   /** What the user typed: "what unit is it, what is wrong". Optional. */
   note?: string;
+  /** From the start screen: what the unit said for `info`, steps that failed, and paths of lines that could not be read. */
+  info?: { name: string; version: string };
+  problems?: string[];
+  skipped?: string[];
   now?: Date;
 }
 
@@ -77,6 +81,8 @@ export function buildUnitReport(inp: ReportInput): string {
   const { tree } = inp;
   const nodes = [...tree.nodes.values()];
   const sys = (n: string) => String(tree.get(`root\\sys\\${n}`)?.value ?? "");
+  const unitName = sys("_name") || inp.info?.name || "";
+  const firmware = sys("_ver") || inp.info?.version || "";
   const lines: string[] = [];
   lines.push("StompStation unit report");
   lines.push("Made by StompStation Control. Private values were removed before this file was made (see the end).");
@@ -84,14 +90,24 @@ export function buildUnitReport(inp: ReportInput): string {
   lines.push(`app: ${inp.appVersion || "unknown"}${inp.platform ? ` (${inp.platform})` : ""}`);
   lines.push(`made: ${(inp.now ?? new Date()).toISOString()}`);
   lines.push(`connected over: ${inp.source ?? "unknown"}`);
-  lines.push(`unit name: ${sys("_name") || "(not reported)"}`);
-  lines.push(`firmware: ${sys("_ver") || "(not reported)"}`);
+  lines.push(`unit name: ${unitName || "(not reported)"}`);
+  lines.push(`firmware: ${firmware || "(not reported)"}`);
   lines.push(`hardware: ${sys("_arch") || "(not reported)"}`);
   lines.push(`licence code: ${String(safeValue({ path: "root\\sys\\_license", value: sys("_license") })) || "(not reported)"}`);
   lines.push(`nodes: ${nodes.length}`);
   lines.push(`the app treats it as: ${footswitchCount(tree)} footswitch${footswitchCount(tree) === 1 ? "" : "es"}`);
   const missing = EXPECTED.filter((p) => !tree.get(p));
   lines.push(`nodes the app looks for that this unit does not have: ${missing.length ? missing.map((p) => p.replace(/^root\\/, "")).join(", ") : "none"}`);
+  const problems = inp.problems ?? [];
+  if (problems.length) {
+    lines.push("");
+    lines.push("what went wrong while reading the unit:");
+    for (const p of problems) lines.push(`- ${p}`);
+  }
+  const skipped = inp.skipped ?? [];
+  if (skipped.length) {
+    lines.push(`lines the unit sent that could not be read (paths only): ${skipped.filter((p) => !isSecretPath(p)).slice(0, 200).join(", ")}${skipped.length > 200 ? " ..." : ""}`);
+  }
   const note = (inp.note ?? "").trim();
   if (note) {
     lines.push("");
@@ -110,9 +126,9 @@ export function buildUnitReport(inp: ReportInput): string {
 }
 
 /** A file name that says which unit it came from, with no id in it. */
-export function reportFileName(tree: Tree): string {
-  const name = String(tree.get("root\\sys\\_name")?.value ?? "unit");
+export function reportFileName(tree: Tree, info?: { name: string; version: string }): string {
+  const name = String(tree.get("root\\sys\\_name")?.value ?? "") || info?.name || "unit";
   const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "unit";
-  const ver = String(tree.get("root\\sys\\_ver")?.value ?? "").replace(/[^0-9a-z.]+/gi, "");
+  const ver = String(tree.get("root\\sys\\_ver")?.value ?? "" ) || (info?.version ?? "").replace(/[^0-9a-z.]+/gi, "");
   return `${slug}${ver ? `-${ver}` : ""}-report.txt`;
 }

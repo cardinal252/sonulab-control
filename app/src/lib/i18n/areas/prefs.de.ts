@@ -126,6 +126,8 @@ export const dePrefs: Record<keyof typeof enPrefs, string> = {
   "prefs.report.copied": "Kopiert. Füge es in eine E-Mail oder Nachricht ein.",
   "prefs.report.fail": "Das Protokoll konnte nicht erstellt werden: {error}",
   "prefs.report.none": "Verbinde zuerst ein Gerät.",
+  "prefs.report.over": "Verbinden über",
+  "prefs.report.working": "Gerät wird gelesen …",
   "prefs.about.development": "Entwicklung",
   "prefs.about.devFeatures": "Entwicklungsfunktionen",
   "prefs.about.devNote": "Zeigt Funktionen, die am Pedal noch nicht bestätigt sind: Modelle wählen, die Aktionen in den Einstellungen (Kette leeren, Standard laden, Werkseinstellungen), den MIDI-Test, das Zuweisen der Live-Regler und das Bearbeiten von MIDI-Zuweisungen. In der Demo und im Simulator funktionieren sie auch ohne diesen Schalter. Die Schutzfunktionen des Pedals bleiben aktiv: Schreibzugriffe, die nachweislich noch nicht funktionieren, werden über USB, Bluetooth und WLAN weiterhin abgelehnt.",

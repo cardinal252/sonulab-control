@@ -125,6 +125,8 @@ export const enPrefs = {
   "prefs.report.copied": "Copied. Paste it into an email or message.",
   "prefs.report.fail": "Could not make the report: {error}",
   "prefs.report.none": "Connect a unit first.",
+  "prefs.report.over": "Connect over",
+  "prefs.report.working": "Reading the unit…",
   "prefs.about.development": "Development",
   "prefs.about.devFeatures": "Development features",
   "prefs.about.devNote": "Shows features that aren't confirmed on the pedal yet: choosing models, the Settings actions (clear chain, load default, factory reset), the MIDI test, assigning the Live knobs and editing MIDI assignments. They work in the demo and simulator without this switch. The pedal's own protections stay on: writes it hasn't been shown to take are still refused over USB, Bluetooth and Wi-Fi.",

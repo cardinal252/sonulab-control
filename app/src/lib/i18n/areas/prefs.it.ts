@@ -126,6 +126,8 @@ export const itPrefs: Record<keyof typeof enPrefs, string> = {
   "prefs.report.copied": "Copiato. Incollalo in un'e-mail o in un messaggio.",
   "prefs.report.fail": "Impossibile creare il rapporto: {error}",
   "prefs.report.none": "Collega prima un'unità.",
+  "prefs.report.over": "Collega tramite",
+  "prefs.report.working": "Lettura dell'unità…",
   "prefs.about.development": "Sviluppo",
   "prefs.about.devFeatures": "Funzioni di sviluppo",
   "prefs.about.devNote": "Mostra le funzioni non ancora confermate sul pedale: la scelta dei modelli, le azioni delle Impostazioni (svuota catena, carica predefinito, ripristino di fabbrica), il test MIDI, l'assegnazione delle manopole Live e la modifica delle assegnazioni MIDI. Nella demo e nel simulatore funzionano anche senza questo interruttore. Le protezioni del pedale restano attive: le scritture di cui non è dimostrato il funzionamento vengono ancora rifiutate via USB, Bluetooth e Wi-Fi.",

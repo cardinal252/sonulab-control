@@ -126,6 +126,8 @@ export const nlPrefs: Record<keyof typeof enPrefs, string> = {
   "prefs.report.copied": "Gekopieerd. Plak het in een e-mail of bericht.",
   "prefs.report.fail": "Het rapport kon niet worden gemaakt: {error}",
   "prefs.report.none": "Verbind eerst een apparaat.",
+  "prefs.report.over": "Verbinden via",
+  "prefs.report.working": "Apparaat wordt gelezen…",
   "prefs.about.development": "Ontwikkeling",
   "prefs.about.devFeatures": "Ontwikkelfuncties",
   "prefs.about.devNote": "Toont functies die nog niet op de pedaal bevestigd zijn: modellen kiezen, de acties in Instellingen (keten wissen, standaard laden, fabrieksreset), de MIDI-test, de Live-knoppen toewijzen en MIDI-toewijzingen bewerken. In de demo en de simulator werken ze ook zonder deze schakelaar. De eigen beveiligingen van de pedaal blijven aan: schrijfacties waarvan niet is aangetoond dat ze werken, worden via USB, Bluetooth en wifi nog steeds geweigerd.",

@@ -126,6 +126,8 @@ export const csPrefs: Record<keyof typeof enPrefs, string> = {
   "prefs.report.copied": "Zkopírováno. Vložte to do e-mailu nebo zprávy.",
   "prefs.report.fail": "Zprávu se nepodařilo vytvořit: {error}",
   "prefs.report.none": "Nejprve připojte jednotku.",
+  "prefs.report.over": "Připojit přes",
+  "prefs.report.working": "Čtu jednotku…",
   "prefs.about.development": "Vývoj",
   "prefs.about.devFeatures": "Vývojové funkce",
   "prefs.about.devNote": "Zobrazí funkce, které zatím nejsou na pedálu potvrzené: výběr modelů, akce v Nastavení (vymazat řetězec, načíst výchozí, tovární reset), test MIDI, přiřazení knoflíků v režimu Live a úpravy přiřazení MIDI. V demu a simulátoru fungují i bez tohoto přepínače. Ochrany samotného pedálu zůstávají zapnuté: zápisy, které pedál zatím nepřijímá, jsou stále odmítnuty přes USB, Bluetooth i Wi-Fi.",

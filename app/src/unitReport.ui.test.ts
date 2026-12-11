@@ -3,7 +3,8 @@ import { render, screen, fireEvent } from "@testing-library/svelte";
 
 let inTauri = () => false;
 const saveTextFile = vi.fn(async (_n: string, _t: string) => "report.txt");
-vi.mock("./lib/api", async (orig) => ({ ...(await orig<typeof import("./lib/api")>()), inTauri: () => inTauri(), saveTextFile: (n: string, t: string) => saveTextFile(n, t) }));
+const unitReportData = vi.fn();
+vi.mock("./lib/api", async (orig) => ({ ...(await orig<typeof import("./lib/api")>()), inTauri: () => inTauri(), saveTextFile: (n: string, t: string) => saveTextFile(n, t), unitReportData: (...a: unknown[]) => unitReportData(...a) }));
 
 import UnitReport from "./components/UnitReport.svelte";
 import { store } from "./lib/store.svelte";
@@ -13,6 +14,7 @@ beforeEach(() => {
   inTauri = () => false;
   saveTextFile.mockImplementation(async () => "report.txt");
   saveTextFile.mockClear();
+  unitReportData.mockReset();
   store.tree = new Tree([
     { path: "root\\sys\\_name", meta: { value: "StompStation CORE" } },
     { path: "root\\sys\\_ver", meta: { value: "1.1.2" } },
@@ -66,5 +68,25 @@ describe("unit report card", () => {
     expect(saveTextFile.mock.calls[0][1]).toMatch(/9\.9\.9|unknown/);
     store.tree = null;
     await vi.waitFor(() => expect((screen.getByTestId("unit-report-save") as HTMLButtonElement).disabled).toBe(true));
+  });
+});
+
+describe("unit report card on the start screen", () => {
+  it("reads the unit over the chosen link and reports what went wrong without a session", async () => {
+    unitReportData.mockResolvedValueOnce({
+      source: "usb", name: "StompStation Original", version: "0.9", skipped: ["root\\odd\\line"], problems: ["reading the settings failed: timed out"],
+      nodes: [{ path: "root\\sys\\key", meta: { value: "" } }],
+    });
+    store.tree = null;
+    render(UnitReport, { offline: true, sources: ["usb", "wifi", "sim"], address: "192.168.1.20:5555" });
+    expect(screen.getByTestId("unit-report-via").querySelectorAll("option").length).toBe(2);
+    await fireEvent.click(screen.getByTestId("unit-report-save"));
+    await vi.waitFor(() => expect(saveTextFile).toHaveBeenCalled());
+    expect(unitReportData).toHaveBeenCalledWith("usb", undefined);
+    const [name, text] = saveTextFile.mock.calls[0];
+    expect(name).toBe("stompstation-original-0.9-report.txt");
+    expect(text).toContain("unit name: StompStation Original");
+    expect(text).toContain("reading the settings failed: timed out");
+    expect(text).toContain("root\\odd\\line");
   });
 });

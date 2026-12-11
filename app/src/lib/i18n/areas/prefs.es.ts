@@ -126,6 +126,8 @@ export const esPrefs: Record<keyof typeof enPrefs, string> = {
   "prefs.report.copied": "Copiado. Pégalo en un correo o mensaje.",
   "prefs.report.fail": "No se pudo crear el informe: {error}",
   "prefs.report.none": "Conecta primero una unidad.",
+  "prefs.report.over": "Conectar por",
+  "prefs.report.working": "Leyendo la unidad…",
   "prefs.about.development": "Desarrollo",
   "prefs.about.devFeatures": "Funciones de desarrollo",
   "prefs.about.devNote": "Muestra funciones que aún no están confirmadas en el pedal: elegir modelos, las acciones de Ajustes (borrar cadena, cargar valores por defecto, restablecer de fábrica), la prueba MIDI, asignar los knobs de Live y editar las asignaciones MIDI. En la demo y el simulador funcionan sin este interruptor. Las protecciones del propio pedal siguen activas: las escrituras que no se ha comprobado que acepte se siguen rechazando por USB, Bluetooth y Wi-Fi.",
