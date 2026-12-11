@@ -1,7 +1,7 @@
 name: quality
+# Not run on pushes to main: main is protected, so every change was checked as a pull request. The weekly run catches
+# new advisories in code that has not changed.
 on:
-  push:
-    branches: [main]
   pull_request:
   schedule:
     - cron: "17 5 * * 1" # weekly, Mondays 05:17 UTC
