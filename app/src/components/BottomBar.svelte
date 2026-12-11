@@ -16,7 +16,7 @@
   const ptempo = $derived(store.tree?.get("root\\app\\output\\pst\\tmp"));
   const fmt = (n: typeof volume) => { void store.rev; return n ? formatFloat(n) : "–"; };
   const bpm = (n: typeof volume) => { void store.rev; return n ? `${Number(n.value).toFixed(1)} BPM` : "–"; };
-  /** Wide screens show the master controls in the title bar; here only preset-scoped ones remain. */
+  /** Roomy screens (1360px and up) show the master controls in the title bar; here only preset-scoped ones remain. */
   const stateWord = (s: TransportState) => t(`chrome.transport.state.${s}` as MessageKey);
   const infos = $derived(transportInfo(store.source, store.supportedSources, store.looked));
   // Look for the other transports now and again every so often; nothing switches unless one is clicked. Each look
@@ -30,7 +30,7 @@
     document.addEventListener("visibilitychange", back);
     return () => { clearInterval(timer); document.removeEventListener("visibilitychange", back); };
   });
-  const compact = $derived(!viewport.wide);
+  const compact = $derived(!viewport.roomy);
 </script>
 
 <footer data-testid="bottom-bar">

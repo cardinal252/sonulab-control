@@ -327,14 +327,14 @@ describe("connected", () => {
   });
 
   it("shows input and output level meters in the top bar, and none for a channel the pedal does not report", async () => {
-    viewport.wide = true;
+    viewport.roomy = true;
     try {
       await openDemo();
       const m = await screen.findByTestId("level-meters");
       expect(within(m).getAllByRole("meter")).toHaveLength(4);
       await waitFor(() => expect(screen.getByTestId("meter-out1").getAttribute("aria-valuenow")).not.toBeNull());
       expect(screen.getByTestId("meter-in2").getAttribute("data-zone")).toBe("none");
-    } finally { viewport.wide = false; }
+    } finally { viewport.roomy = false; }
   });
 
   it("remembers the sidebar per device and toggles it", async () => {
@@ -1486,7 +1486,7 @@ describe("unsaved changes", () => {
 });
 
 describe("layout: master vs preset controls", () => {
-  afterEach(() => { viewport.wide = false; });
+  afterEach(() => { viewport.wide = false; viewport.roomy = false; });
   it("the editor header is just the block name and the enable switch: no Sliders | Dials control", async () => {
     await openDemo();
     store.select("root\\app\\gate");
@@ -1502,8 +1502,8 @@ describe("layout: master vs preset controls", () => {
     expect(bar.textContent).not.toContain("Preset tempo");
     expect(screen.queryByTestId("master")).toBeNull();
   });
-  it("wide: MASTER cluster in the title bar (volume, tempo, Tap); bottom bar only has preset level and preset tempo", async () => {
-    viewport.wide = true;
+  it("roomy: MASTER cluster in the title bar (volume, tempo, Tap); bottom bar only has preset level and preset tempo", async () => {
+    viewport.roomy = true;
     await openDemo();
     const m = screen.getByTestId("master");
     expect(m.closest("header")).toBeTruthy();
