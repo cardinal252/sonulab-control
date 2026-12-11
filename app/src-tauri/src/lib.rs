@@ -11,6 +11,7 @@ mod meters;
 mod session;
 mod tone3000;
 mod tuner;
+mod unit_report;
 mod updater;
 
 use device::*;
@@ -19,6 +20,7 @@ use discovery::*;
 use export::*;
 use session::*;
 use tuner::*;
+use unit_report::unit_report_data;
 
 use serde::Serialize;
 use serde_json::Value;
@@ -78,6 +80,7 @@ pub fn run() {
             diagnostics_enabled,
             diagnostics_report,
             diagnostics_clear,
+            unit_report_data,
             scan,
             bluetooth_default,
             available_sources,

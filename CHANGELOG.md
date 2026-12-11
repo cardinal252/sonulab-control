@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+### Added
+- **Unit report from the start screen** (*Trouble connecting?*): pick USB, Bluetooth or Wi-Fi and it reads the unit once without connecting the app and notes what failed, so a unit the app cannot use still gives something to send. Read only; refused while a unit is connected. Not yet tried on a real unit.
+
 ## 0.9.7 - 2026-12-09
 
 ### Changed

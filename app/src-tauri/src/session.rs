@@ -35,7 +35,7 @@ impl From<Mutex<Option<Session>>> for AppState {
     }
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, Debug)]
 pub(crate) struct NodeDto {
     pub(crate) path: String,
     pub(crate) meta: Value,
@@ -193,6 +193,29 @@ pub(crate) fn connect_with(
     Ok(snapshot)
 }
 
+/// Open the transport for `source` (`usb`, `ble`, `wifi` or `sim`); nothing is sent yet.
+pub(crate) fn open_transport(source: &str, address: Option<&str>) -> Result<Boxed, String> {
+    let transport: Boxed = match source {
+        // coverage: needs a real USB StompStation
+        #[cfg(not(any(target_os = "ios", target_os = "android")))]
+        "usb" => match address.map(str::trim).filter(|a| !a.is_empty()) {
+            Some(port) => Box::new(SerialTransport::open(port).map_err(err)?),
+            None => Box::new(SerialTransport::open_first().map_err(err)?),
+        },
+        #[cfg(any(target_os = "ios", target_os = "android"))]
+        "usb" => return Err("USB serial is not available on this platform".into()),
+        // coverage: needs a real Bluetooth adapter and pedal
+        #[cfg(not(target_os = "android"))]
+        "ble" => Box::new(BleTransport::connect_first().map_err(err)?),
+        #[cfg(target_os = "android")]
+        "ble" => return Err("Bluetooth is not available on this platform".into()),
+        "wifi" => Box::new(TcpTransport::connect(&wifi_address(address)?).map_err(err)?),
+        "sim" => Box::new(SimDevice::from_browse(SIM_TREE).map_err(err)?),
+        other => return Err(format!("unknown source: {other}")),
+    };
+    Ok(transport)
+}
+
 /// Open the transport for `source`, read the device info and tree, and build the session plus the
 /// snapshot the UI gets.
 pub(crate) fn open_session(
@@ -212,24 +235,7 @@ pub(crate) fn open_session(
         ),
     );
     let opened = std::time::Instant::now();
-    let transport: Boxed = match source {
-        // coverage: needs a real USB StompStation
-        #[cfg(not(any(target_os = "ios", target_os = "android")))]
-        "usb" => match address.map(str::trim).filter(|a| !a.is_empty()) {
-            Some(port) => Box::new(SerialTransport::open(port).map_err(err)?),
-            None => Box::new(SerialTransport::open_first().map_err(err)?),
-        },
-        #[cfg(any(target_os = "ios", target_os = "android"))]
-        "usb" => return Err("USB serial is not available on this platform".into()),
-        // coverage: needs a real Bluetooth adapter and pedal
-        #[cfg(not(target_os = "android"))]
-        "ble" => Box::new(BleTransport::connect_first().map_err(err)?),
-        #[cfg(target_os = "android")]
-        "ble" => return Err("Bluetooth is not available on this platform".into()),
-        "wifi" => Box::new(TcpTransport::connect(&wifi_address(address)?).map_err(err)?),
-        "sim" => Box::new(SimDevice::from_browse(SIM_TREE).map_err(err)?),
-        other => return Err(format!("unknown source: {other}")),
-    };
+    let transport = open_transport(source, address)?;
     diag::log(
         "conn",
         format!("transport open after {} ms", opened.elapsed().as_millis()),

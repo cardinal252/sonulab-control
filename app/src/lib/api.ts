@@ -43,6 +43,15 @@ export async function connect(source: Source, address?: string): Promise<Snapsho
   return { source, ...data };
 }
 
+/** What the unit says about itself, read once for the start screen's unit report without connecting the app to it. */
+export interface UnitReportData { source: Source; name: string; version: string; nodes: RawNode[]; skipped: string[]; problems: string[] }
+
+/** Desktop app only. Refused while a unit is connected (a unit takes one connection). */
+export async function unitReportData(source: Source, address?: string): Promise<UnitReportData> {
+  if (!inTauri()) throw new Error("The unit report needs the desktop app.");
+  return invoke<UnitReportData>("unit_report_data", { source, address: address?.trim() || null });
+}
+
 /** What a connect in progress is doing: a new step (`stage`) or bytes of the current reply received so far (`bytes`). */
 export type ConnectProgress = { stage?: string; bytes?: number };
 
