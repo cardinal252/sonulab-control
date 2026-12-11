@@ -4,6 +4,7 @@ use crate::node::Tree;
 use serde_json::Value;
 
 mod controllers;
+pub mod firmware_update;
 mod ir;
 mod models;
 mod presets;

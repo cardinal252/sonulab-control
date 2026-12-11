@@ -101,7 +101,6 @@ export const csLibrary: Record<keyof typeof enLibrary, string> = {
   "library.tpSaveAs": "Uložit jako šablonu…",
   "library.tpRecall": "Vyvolat “{name}” na tento efekt",
   "library.tpNone": "Pro tento efekt zatím nejsou žádné šablony.",
-  "library.mrTip": "Výběr záznamů zatím není na pedálu potvrzen (k vyzkoušení zapněte Vývojářské funkce v Nastavení > O aplikaci)",
   "library.mrList": "Seznam: {name}",
   "library.mrSearch": "Hledat záznamy",
   "library.mrCurrent": "Aktuální",

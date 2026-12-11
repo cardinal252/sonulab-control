@@ -11,10 +11,9 @@
       <div><h3>{t("prefs.midiMap.ccTitle")}</h3>
         <div class="card">
           {#each map.cc as r (r.path)}
-            <div class="row" data-testid="midi-cc">{#if store.devMode}
+            <div class="row" data-testid="midi-cc">
               <label class="num ed">CC <input type="number" min="0" max="127" value={r.cc} aria-label={t("prefs.midiMap.ccAria", { target: r.target })} data-testid="midi-cc-input" disabled={!store.editing}
                 onchange={(e) => store.setValue(r.path, Number(e.currentTarget.value))} /></label>
-            {:else}<span class="num">CC {r.cc}</span>{/if}
             <span class="lbl">{r.target}</span></div>
           {/each}
         </div>
@@ -46,7 +45,7 @@
     {#if map.clock}
       <div><h3>{t("prefs.midiMap.clockTitle")}</h3><div class="card"><div class="row" data-testid="midi-clock"><span class="lbl">{t("prefs.midiMap.clockSets")}</span><span class="val">{map.clock}</span></div></div></div>
     {/if}
-    <p class="note" data-testid="midi-note">{store.devMode ? t("prefs.midiMap.noteDev") : t("prefs.midiMap.noteReadOnly")}</p>
+    <p class="note" data-testid="midi-note">{t("prefs.midiMap.note")}</p>
   </div>
 {/if}
 

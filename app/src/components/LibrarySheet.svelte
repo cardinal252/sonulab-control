@@ -12,8 +12,8 @@
   import { currentPreset, presetLabel, presetList } from "../lib/model";
 import { t, tn } from "../lib/i18n.svelte";
 
-  /** Effects (templates) is a development feature until recalling is confirmed on a pedal. */
-  const TABS = $derived<[LibraryTab, string][]>([["library", t("library.tab.snapshots")], ["changes", t("library.tab.changes")], ["setlists", t("library.tab.setlists")], ["models", t("library.mm.title")], ["tone3000", "TONE3000"], ...(store.devMode ? [["templates", t("library.tab.effects")] as [LibraryTab, string]] : [])]);
+  /** Effects (templates): recalling one is refused on a pedal until it has been tried there (the pane says so). */
+  const TABS = $derived<[LibraryTab, string][]>([["library", t("library.tab.snapshots")], ["changes", t("library.tab.changes")], ["setlists", t("library.tab.setlists")], ["models", t("library.mm.title")], ["tone3000", "TONE3000"], ["templates", t("library.tab.effects")]]);
   const MAX_ROWS = 60;
   const fail = (e: unknown) => (sheet.error = e instanceof Error ? e.message : String(e));
   const fmt = (v: unknown) => (v === undefined ? "–" : typeof v === "number" ? String(Math.round(v * 1000) / 1000) : String(v));
@@ -165,7 +165,7 @@ import { t, tn } from "../lib/i18n.svelte";
 
         {:else if sheet.tab === "models" || sheet.tab === "tone3000"}
           <ModelManager />
-        {:else if sheet.tab === "templates" && store.devMode}
+        {:else if sheet.tab === "templates"}
           <TemplatesPane />
         {:else if sheet.tab === "changes"}
           <div class="bar">

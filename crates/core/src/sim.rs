@@ -19,6 +19,8 @@ pub struct SimDevice {
     pub frames_handled: usize,
     /// What was uploaded into model slots, so a download can give it back.
     models: ModelStore,
+    /// A firmware update in progress (update mode only): the size announced by `supd`, and the bytes received so far.
+    firmware: Option<(usize, Vec<u8>)>,
 }
 
 impl SimDevice {
@@ -31,7 +33,53 @@ impl SimDevice {
             tree,
             frames_handled: 0,
             models: ModelStore::default(),
+            firmware: None,
         })
+    }
+
+    /// The firmware image received so far by `supd`/`upd` (empty when none was started).
+    pub fn firmware_received_len(&self) -> usize {
+        self.firmware.as_ref().map_or(0, |(_, d)| d.len())
+    }
+
+    /// The whole firmware image, once every announced byte has arrived.
+    pub fn firmware_received(&self) -> Option<Vec<u8>> {
+        self.firmware
+            .as_ref()
+            .filter(|(size, d)| d.len() == *size)
+            .map(|(_, d)| d.clone())
+    }
+
+    /// `supd SIZE` (update mode only): remember the size and answer with the chunk size, as the pedal did when captured.
+    fn firmware_start(&mut self, arg: &str) -> Option<String> {
+        if !crate::client::firmware_update::in_update_mode(&self.tree) {
+            return None;
+        }
+        let size: usize = arg.trim().parse().ok()?;
+        if size == 0 || size > crate::client::firmware_update::MAX_IMAGE {
+            return None;
+        }
+        self.firmware = Some((size, Vec::new()));
+        Some(crate::client::firmware_update::SEEN_CHUNK.to_string())
+    }
+
+    /// `upd HEX`: one chunk; answers with the running total of bytes received. A chunk past the announced size, a
+    /// bad hex string or a chunk with no start is not answered.
+    fn firmware_data(&mut self, hex: &str) -> Option<String> {
+        let (size, data) = self.firmware.as_mut()?;
+        let hex = hex.trim();
+        if !hex.len().is_multiple_of(2) || !hex.is_ascii() {
+            return None;
+        }
+        let mut chunk = Vec::with_capacity(hex.len() / 2);
+        for i in (0..hex.len()).step_by(2) {
+            chunk.push(u8::from_str_radix(&hex[i..i + 2], 16).ok()?);
+        }
+        if chunk.is_empty() || data.len() + chunk.len() > *size {
+            return None;
+        }
+        data.extend(chunk);
+        Some(data.len().to_string())
     }
 
     pub fn tree(&self) -> &Tree {
@@ -79,6 +127,8 @@ impl SimDevice {
                         out.push(l);
                     }
                 }
+                "supd" => out.extend(self.firmware_start(rest)),
+                "upd" => out.extend(self.firmware_data(rest)),
                 "dread" => {
                     let (path, body) = split_path_json(rest);
                     if let Some(l) = model_dread(&self.tree, &self.models, path, body) {

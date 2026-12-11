@@ -101,7 +101,6 @@ export const deLibrary: Record<keyof typeof enLibrary, string> = {
   "library.tpSaveAs": "Als Vorlage speichern…",
   "library.tpRecall": "„{name}“ auf diesen Effekt laden",
   "library.tpNone": "Noch keine Vorlagen für diesen Effekt.",
-  "library.mrTip": "Die Capture-Auswahl ist auf dem Pedal noch nicht bestätigt (zum Ausprobieren unter Einstellungen > Info die Entwicklerfunktionen einschalten)",
   "library.mrList": "Liste: {name}",
   "library.mrSearch": "Captures suchen",
   "library.mrCurrent": "Aktuell",

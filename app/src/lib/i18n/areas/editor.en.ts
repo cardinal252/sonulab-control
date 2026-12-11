@@ -224,6 +224,7 @@ export const enEditor = {
   "editor.sim.irUpload": "Uploading IRs is simulator only on this connection (not confirmed on the pedal yet).",
   "editor.sim.knobAssign": "Assigning knobs is simulator only on this connection (not confirmed on the pedal yet).",
   "editor.sim.midiSend": "Sending MIDI is simulator only on this connection (not confirmed on the pedal yet).",
+  "editor.sim.firmwareUpdate": "Installing firmware is simulator only on this connection (not tried on a pedal with this app yet).",
   "editor.sim.outside": "Writing outside the effect blocks is simulator only on this connection (not confirmed on the pedal yet).",
   "editor.sim.presetImport": "Applying a preset snapshot is simulator only on this connection (not confirmed on the pedal yet).",
   "editor.sim.router": "Writing the router or preset directly is simulator only on this connection (not confirmed on the pedal yet).",

@@ -21,10 +21,10 @@
 </script>
 
 <svelte:window onkeydown={(e) => { if (open && e.key === "Escape") close(); }} />
-<button type="button" class="row" aria-haspopup="listbox" aria-expanded={open} data-testid="model-row" disabled={!store.unconfirmedUi} title={store.unconfirmedUi ? undefined : t("library.mrTip")} onclick={() => { if (store.unconfirmedUi) open = true; }}>
+<button type="button" class="row" aria-haspopup="listbox" aria-expanded={open} data-testid="model-row" onclick={() => (open = true)}>
   <span class="lbl">{node.desc}</span>
   <span class="cur" data-testid="model-current">{current}</span>
-  {#if store.unconfirmedUi}<svg width="8" height="14" viewBox="0 0 8 14" fill="none" stroke="var(--color-text-tertiary)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 1l6 6-6 6" /></svg>{/if}
+  <svg width="8" height="14" viewBox="0 0 8 14" fill="none" stroke="var(--color-text-tertiary)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 1l6 6-6 6" /></svg>
 </button>
 {#if open}
   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->

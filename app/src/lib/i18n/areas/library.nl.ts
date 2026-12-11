@@ -101,7 +101,6 @@ export const nlLibrary: Record<keyof typeof enLibrary, string> = {
   "library.tpSaveAs": "Opslaan als sjabloon…",
   "library.tpRecall": "“{name}” op dit effect laden",
   "library.tpNone": "Nog geen sjablonen voor dit effect.",
-  "library.mrTip": "Captures kiezen is op de pedal nog niet bevestigd (zet om te proberen Ontwikkelfuncties aan onder Instellingen > Info)",
   "library.mrList": "Lijst: {name}",
   "library.mrSearch": "Captures zoeken",
   "library.mrCurrent": "Huidig",

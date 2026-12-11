@@ -140,7 +140,7 @@ describe("ModelRow", () => {
     await fireEvent.input(search, { target: { value: "zzzz-none" } });
     expect(screen.getByText("No matching captures")).toBeTruthy();
   });
-  it("is a read-only row on a pedal until Development features is on", async () => {
+  it("opens the chooser on a pedal without Development features", async () => {
     render(App);
     await fireEvent.click(screen.getByTestId("connect-demo"));
     await screen.findByTestId("chain");
@@ -150,14 +150,9 @@ describe("ModelRow", () => {
     store.setDevMode(false);
     await tick();
     const row = screen.getAllByTestId("model-row")[0] as HTMLButtonElement;
-    expect(row.disabled).toBe(true);
-    expect(row.getAttribute("title")).toContain("not confirmed");
+    expect(row.disabled).toBe(false);
     await fireEvent.click(row);
-    expect(screen.queryByPlaceholderText("Search captures")).toBeNull();
-    store.setDevMode(true);
-    await tick();
-    expect((screen.getAllByTestId("model-row")[0] as HTMLButtonElement).disabled).toBe(false);
-    store.setDevMode(false);
+    expect(screen.getByPlaceholderText("Search captures")).toBeTruthy();
     store.source = "sim";
   });
 });
