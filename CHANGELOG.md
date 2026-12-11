@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.9.8 - 2026-12-11
+
 ### Added
 - **Firmware install (Development features, simulator only).** Settings > About > Pedal firmware can choose a `.upd` file (or the vendor's zip) and send it to a pedal in update mode, with progress; `stompctl firmware-update FILE [check]` does the same from the command line. The format was recorded from VoidX over USB; our sender is **refused on a real pedal** until it has been tried on one. Not tried on a pedal.
 - **Unit report from the start screen** (*Trouble connecting?*): pick USB, Bluetooth or Wi-Fi and it reads the unit once without connecting the app and notes what failed, so a unit the app cannot use still gives something to send. Read only; refused while a unit is connected. Not yet tried on a real unit.

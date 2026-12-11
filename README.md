@@ -42,6 +42,13 @@ This is the browser build, which only offers the demo; the desktop and iPad apps
 
 Building from source, running the tests and the command-line tool are covered in [docs/development.md](docs/development.md).
 
+## New in 0.9.8
+
+- **Unit report from the start screen** (*Trouble connecting?*, [guide](docs/guide/settings-midi.md#about-updates-and-diagnostics)): pick USB, Bluetooth or Wi-Fi and the app reads the unit once without connecting and notes what failed, so a unit it cannot use still gives you something to send. Read only. Not yet tried on a real unit.
+- **Five controls are out from behind Development features:** effect templates, CC numbers on Settings > MIDI, the capture and IR picker, the Chain actions and the MIDI test. On a real pedal the write policy still refuses what is not confirmed, and says why.
+- **Header fits between 1200 and 1359 px:** the master cluster and level meters show from 1360 px; below that the bottom bar carries volume and tempo.
+- **Firmware install (Development features, simulator only):** refused on a real pedal until it has been tried on one.
+
 ## New in 0.9.6
 
 - **The app follows the pedal again.** The level meters were taking changes made on the pedal before the app could see them, so a knob could show late or stay on an old value. Checked on a real pedal over USB (volume, block on/off and other parameters); Bluetooth and Wi-Fi not tried.

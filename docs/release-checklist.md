@@ -47,6 +47,7 @@ and the factory reset stay hidden: if those two show with Development features o
 - [ ] Do not delete or move the model the active preset uses (never tried)
 - [ ] Info panel: set a name, tags and note on a library file; the list shows the name; sending uses it by default
 - [ ] Settings > About > Unit report: save and copy; open the file and check it holds no key, password or Wi-Fi value
+- [ ] Connect screen > *Trouble connecting?* > unit report over USB, Bluetooth and Wi-Fi with no unit connected: the report names the unit or says what failed, and holds no key, password or Wi-Fi value
 
 ## Hidden or refused on hardware (Settings > About > Development features off)
 - [ ] No Live knob assignment and no factory reset in Settings
