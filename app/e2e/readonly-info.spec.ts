@@ -29,8 +29,8 @@ test("preset summary: volume, tempo, LED colour and the blocks that are on", asy
 
 test("level meters: four bars in the top bar on a wide window, with none for a channel the pedal does not report", async ({ page }) => {
   await openDemo(page);
-  const wide = (page.viewportSize()?.width ?? 0) >= 1200;
-  test.skip(!wide, "the meters are in the wide layout's top bar");
+  const wide = (page.viewportSize()?.width ?? 0) >= 1360;
+  test.skip(!wide, "the meters are in the top bar from 1360px");
   const meters = page.getByTestId("level-meters");
   await expect(meters).toBeVisible();
   await expect(meters.getByRole("meter")).toHaveCount(4);
