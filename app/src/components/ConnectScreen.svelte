@@ -4,6 +4,7 @@
   import { t, fmtNumber } from "../lib/i18n.svelte";
   import { updates } from "../lib/updates.svelte";
   import Diagnostics from "./Diagnostics.svelte";
+  import UnitReport from "./UnitReport.svelte";
   import { fastest, signalLevel } from "../lib/transports";
   import { availableSources, bluetoothDefault, inTauri, scan, type Discovered } from "../lib/api";
   const desktop = inTauri();
@@ -141,6 +142,7 @@
     <details class="more">
       <summary>{t("connect.trouble")}</summary>
       <Diagnostics />
+      {#if desktop}<UnitReport offline sources={sources} {address} />{/if}
     </details>
     <p class="dim small">{t("connect.quitVoidx")}</p>
   </div>
